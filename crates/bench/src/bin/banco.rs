@@ -1,0 +1,62 @@
+//! Misura la scansione. Legge soltanto; `genera` scrive solo in una cartella vuota.
+//!
+//!   banco genera <cartella vuota> <quanti file>
+//!   banco misura <cartella> [thread]
+
+use orbita_bench::{Ricetta, genera};
+use orbita_core::{Controllo, Progresso, analizza, lavoratori, lettore_del_sistema, prepara};
+use orbita_platform::{Lettore, LettoreNormale};
+use std::{path::Path, process::ExitCode};
+use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, get_current_pid};
+
+fn main() -> ExitCode {
+    let argomenti: Vec<String> = std::env::args().skip(1).collect();
+    let fatto = match argomenti.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        ["genera", dove, quanti] => quanti
+            .parse()
+            .map_err(|_| "il numero di file non è valido".to_string())
+            .and_then(|file| genera(Path::new(dove), Ricetta { file, seme: 42 }).map_err(|e| e.to_string()))
+            .map(|a| println!("creati {} file in {} cartelle, {} hard link", a.file, a.cartelle, a.nomi_in_piu)),
+        ["misura", dove] => misura(Path::new(dove), lavoratori()),
+        ["misura", dove, thread] => thread.parse().map_err(|_| "il numero di thread non è valido".into()).and_then(|t| misura(Path::new(dove), t)),
+        _ => Err("uso: banco genera <cartella vuota> <quanti file> | banco misura <cartella> [thread]".into()),
+    };
+    match fatto {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn misura(dove: &Path, thread: usize) -> Result<(), String> {
+    prepara().map_err(|e| e.to_string())?;
+    let veloce = lettore_del_sistema();
+    let prova = |l: &dyn Lettore, giro: &str| -> Result<(), String> {
+        let e = analizza(dove, l, thread, &Controllo::default(), &Progresso::default()).map_err(|e| e.to_string())?;
+        let (s, t) = (e.durata.as_secs_f64(), &e.totale);
+        println!(
+            "{:<36} {giro:<8} {s:>7.3} s  {:>9.0} voci/s  {:>9} file  {:>8} cartelle  {:>9.2} GB occupati  {} illeggibili  {:.0} MB di memoria",
+            l.nome(),
+            (t.file + t.cartelle) as f64 / s,
+            t.file,
+            t.cartelle,
+            t.occupata as f64 / 1e9,
+            e.illeggibili,
+            memoria_mb(),
+        );
+        Ok(())
+    };
+    println!("{} thread, {}", thread, std::env::consts::OS);
+    prova(veloce, "primo")?;
+    prova(veloce, "secondo")?;
+    prova(&LettoreNormale, "terzo")?;
+    prova(veloce, "quarto")
+}
+
+fn memoria_mb() -> f64 {
+    let (Ok(pid), Ok(mut s)) = (get_current_pid(), System::new()) else { return f64::NAN };
+    s.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), true, ProcessRefreshKind::nothing().with_memory());
+    s.process(pid).map_or(f64::NAN, |p| p.memory() as f64 / 1e6)
+}

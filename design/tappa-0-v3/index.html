@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="it" data-os="mac" data-tema="scuro">
+<head>
+<meta charset="utf-8">
+<title>Orbita, prova grafica</title>
+<meta name="claude:search" content="Prova grafica navigabile di Orbita, app desktop per capire cosa occupa il disco e liberare spazio su Mac e Windows. Schermate: disco in pietra e metallo dove si accende solo ciò che si può liberare, vista a rettangoli, pulizia con anteprima e cestino, file grandi, app installate. Aspetto Mac e Windows, tema chiaro e scuro, stati di primo avvio, permesso mancante ed errore. Tutti i dati sono di esempio.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&display=swap">
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<header class="prova" aria-label="Comandi della prova grafica">
+  <p><b>Prova grafica.</b> I dati sono di esempio, nessun file viene toccato.</p>
+  <div class="scelte" role="group" aria-label="Sistema"><button data-a="os" data-v="mac">Mac</button><button data-a="os" data-v="win">Windows</button></div>
+  <div class="scelte" role="group" aria-label="Tema"><button data-a="tema" data-v="scuro">Scuro</button><button data-a="tema" data-v="chiaro">Chiaro</button></div>
+  <label>Situazione
+    <select id="sit"><option value="normale">Dopo l’analisi</option><option value="vuoto">Primo avvio</option><option value="permesso">Permesso mancante</option><option value="errore">File in uso</option></select>
+  </label>
+</header>
+<main class="finestra" id="finestra"></main>
+<dialog id="foglio" aria-labelledby="f-titolo"></dialog>
+<div id="punta" class="punta" aria-hidden="true" hidden></div>
+<p id="voce" class="nascosto" role="status"></p>
+<script src="icone.js"></script>
+<script src="dati.js"></script>
+<script src="tre.js"></script>
+<script src="pietra.js"></script>
+<script src="grafici.js"></script>
+<script src="disco3d.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

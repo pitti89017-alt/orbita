@@ -1,0 +1,15 @@
+[package]
+name = "orbita-bench"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+[dependencies]
+orbita-core.workspace = true
+orbita-platform.workspace = true
+sysinfo.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

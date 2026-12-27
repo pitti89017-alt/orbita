@@ -1,0 +1,132 @@
+//! Contratto comune ai due sistemi: come si legge una cartella, senza mai modificarla.
+
+use std::{ffi::OsString, fs, io, path::Path, time::UNIX_EPOCH};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tipo {
+    File,
+    Cartella,
+    /// Collegamento simbolico, junction o punto di montaggio: si conta ma non si segue mai.
+    Collegamento,
+    Altro,
+}
+
+/// Identità di un file sul disco. Due nomi con la stessa identità sono lo stesso file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct IdFile {
+    pub volume: u64,
+    pub file: u128,
+}
+
+#[derive(Debug, Clone)]
+pub struct Voce {
+    pub nome: OsString,
+    pub tipo: Tipo,
+    /// Dimensione dichiarata dal file.
+    pub logica: u64,
+    /// Spazio realmente occupato sul disco. Se il sistema non lo dice, è uguale a `logica`.
+    pub occupata: u64,
+    /// Secondi dal 1970.
+    pub modificata: i64,
+    pub id: Option<IdFile>,
+    /// Quanti nomi ha il file (hard link). 0 se il sistema non lo dice durante la lettura.
+    pub nomi: u32,
+    /// Il contenuto non è sul computer: aprirlo lo scaricherebbe.
+    pub solo_cloud: bool,
+}
+
+pub trait Lettore: Send + Sync {
+    fn nome(&self) -> &'static str;
+
+    /// Passa a `per_ogni` ogni voce di `cartella`, senza entrare nelle sottocartelle.
+    fn leggi(&self, cartella: &Path, per_ogni: &mut dyn FnMut(Voce)) -> io::Result<()>;
+}
+
+/// Lettura con la libreria standard: una richiesta al sistema per ogni file. Funziona ovunque.
+pub struct LettoreNormale;
+
+impl Lettore for LettoreNormale {
+    fn nome(&self) -> &'static str {
+        "normale"
+    }
+
+    fn leggi(&self, cartella: &Path, per_ogni: &mut dyn FnMut(Voce)) -> io::Result<()> {
+        let disco = volume(&fs::metadata(cartella)?);
+        for voce in fs::read_dir(cartella)? {
+            let voce = voce?;
+            // `DirEntry::metadata` non segue i collegamenti.
+            match voce.metadata() {
+                Ok(m) => {
+                    let mut v = da_metadati(voce.file_name(), &m);
+                    if v.tipo == Tipo::Cartella && volume(&m) != disco {
+                        v.tipo = Tipo::Collegamento;
+                    }
+                    per_ogni(v);
+                }
+                // Il file è sparito tra l'elenco e la lettura: normale su un computer acceso.
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(())
+    }
+}
+
+fn da_metadati(nome: OsString, m: &fs::Metadata) -> Voce {
+    let t = m.file_type();
+    let tipo = if t.is_symlink() {
+        Tipo::Collegamento
+    } else if t.is_dir() {
+        Tipo::Cartella
+    } else if t.is_file() {
+        Tipo::File
+    } else {
+        Tipo::Altro
+    };
+    let modificata = m.modified().map_or(0, |d| match d.duration_since(UNIX_EPOCH) {
+        Ok(dopo) => dopo.as_secs() as i64,
+        Err(prima) => -(prima.duration().as_secs() as i64),
+    });
+    let (occupata, id, nomi, solo_cloud) = del_sistema(m);
+    Voce { nome, tipo, logica: m.len(), occupata, modificata, id, nomi, solo_cloud }
+}
+
+#[cfg(unix)]
+fn volume(m: &fs::Metadata) -> u64 {
+    std::os::unix::fs::MetadataExt::dev(m)
+}
+
+/// Su Windows i dischi montati in una cartella sono già riconosciuti come collegamenti.
+#[cfg(windows)]
+fn volume(_: &fs::Metadata) -> u64 {
+    0
+}
+
+#[cfg(unix)]
+fn del_sistema(m: &fs::Metadata) -> (u64, Option<IdFile>, u32, bool) {
+    use std::os::unix::fs::MetadataExt;
+    #[cfg(target_os = "macos")]
+    let solo_cloud = {
+        use std::os::macos::fs::MetadataExt as _;
+        m.st_flags() & SF_DATALESS != 0
+    };
+    #[cfg(not(target_os = "macos"))]
+    let solo_cloud = false;
+    // `blocks` è sempre in unità da 512 byte, qualunque sia il disco.
+    (m.blocks() * 512, Some(IdFile { volume: m.dev(), file: m.ino().into() }), m.nlink() as u32, solo_cloud)
+}
+
+/// macOS, `sys/stat.h`: il contenuto del file non è sul disco.
+pub const SF_DATALESS: u32 = 0x4000_0000;
+
+#[cfg(windows)]
+fn del_sistema(m: &fs::Metadata) -> (u64, Option<IdFile>, u32, bool) {
+    use std::os::windows::fs::MetadataExt;
+    // La lettura normale di Windows non dà né spazio occupato né identità.
+    (m.len(), None, 0, cloud_windows(m.file_attributes()))
+}
+
+/// Windows: attributi OFFLINE, RECALL_ON_OPEN e RECALL_ON_DATA_ACCESS.
+pub fn cloud_windows(attributi: u32) -> bool {
+    attributi & (0x1000 | 0x0004_0000 | 0x0040_0000) != 0
+}
