@@ -1,0 +1,64 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/geist/wght.css';
+
+/* Colori della grafica approvata (design/tappa-0-v3): grafite, pietra, metallo e una sola luce. */
+:root {
+  --fondo: #121315;
+  --pannello: #1b1c1e;
+  --testo: #f0efeb;
+  --tenue: #a09f9c;
+  --riga: rgb(255 255 255 / 0.085);
+  --luce: #35c98f;
+  --luce-testo: #35c98f;
+  --liv-y: #e3ae5b;
+  --metro: #2b2c2f;
+  --bot: linear-gradient(180deg, rgb(255 255 255 / 0.15), rgb(255 255 255 / 0.065) 48%, rgb(255 255 255 / 0.09));
+  --bot-filo: inset 0 1px 0 rgb(255 255 255 / 0.24), inset 0 0 0 1px rgb(255 255 255 / 0.07), 0 1px 3px rgb(0 0 0 / 0.45);
+  color-scheme: dark;
+}
+[data-tema='chiaro'] {
+  --fondo: #f1f1f1;
+  --pannello: #fafafa;
+  --testo: #17181a;
+  --tenue: #4e5056;
+  --riga: rgb(0 0 0 / 0.1);
+  --luce: #128a5d;
+  --luce-testo: #0a5a3b;
+  --liv-y: #875405;
+  --metro: #c6c8cb;
+  --bot: linear-gradient(180deg, #fff, #f0f0f1);
+  --bot-filo: inset 0 1px 0 #fff, 0 0 0 1px rgb(0 0 0 / 0.13), 0 1px 2px rgb(0 0 0 / 0.1);
+  color-scheme: light;
+}
+
+@theme inline {
+  --font-sans: 'Geist Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --color-fondo: var(--fondo);
+  --color-pannello: var(--pannello);
+  --color-testo: var(--testo);
+  --color-tenue: var(--tenue);
+  --color-riga: var(--riga);
+  --color-luce: var(--luce);
+  --color-luce-testo: var(--luce-testo);
+  --color-attento: var(--liv-y);
+  --color-metro: var(--metro);
+}
+
+@layer base {
+  html, body, #app { height: 100%; }
+  body { background: var(--fondo); color: var(--testo); font-size: 14px; line-height: 1.45; -webkit-font-smoothing: antialiased; cursor: default; }
+  :focus-visible { outline: 2px solid var(--testo); outline-offset: 2px; }
+}
+
+@utility bottone {
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 10px;
+  background: var(--bot);
+  box-shadow: var(--bot-filo);
+  font-weight: 500;
+  white-space: nowrap;
+  &:hover { filter: brightness(1.12); }
+  &:active { filter: brightness(0.94); }
+  &:disabled { opacity: 0.5; filter: none; }
+}

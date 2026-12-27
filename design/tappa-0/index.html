@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="it" data-dir="planetario" data-mode="scuro">
+<head>
+<meta charset="utf-8">
+<title>Orbita, tre direzioni grafiche</title>
+<meta name="claude:search" content="Prototipo navigabile di un'app per la pulizia del disco su Mac e Windows, in tre direzioni grafiche: Planetario, Quadrante e Marea. Si prova la home animata, l'analisi, la mappa dello spazio con zoom e la pulizia con anteprima, cestino e annulla. Tema scuro e chiaro. Mockup, disk cleaner, treemap, bubble map.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&family=Figtree:wght@400..700&family=Gabarito:wght@500..800&family=Geologica:wght@200..700&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="prova" aria-label="Comandi della prova">
+  <div class="scelte" role="group" aria-label="Direzione grafica" id="dirs"></div>
+  <div class="scelte" role="group" aria-label="Tema" id="modi"></div>
+  <label class="sit">Situazione
+    <select id="sit">
+      <option value="normale">Disco già analizzato</option>
+      <option value="vuoto">Primo avvio</option>
+      <option value="permesso">Permesso mancante</option>
+      <option value="errore">Errore di lettura</option>
+    </select>
+  </label>
+  <p>Prova grafica con dati di esempio. Non legge e non cancella nulla dal tuo computer.</p>
+</header>
+<div class="app">
+  <nav id="nav" aria-label="Sezioni"></nav>
+  <main id="main" tabindex="-1"></main>
+</div>
+<dialog id="dlg" aria-labelledby="dlg-t"></dialog>
+<div id="live" class="sr" role="status" aria-live="polite"></div>
+<script src="dati.js"></script>
+<script src="figure.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
