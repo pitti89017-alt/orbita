@@ -2,7 +2,7 @@ name: Controlli
 
 on:
   push:
-    branches: ['tappa-*']
+    branches: [main]
     paths-ignore: ['design/**', 'docs/**', '**.md']
   pull_request:
     paths-ignore: ['design/**', 'docs/**', '**.md']
