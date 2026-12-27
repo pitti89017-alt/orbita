@@ -1,0 +1,26 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+orbita-platform = { path = "crates/platform" }
+orbita-platform-macos = { path = "crates/platform-macos" }
+orbita-platform-windows = { path = "crates/platform-windows" }
+orbita-core = { path = "crates/core" }
+orbita-bench = { path = "crates/bench" }
+libc = "0.2.192"
+windows-sys = "0.101"
+sysinfo = "0.40"
+tempfile = "3"
+
+[workspace.lints.clippy]
+all = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4

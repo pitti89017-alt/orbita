@@ -1,0 +1,204 @@
+//! Interpreta il blocco di dati che `getattrlistbulk` restituisce per una cartella.
+//! Formato: man 2 getattrlist e getattrlistbulk. Ogni attributo è allineato a 4 byte.
+
+use orbita_platform::{IdFile, SF_DATALESS, Tipo, Voce};
+use std::ffi::OsString;
+
+pub const RESTITUITI: u32 = 0x8000_0000;
+pub const ERRORE: u32 = 0x2000_0000;
+pub const NOME: u32 = 0x1;
+pub const DISCO: u32 = 0x2;
+pub const TIPO: u32 = 0x8;
+pub const MODIFICA: u32 = 0x400;
+pub const BANDIERE: u32 = 0x4_0000;
+pub const ID: u32 = 0x200_0000;
+pub const CARTELLA_MONTATA: u32 = 0x4;
+pub const FILE_NOMI: u32 = 0x1;
+pub const FILE_LOGICA: u32 = 0x2;
+pub const FILE_OCCUPATA: u32 = 0x4;
+
+pub const COMUNI: u32 = RESTITUITI | ERRORE | NOME | DISCO | TIPO | MODIFICA | BANDIERE | ID;
+pub const DI_CARTELLA: u32 = CARTELLA_MONTATA;
+pub const DI_FILE: u32 = FILE_NOMI | FILE_LOGICA | FILE_OCCUPATA;
+
+const T_FILE: u32 = 1;
+const T_CARTELLA: u32 = 2;
+const T_COLLEGAMENTO: u32 = 5;
+/// `DIR_MNTSTATUS_MNTPOINT`: su questa cartella è montato un altro disco.
+const MONTATA: u32 = 1;
+
+/// Legge `quante` voci da `dati`. `None` se il blocco non ha la forma attesa.
+pub fn interpreta(mut dati: &[u8], quante: usize, per_ogni: &mut dyn FnMut(Voce)) -> Option<()> {
+    for _ in 0..quante {
+        let lunga = Cursore(dati, 0).u32()? as usize;
+        per_ogni(una(dati.get(..lunga)?)?);
+        dati = &dati[lunga..];
+    }
+    Some(())
+}
+
+fn una(dati: &[u8]) -> Option<Voce> {
+    let mut c = Cursore(dati, 4);
+    let [comuni, _, cartella, file, _] = [c.u32()?, c.u32()?, c.u32()?, c.u32()?, c.u32()?];
+    // Gli attributi presenti sono sempre in quest'ordine; quelli assenti non occupano spazio.
+    let errore = if comuni & ERRORE != 0 { c.u32()? } else { 0 };
+    if comuni & NOME == 0 {
+        return None;
+    }
+    let da_qui = c.1;
+    let (distanza, lungo) = (c.u32()? as i32, c.u32()? as usize);
+    let inizio = da_qui.checked_add_signed(distanza.try_into().ok()?)?;
+    let nome = dati.get(inizio..inizio.checked_add(lungo.checked_sub(1)?)?)?;
+
+    let disco = if comuni & DISCO != 0 { c.u32()? } else { 0 };
+    let tipo = if comuni & TIPO != 0 { c.u32()? } else { 0 };
+    let modificata = if comuni & MODIFICA != 0 { (c.u64()? as i64, c.u64()?).0 } else { 0 };
+    let bandiere = if comuni & BANDIERE != 0 { c.u32()? } else { 0 };
+    let id = if comuni & ID != 0 { Some(IdFile { volume: disco.into(), file: c.u64()?.into() }) } else { None };
+    let montata = cartella & CARTELLA_MONTATA != 0 && c.u32()? & MONTATA != 0;
+    let nomi = if file & FILE_NOMI != 0 { c.u32()? } else { 0 };
+    let logica = if file & FILE_LOGICA != 0 { c.u64()? } else { 0 };
+    let occupata = if file & FILE_OCCUPATA != 0 { c.u64()? } else { 0 };
+
+    let tipo = match tipo {
+        _ if errore != 0 => Tipo::Altro,
+        T_FILE => Tipo::File,
+        T_CARTELLA if montata => Tipo::Collegamento,
+        T_CARTELLA => Tipo::Cartella,
+        T_COLLEGAMENTO => Tipo::Collegamento,
+        _ => Tipo::Altro,
+    };
+    Some(Voce { nome: come_nome(nome), tipo, logica, occupata, modificata, id, nomi, solo_cloud: bandiere & SF_DATALESS != 0 })
+}
+
+/// Su macOS i nomi sono sequenze di byte: si tengono identici, anche se non fossero testo valido.
+#[cfg(unix)]
+fn come_nome(b: &[u8]) -> OsString {
+    <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(b).to_os_string()
+}
+#[cfg(not(unix))]
+fn come_nome(b: &[u8]) -> OsString {
+    String::from_utf8_lossy(b).into_owned().into()
+}
+
+struct Cursore<'a>(&'a [u8], usize);
+impl Cursore<'_> {
+    fn prendi<const N: usize>(&mut self) -> Option<[u8; N]> {
+        let b = self.0.get(self.1..self.1.checked_add(N)?)?.try_into().ok()?;
+        self.1 += N;
+        Some(b)
+    }
+    fn u32(&mut self) -> Option<u32> {
+        self.prendi().map(u32::from_ne_bytes)
+    }
+    fn u64(&mut self) -> Option<u64> {
+        self.prendi().map(u64::from_ne_bytes)
+    }
+}
+
+#[cfg(test)]
+mod prove {
+    use super::*;
+    use orbita_platform::{IdFile, Tipo};
+
+    /// Costruisce una voce come farebbe macOS. `montata` solo per le cartelle, `file` solo per i file.
+    fn voce(nome: &str, tipo: u32, bandiere: u32, montata: Option<u32>, file: Option<(u32, i64, i64)>) -> Vec<u8> {
+        let mut v = vec![0; 4];
+        let mut metti = |b: &[u8]| v.extend_from_slice(b);
+        let comuni = COMUNI & !ERRORE;
+        for g in [comuni, 0, montata.map_or(0, |_| DI_CARTELLA), file.map_or(0, |_| DI_FILE), 0] {
+            metti(&g.to_ne_bytes());
+        }
+        // Il nome sta in fondo; qui c'è solo quanto è lontano da questo punto e quanto è lungo.
+        let resto = 8 + 4 + 4 + 16 + 4 + 8 + montata.map_or(0, |_| 4) + file.map_or(0, |_| 20);
+        metti(&i32::to_ne_bytes(resto));
+        metti(&u32::to_ne_bytes(nome.len() as u32 + 1));
+        metti(&i32::to_ne_bytes(16_777_220));
+        metti(&tipo.to_ne_bytes());
+        metti(&1_700_000_000_i64.to_ne_bytes());
+        metti(&5_i64.to_ne_bytes());
+        metti(&bandiere.to_ne_bytes());
+        metti(&987_654_321_u64.to_ne_bytes());
+        if let Some(m) = montata {
+            metti(&m.to_ne_bytes());
+        }
+        if let Some((nomi, logica, occupata)) = file {
+            metti(&nomi.to_ne_bytes());
+            metti(&logica.to_ne_bytes());
+            metti(&occupata.to_ne_bytes());
+        }
+        metti(nome.as_bytes());
+        metti(&[0]);
+        while !v.len().is_multiple_of(8) {
+            v.push(0);
+        }
+        let l = v.len() as u32;
+        v[..4].copy_from_slice(&l.to_ne_bytes());
+        v
+    }
+
+    fn tutte(dati: &[u8], quante: usize) -> Option<Vec<Voce>> {
+        let mut r = Vec::new();
+        interpreta(dati, quante, &mut |v| r.push(v)).map(|()| r)
+    }
+
+    #[test]
+    fn file_cartella_e_collegamento_di_fila() {
+        let mut dati = voce("perché 🪐.txt", 1, 0, None, Some((2, 5000, 8192)));
+        dati.extend(voce("Library", 2, 0, Some(0), None));
+        dati.extend(voce("giro", 5, 0, None, Some((1, 11, 0))));
+        let v = tutte(&dati, 3).unwrap();
+        assert_eq!(v[0].nome, "perché 🪐.txt");
+        assert_eq!((v[0].tipo, v[0].logica, v[0].occupata, v[0].nomi), (Tipo::File, 5000, 8192, 2));
+        assert_eq!(v[0].modificata, 1_700_000_000);
+        assert_eq!(v[0].id, Some(IdFile { volume: 16_777_220, file: 987_654_321 }));
+        assert_eq!((v[1].nome.to_str(), v[1].tipo), (Some("Library"), Tipo::Cartella));
+        assert_eq!(v[2].tipo, Tipo::Collegamento);
+    }
+
+    #[test]
+    fn riconosce_i_file_solo_in_icloud() {
+        let dati = voce("foto.heic", 1, orbita_platform::SF_DATALESS, None, Some((1, 3_000_000, 0)));
+        let v = &tutte(&dati, 1).unwrap()[0];
+        assert!(v.solo_cloud);
+        assert_eq!((v.logica, v.occupata), (3_000_000, 0));
+    }
+
+    #[test]
+    fn un_disco_montato_e_un_collegamento() {
+        assert_eq!(tutte(&voce("Esterno", 2, 0, Some(1), None), 1).unwrap()[0].tipo, Tipo::Collegamento);
+    }
+
+    #[test]
+    fn una_voce_con_errore_non_ferma_le_altre() {
+        // Con un errore macOS restituisce solo codice d'errore e nome.
+        let mut dati = 0_u32.to_ne_bytes().to_vec();
+        for g in [RESTITUITI | ERRORE | NOME, 0, 0, 0, 0, 13] {
+            dati.extend(g.to_ne_bytes());
+        }
+        dati.extend(8_i32.to_ne_bytes());
+        dati.extend(6_u32.to_ne_bytes());
+        dati.extend(b"rotto\0\0\0");
+        while !dati.len().is_multiple_of(8) {
+            dati.push(0);
+        }
+        let l = dati.len() as u32;
+        dati[..4].copy_from_slice(&l.to_ne_bytes());
+        dati.extend(voce("sano", 1, 0, None, Some((1, 1, 4096))));
+        let v = tutte(&dati, 2).unwrap();
+        assert_eq!((v[0].nome.to_str(), v[0].tipo), (Some("rotto"), Tipo::Altro));
+        assert_eq!((v[1].nome.to_str(), v[1].tipo), (Some("sano"), Tipo::File));
+    }
+
+    #[test]
+    fn dati_rovinati_danno_nessun_risultato_e_nessun_blocco() {
+        let buona = voce("a", 1, 0, None, Some((1, 1, 1)));
+        for taglio in 0..buona.len() - 8 {
+            assert!(tutte(&buona[..taglio], 1).is_none(), "taglio {taglio}");
+        }
+        assert!(tutte(&[0; 64], 1).is_none(), "lunghezza zero");
+        let mut fuori = buona;
+        fuori[24..28].copy_from_slice(&i32::MIN.to_ne_bytes());
+        assert!(tutte(&fuori, 1).is_none(), "nome prima dell'inizio");
+    }
+}
