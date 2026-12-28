@@ -153,6 +153,7 @@ fn del_sistema(m: &fs::Metadata) -> (u64, Option<IdFile>, u32, bool) {
 pub fn cloud_windows(attributi: u32) -> bool {
     attributi & (0x1000 | 0x0004_0000 | 0x0040_0000) != 0
 }
+
 /// Quanto pesa un programma, come lo conta il sistema.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Uso {
@@ -170,4 +171,3 @@ pub struct Filo {
     /// Tempo di processore usato finora.
     pub usato: Duration,
 }
-

@@ -102,6 +102,7 @@ impl Analista {
     }
 
     fn carica(&self, d: &mut Dentro, luoghi: &Luoghi) {
+        d.indice = None;
         let letta = || -> Result<(Indice, Option<Analisi>, bool), Guasto> {
             if let Some(cartella) = self.archivio.parent() {
                 std::fs::create_dir_all(cartella)?;
@@ -155,6 +156,7 @@ impl Analista {
 
         let mut d = apri(&self.dentro);
         d.vista = Some(vista.clone());
+        d.caricata = true;
         if let Some(indice) = &mut d.indice {
             let salvata = indice.salva(vista.analisi(), &vista.pesi());
             if let Err(e) = &salvata {
@@ -170,7 +172,9 @@ impl Analista {
     pub fn riposa(&self) {
         let mut d = apri(&self.dentro);
         if d.indice.is_some() && d.avviso.is_none() {
-            *d = Dentro::default();
+            // L'archivio resta aperto: un'analisi ancora in corso deve potersi salvare.
+            d.vista = None;
+            d.caricata = false;
         }
     }
 
@@ -344,6 +348,32 @@ mod prove {
         a.riposa();
         let s = situazione(&a);
         assert_eq!((s.analisi, s.avviso), (fatta, Some(Avviso::NonSalvata)));
+    }
+
+    #[test]
+    fn un_analisi_che_finisce_a_riposo_si_salva_lo_stesso() {
+        let d = tempfile::tempdir().unwrap();
+        let archivio = d.path().join("analisi.db");
+        let a = Analista::nuovo(archivio.clone());
+        situazione(&a);
+        fai(&a, &Finto { pesa: 3.into(), annulla: None }, &Controllo::default()).unwrap();
+        a.riposa();
+        let nuova = fai(&a, &Finto { pesa: 5.into(), annulla: None }, &Controllo::default());
+        assert_eq!(situazione(&a).analisi, nuova);
+        assert_eq!(situazione(&Analista::nuovo(archivio)).analisi, nuova);
+    }
+
+    #[test]
+    fn un_analisi_che_finisce_a_riposo_resta_anche_se_non_si_salva() {
+        let d = tempfile::tempdir().unwrap();
+        let archivio = d.path().join("analisi.db");
+        let a = Analista::nuovo(archivio.clone());
+        situazione(&a);
+        a.riposa();
+        std::fs::write(&archivio, [7; 9000]).unwrap();
+        let nuova = fai(&a, &Finto { pesa: 5.into(), annulla: None }, &Controllo::default());
+        let s = situazione(&a);
+        assert_eq!((s.analisi, s.avviso), (nuova, Some(Avviso::NonSalvata)));
     }
 
     #[test]
