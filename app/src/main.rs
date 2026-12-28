@@ -319,7 +319,8 @@ fn main() {
         ])
         .setup(|app| {
             segna(app.handle(), "Programma partito");
-            app.manage(Analista::nuovo(app.path().app_data_dir()?.join("analisi.db")));
+            // Quella locale: l'altra, su Windows, nelle reti aziendali viene copiata su un server.
+            app.manage(Analista::nuovo(app.path().app_local_data_dir()?.join("analisi.db")));
             mostra(app.handle())?;
             segna(app.handle(), "Finestra creata");
             Ok(())
