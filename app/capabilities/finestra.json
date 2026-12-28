@@ -4,7 +4,6 @@
   "windows": ["orbita"],
   "permissions": [
     "allow-pronta",
-    "allow-mappa-pronta",
     "allow-situazione",
     "allow-analizza-disco",
     "allow-ramo",

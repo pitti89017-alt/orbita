@@ -123,7 +123,9 @@ pub struct Progresso {
 
 impl Progresso {
     pub fn nuovo(luoghi: &Luoghi) -> Progresso {
-        Progresso { luoghi: luoghi.elenco().map(|(p, g)| (p.as_os_str().into(), g)).collect(), ..Default::default() }
+        // Rifatto pezzo per pezzo: così spariscono barre in fondo o doppie, e il confronto lettera per lettera vale.
+        let luoghi = luoghi.elenco().map(|(p, g)| (p.components().collect::<PathBuf>().into(), g)).collect();
+        Progresso { luoghi, ..Default::default() }
     }
 
     /// Quanto pesa finora ogni gruppo di file.

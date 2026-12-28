@@ -20,6 +20,7 @@ const numero = (n: number, decimali: number) =>
 
 /** Unità decimali, come il Finder: 1 GB = 1.000.000.000 byte. */
 export function peso(byte: number): string {
+  if (byte >= 1e12) return `${numero(byte / 1e12, 2)} TB`;
   if (byte >= 1e9) return `${numero(byte / 1e9, 1)} GB`;
   if (byte >= 1e6) return `${numero(byte / 1e6, 0)} MB`;
   if (byte >= 1e3) return `${numero(byte / 1e3, 0)} KB`;

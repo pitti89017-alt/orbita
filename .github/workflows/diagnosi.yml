@@ -39,3 +39,4 @@ jobs:
       - name: Quanto manca sul disco vero
         if: ${{ !cancelled() }}
         run: cargo test -p orbita-core --release --test analisi -- --ignored --nocapture
+# con il codice della finestra

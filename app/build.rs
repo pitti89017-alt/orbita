@@ -2,7 +2,6 @@ fn main() {
     // Elenco chiuso: l'interfaccia può chiamare solo questi comandi, e solo se la finestra ne ha il permesso.
     let comandi = tauri_build::AppManifest::new().commands(&[
         "pronta",
-        "mappa_pronta",
         "situazione",
         "analizza_disco",
         "ramo",

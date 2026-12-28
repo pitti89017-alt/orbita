@@ -31,7 +31,8 @@ struct Stato {
     /// Un passo dell'avvio e quanti millisecondi dopo il lancio è finito.
     passi: Mutex<Vec<(String, u64)>>,
     avvio_ms: Mutex<Option<u64>>,
-    mappa_ms: Mutex<Option<u64>>,
+    /// Quando la pagina ha avuto i numeri del disco e l'ultima analisi.
+    disco_ms: Mutex<Option<u64>>,
     riposo: Mutex<Option<Consumi>>,
     /// Risultati della pagina, tenuti qui mentre la finestra è chiusa. Solo in memoria.
     tenuto: Mutex<Option<String>>,
@@ -48,15 +49,9 @@ fn apri<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 #[serde(rename_all = "camelCase")]
 struct Pronta {
     avvio_ms: Option<u64>,
+    passi: Vec<(String, u64)>,
     riposo: Option<Consumi>,
     tenuto: Option<String>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct MappaPronta {
-    mappa_ms: u64,
-    passi: Vec<(String, u64)>,
 }
 
 impl Stato {
@@ -82,18 +77,13 @@ impl Stato {
 /// La pagina è sullo schermo.
 #[tauri::command]
 fn pronta(s: State<'_, Stato>, passi: Vec<(String, f64)>) -> Pronta {
+    let avvio_ms = s.arrivo(&s.avvio_ms, "pronta", passi);
     Pronta {
-        avvio_ms: Some(s.arrivo(&s.avvio_ms, "pronta", passi)),
+        avvio_ms: Some(avvio_ms),
+        passi: apri(&s.passi).clone(),
         riposo: apri(&s.riposo).take(),
         tenuto: apri(&s.tenuto).take(),
     }
-}
-
-/// Anche la mappa 3D è sullo schermo.
-#[tauri::command]
-fn mappa_pronta(s: State<'_, Stato>, passi: Vec<(String, f64)>) -> MappaPronta {
-    let mappa_ms = s.arrivo(&s.mappa_ms, "mappa pronta", passi);
-    MappaPronta { mappa_ms, passi: apri(&s.passi).clone() }
 }
 
 #[derive(Serialize)]
@@ -211,7 +201,10 @@ async fn situazione(app: AppHandle) -> Result<Situazione, String> {
     in_disparte(move || {
         let disco = disco_di_sistema().map_err(|e| e.to_string())?;
         let luoghi = Luoghi::del_sistema(&disco).map_err(|e| e.to_string())?;
-        Ok(app.state::<Analista>().situazione(&disco, &luoghi))
+        let situazione = app.state::<Analista>().situazione(&disco, &luoghi);
+        let s = app.state::<Stato>();
+        s.arrivo(&s.disco_ms, "disco pronto", vec![]);
+        Ok(situazione)
     })
     .await
 }
@@ -309,14 +302,14 @@ fn main() {
             partenza_ms,
             passi: Mutex::default(),
             avvio_ms: Mutex::default(),
-            mappa_ms: Mutex::default(),
+            disco_ms: Mutex::default(),
             riposo: Mutex::default(),
             tenuto: Mutex::default(),
             scansione: Mutex::default(),
             a_riposo: AtomicBool::new(false),
         })
         .invoke_handler(tauri::generate_handler![
-            pronta, mappa_pronta, situazione, analizza_disco, ramo, via, pausa, annulla, computer, consumi, scansiona, riposa, tieni
+            pronta, situazione, analizza_disco, ramo, via, pausa, annulla, computer, consumi, scansiona, riposa, tieni
         ])
         .setup(|app| {
             segna(app.handle(), "Programma partito");

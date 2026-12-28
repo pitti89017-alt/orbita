@@ -1,8 +1,13 @@
 use orbita_core::{Analisi, Controllo, Dettagli, Disco, FILE_DA_SOLO, Luoghi, Progresso, Ruolo, VoceVista, Vista, Volume, analizza, conto};
 use orbita_platform::{Lettore, Tipo, Voce};
-use std::{io, path::Path, sync::atomic::Ordering::Relaxed};
+use std::{
+    io,
+    path::{Path, PathBuf},
+    sync::atomic::Ordering::Relaxed,
+};
 
 const MB: u64 = FILE_DA_SOLO;
+const RADICE: &str = if cfg!(windows) { r"\dati" } else { "/dati" };
 
 /// Un disco come quello di un Mac, con i dati sotto `/dati`, e una cartella con centomila elementi.
 struct Mac;
@@ -11,7 +16,7 @@ impl Lettore for Mac {
     fn leggi(&self, c: &Path, f: &mut dyn FnMut(Voce)) -> io::Result<()> {
         let voce = |nome: &str, tipo, peso| Voce { nome: nome.into(), tipo, logica: peso, occupata: peso, modificata: 5, id: None, nomi: 1, solo_cloud: false, clone: None };
         let mut cartelle = |nomi: &[&str]| nomi.iter().for_each(|n| f(voce(n, Tipo::Cartella, 0)));
-        let dove = c.strip_prefix("/dati").unwrap().components().map(|c| c.as_os_str().to_str().unwrap()).collect::<Vec<_>>();
+        let dove = c.strip_prefix(RADICE).unwrap().components().map(|c| c.as_os_str().to_str().unwrap()).collect::<Vec<_>>();
         match dove[..] {
             [] => {
                 cartelle(&["Applications", "Library", "Users"]);
@@ -39,14 +44,17 @@ impl Lettore for Mac {
 }
 
 fn luoghi() -> Luoghi {
-    Luoghi { personale: Some("/dati/Users/io".into()), utenti: Some("/dati/Users".into()), applicazioni: vec!["/dati/Applications".into(), "/dati/Manca".into()], sistema: vec![] }
+    let sotto = |nomi: &[&str]| Path::new(RADICE).join(nomi.iter().collect::<PathBuf>());
+    // La barra in fondo c'è apposta: a volte il sistema la mette.
+    let personale = sotto(&["Users", "io", ""]);
+    Luoghi { personale: Some(personale), utenti: Some(sotto(&["Users"])), applicazioni: vec![sotto(&["Applications"]), sotto(&["Manca"])], sistema: vec![] }
 }
 
 fn vista(liberi: u64) -> (Vista, Progresso) {
-    let volume = |nome: &str, usati, ruolo| Volume { nome: nome.into(), punto: "/dati".into(), usati, ruolo };
+    let volume = |nome: &str, usati, ruolo| Volume { nome: nome.into(), punto: RADICE.into(), usati, ruolo };
     let disco = Disco::nuovo(500_000 * MB, liberi, volume("Data", 0, Ruolo::Dati), vec![volume("macOS", 9000 * MB, Ruolo::Sistema), volume("VM", 1000 * MB, Ruolo::Servizio)]);
     let progresso = Progresso::nuovo(&luoghi());
-    let e = analizza(Path::new("/dati"), &Mac, 4, &Controllo::default(), &progresso).unwrap();
+    let e = analizza(Path::new(RADICE), &Mac, 4, &Controllo::default(), &progresso).unwrap();
     let conto = conto(&disco, &disco, &e.totale, Dettagli::default());
     (Vista::nuova(Analisi { quando: 1, disco, conto, albero: e.albero }, &luoghi()), progresso)
 }
@@ -146,7 +154,7 @@ fn la_strada_porta_dal_disco_alla_cartella() {
     assert_eq!(v.ramo(mac.id.unwrap(), 1).unwrap().strada.iter().map(|p| p.chiave).collect::<Vec<_>>(), [Some("disco"), Some("sistema"), None]);
     assert_eq!(strada(v.radice()).len(), 1);
     // Il volume dei dati è un dettaglio di macOS: il percorso si mostra come lo conosce chi usa il computer.
-    assert_eq!(v.via(giu.id.unwrap()).unwrap(), if cfg!(windows) { r"/dati\Users\io\Profonda\giù" } else { "/Users/io/Profonda/giù" });
+    assert_eq!(v.via(giu.id.unwrap()).unwrap(), if cfg!(windows) { r"\dati\Users\io\Profonda\giù" } else { "/Users/io/Profonda/giù" });
 }
 
 #[test]

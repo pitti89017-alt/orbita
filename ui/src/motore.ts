@@ -1,4 +1,4 @@
-/** Tutto quello che l'interfaccia può chiedere al motore. Non riceve e non manda mai percorsi. */
+/** Tutto quello che l'interfaccia può chiedere al motore. Per indicare un file manda un numero, mai un percorso. */
 import { Channel, invoke } from '@tauri-apps/api/core';
 
 export type Computer = {
@@ -10,12 +10,66 @@ export type Computer = {
   ottimizzata: boolean;
 };
 export type Consumi = { programma: number; totale: number; processi: number; cpu: number; cpuProgramma: number; stima: boolean };
-export type Avanzamento = { file: number; cartelle: number; occupata: number; illeggibili: number };
-export type Scansione = Avanzamento & { logica: number; soloCloud: number; riservate: number; ms: number; annullata: boolean; lettore: string; thread: number };
+export type Avanzamento = { file: number; cartelle: number; occupata: number; illeggibili: number; dove: string; gruppi: [chiave: string, peso: number][] };
+
+export type Conto = {
+  usati: number;
+  file: number;
+  sistema: number;
+  servizio: number;
+  /** Quello che manca per arrivare a `usati`; negativo se le righe pesano di più. */
+  scarto: number;
+  cambiato: number;
+  istantanee: number | null;
+  liberabili: number | null;
+};
+export type LetteMale = { chiuse: number; inParte: number; protette: number };
+export type Analisi = {
+  /** Secondi dal 1970. */
+  quando: number;
+  radice: number;
+  capienza: number;
+  liberi: number;
+  conto: Conto;
+  file: number;
+  cartelle: number;
+  soloCloud: number;
+  letteMale: LetteMale;
+};
+export type Situazione = {
+  sistema: string;
+  nome: string;
+  capienza: number;
+  liberi: number;
+  usati: number;
+  analisi: Analisi | null;
+  avviso: 'rovinato' | 'versione-nuova' | 'non-salvata' | null;
+};
+export type VoceVista = {
+  /** Manca se la voce non si può aprire né indicare. */
+  id: number | null;
+  genere: 'disco' | 'gruppo' | 'cartella' | 'file' | 'altri-file' | 'altri-elementi' | 'volume' | 'non-spiegato';
+  chiave: string | null;
+  nome: string;
+  /** Byte occupati sul disco. */
+  peso: number;
+  /** Somma delle dimensioni dei file. */
+  logica: number;
+  condivisa: number;
+  file: number;
+  cartelle: number;
+  soloCloud: number;
+  modificata: number | null;
+  lettura: 'completa' | 'in-parte' | 'chiusa' | 'protetta' | 'solo-cloud' | null;
+  elementi: number;
+  haFigli: boolean;
+  figli: VoceVista[];
+};
+export type Ramo = { strada: { id: number; chiave: string | null; nome: string }[]; nodo: VoceVista };
+export type Scansione = Omit<Avanzamento, 'dove' | 'gruppi'> & { logica: number; soloCloud: number; riservate: number; ms: number; annullata: boolean; lettore: string; thread: number };
 export type Passo = [nome: string, ms: number];
-export type MappaPronta = { mappaMs: number; passi: Passo[] };
 /** Quello che il motore ha tenuto da parte mentre la finestra era chiusa. */
-export type Pronta = { avvioMs: number | null; riposo: Consumi | null; tenuto: string | null };
+export type Pronta = { avvioMs: number | null; passi: Passo[]; riposo: Consumi | null; tenuto: string | null };
 
 /** I passi segnati con `performance.mark` dall'ultima volta, con l'ora nell'orologio comune a pagina e motore. */
 function segnati(altri: Passo[]): Passo[] {
@@ -29,8 +83,9 @@ export const pronta = () => {
   const adesso = performance.timeOrigin + performance.now();
   return invoke<Pronta>('pronta', { passi: [['Pagina aperta', performance.timeOrigin], ...segnati([['Primo disegno', adesso]])] });
 };
-/** Anche la mappa è visibile. */
-export const mappaPronta = () => invoke<MappaPronta>('mappa_pronta', { passi: segnati([]) });
+export const situazione = () => invoke<Situazione>('situazione');
+export const ramo = (id: number, strati: number) => invoke<Ramo>('ramo', { id, strati });
+export const via = (id: number) => invoke<string | null>('via', { id });
 export const computer = () => invoke<Computer>('computer');
 export const consumi = () => invoke<Consumi>('consumi');
 export const pausa = (si: boolean) => invoke<void>('pausa', { si });
@@ -39,6 +94,14 @@ export const tieni = (cosa: string) => invoke<void>('tieni', { cosa });
 /** Chiude la finestra, misura e la riapre: la pagina riparte da capo. */
 export const riposa = () => invoke<void>('riposa');
 
+/** Legge tutto il disco. Risponde `null` se è stata annullata. */
+export function analizzaDisco(avanza: (a: Avanzamento) => void) {
+  const canale = new Channel<Avanzamento>();
+  canale.onmessage = avanza;
+  return invoke<Analisi | null>('analizza_disco', { canale });
+}
+
+/** Le prove tecniche leggono solo la cartella personale, e non salvano niente. */
 export function scansiona(avanza: (a: Avanzamento) => void) {
   const canale = new Channel<Avanzamento>();
   canale.onmessage = avanza;
