@@ -247,6 +247,7 @@ fn riposa(app: AppHandle) -> Result<(), String> {
     thread::spawn(move || {
         thread::sleep(ASSESTA);
         let misura = consumi::misura(MISURA);
+        eprintln!("a riposo: {misura:?}");
         let stato = app.state::<Stato>();
         *apri(&stato.riposo) = misura.ok();
         let riaperta = mostra(&app);

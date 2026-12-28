@@ -30,6 +30,8 @@ jobs:
           ls -la@ ~/Library/Application\ Support/com.apple.TCC || true
       - name: Costo della misura
         run: cargo test -p orbita-app --release -- --ignored --nocapture
+      - name: Cartelle protette
+        run: cargo test -p orbita-platform-macos --test confronto -- --nocapture
       - name: Avvio, tre volte
         run: |
           (cd ui && npm ci)
@@ -39,6 +41,14 @@ jobs:
             open -n --stderr "$L" "target/release/bundle/macos/Orbita Prove.app"
             for i in $(seq 60); do grep -q '^mappa pronta in' "$L" && break; sleep 1; done
             echo "== giro $g"; cat "$L"
-            if [ $g = 3 ]; then sleep 5; echo "== processi della finestra, ferma"; ps -axo pid,etime,time,%cpu,rss,comm | grep -E "Orbita|WebKit" | grep -v grep; fi
+            if [ $g = 3 ]; then
+              osascript -e 'tell application "System Events" to set frontmost of process "orbita-app" to true' -e 'delay 1' -e 'tell application "System Events" to key code 48 using option down' -e 'delay 1' -e 'tell application "System Events" to key code 49' || true
+              for i in $(seq 90); do
+                if ps -axo comm | grep -q "/orbita-app$" && [ -z "$chiusa" ] && ! ps -axo comm | grep -q "WebKit.WebContent$"; then chiusa=si; echo "== finestra chiusa"; for k in 1 2 3 4 5 6; do ps -axo pid,time,rss,comm | grep -E "orbita-app$|com.apple.WebKit" | sed 's|/.*/||'; echo; sleep 2; done; fi
+                grep -q '^a riposo' "$L" && break; sleep 1
+              done
+              grep '^a riposo' "$L" || { echo "la prova non è partita"; screencapture -x "$RUNNER_TEMP/s.png"; }
+              echo "processi del computer: $(ps -ax | wc -l)"
+            fi
             pkill -x orbita-app; sleep 3
           done

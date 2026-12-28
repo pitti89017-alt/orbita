@@ -47,7 +47,7 @@ export function righe({ avvioMs, mappaMs, fluidita: f, aperta, riposo, scansioni
     scansione('Seconda scansione', scansioni[1], 'La stessa, quando il sistema la ricorda già'),
     { nome: 'Memoria a finestra aperta', valore: aperta && peso(aperta.totale), nota: 'Nessun limite scritto: serve a saperlo', esito: null },
     { nome: 'Memoria a finestra chiusa', valore: riposo && peso(riposo.totale), nota: 'Limite: 150 MB', esito: giudizio(riposo?.totale, 150e6) },
-    { nome: 'Processore a finestra chiusa', valore: riposo && `${cifra(riposo.cpu)}%`, nota: 'Di un solo nucleo. Limite: 1%', esito: giudizio(riposo?.cpu, 1) },
+    { nome: 'Processore a finestra chiusa', valore: riposo && `${cifra(riposo.cpu)}%`, nota: `Di un solo nucleo${riposo ? `, di cui ${cifra(riposo.cpuProgramma)}% di Orbita e il resto della finestra appena chiusa` : ''}. Limite: 1%`, esito: giudizio(riposo?.cpu, 1) },
   ];
 }
 

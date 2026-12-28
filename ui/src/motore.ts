@@ -9,7 +9,7 @@ export type Computer = {
   versione: string;
   ottimizzata: boolean;
 };
-export type Consumi = { programma: number; totale: number; processi: number; cpu: number; stima: boolean };
+export type Consumi = { programma: number; totale: number; processi: number; cpu: number; cpuProgramma: number; stima: boolean };
 export type Avanzamento = { file: number; cartelle: number; occupata: number; illeggibili: number };
 export type Scansione = Avanzamento & { logica: number; soloCloud: number; riservate: number; ms: number; annullata: boolean; lettore: string; thread: number };
 export type Passo = [nome: string, ms: number];

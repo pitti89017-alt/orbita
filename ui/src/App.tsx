@@ -103,7 +103,7 @@ export function App() {
         <dl className="border-t border-riga">{righe(r).map(x => <Misura key={x.nome} {...x} />)}</dl>
         {!!r.scansioni[0]?.riservate && (
           <p className="text-tenue">
-            macOS protegge alcune cartelle e Orbita non le ha contate. Per contarle: Impostazioni di Sistema, Privacy e sicurezza, Accesso completo al disco, attiva Orbita Prove, riaprila e ripeti le prove.
+            macOS protegge alcune cartelle e Orbita non le ha contate. Per farle contare: Impostazioni di Sistema, Privacy e sicurezza, Accesso completo al disco, attiva Orbita Prove, riaprila e ripeti le prove. Qualcuna può restare protetta anche così.
           </p>
         )}
         {fase === 'finito' && <Copia testo={testo(r)} />}

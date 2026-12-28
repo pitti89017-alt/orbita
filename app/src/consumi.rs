@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 use std::{collections::HashSet, thread, time::Duration};
-use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, get_current_pid};
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, get_current_pid};
 
 struct Processo {
     pid: u32,
@@ -25,6 +25,8 @@ pub struct Consumi {
     pub processi: usize,
     /// Percentuale di un nucleo, media nel periodo misurato.
     pub cpu: f64,
+    /// La parte del solo programma.
+    pub cpu_programma: f64,
     /// Su macOS i processi della finestra non dichiarano a chi appartengono: si riconoscono da nome e ora di nascita.
     pub stima: bool,
 }
@@ -48,28 +50,42 @@ fn nostri(tutti: &[Processo], io: u32) -> Vec<&Processo> {
 pub fn misura(quanto: Duration) -> Result<Consumi, String> {
     let io = get_current_pid().map_err(|e| e.to_string())?.as_u32();
     let mut s = System::new().map_err(|e| e.to_string())?;
-    let prima = guarda(&mut s);
-    thread::sleep(quanto);
-    let dopo = guarda(&mut s);
-    let miei = nostri(&dopo, io);
-    let usati: u64 = miei
-        .iter()
-        .map(|p| p.cpu.saturating_sub(prima.iter().find(|q| q.pid == p.pid).map_or(0, |q| q.cpu)))
-        .sum();
+    misura_con(io, quanto, |quali| guarda(&mut s, quali), || thread::sleep(quanto))
+}
+
+/// La differenza tra prima e dopo l'attesa dice quanto processore è stato usato.
+///
+/// `guarda` legge tutti i processi, oppure solo quelli indicati.
+fn misura_con(io: u32, quanto: Duration, mut guarda: impl FnMut(Option<&[u32]>) -> Vec<Processo>, aspetta: impl FnOnce()) -> Result<Consumi, String> {
+    // Leggere tutti i processi del computer lo fa Orbita stessa, e costa: resta fuori dal periodo misurato.
+    let noti: Vec<u32> = nostri(&guarda(None), io).iter().map(|p| p.pid).collect();
+    let prima = guarda(Some(&noti));
+    aspetta();
+    let dopo = guarda(Some(&noti));
+    let tutti = guarda(None);
+    let miei = nostri(&tutti, io);
+    let cpu = |elenco: &[Processo], pid: u32| elenco.iter().find(|p| p.pid == pid).map(|p| p.cpu);
+    // Un processo nato nel frattempo non è tra quelli noti: tutto quello che ha usato è del periodo.
+    let usati = |p: &Processo| cpu(&dopo, p.pid).unwrap_or(p.cpu).saturating_sub(cpu(&prima, p.pid).unwrap_or(0));
+    let percento = |ms: u64| ms as f64 / quanto.as_millis().max(1) as f64 * 100.0;
+    let programma = miei.iter().find(|p| p.pid == io).ok_or("processo non trovato")?;
     Ok(Consumi {
-        programma: miei.iter().find(|p| p.pid == io).ok_or("processo non trovato")?.memoria,
+        programma: programma.memoria,
         totale: miei.iter().map(|p| p.memoria).sum(),
         processi: miei.len(),
-        cpu: usati as f64 / quanto.as_millis().max(1) as f64 * 100.0,
+        cpu: percento(miei.iter().map(|p| usati(p)).sum()),
+        cpu_programma: percento(usati(programma)),
         stima: cfg!(target_os = "macos"),
     })
 }
 
-fn guarda(s: &mut System) -> Vec<Processo> {
-    s.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_memory().with_cpu());
+fn guarda(s: &mut System, quali: Option<&[u32]>) -> Vec<Processo> {
+    let pid: Vec<Pid> = quali.unwrap_or_default().iter().map(|p| Pid::from_u32(*p)).collect();
+    let da_leggere = if quali.is_some() { ProcessesToUpdate::Some(&pid) } else { ProcessesToUpdate::All };
+    s.refresh_processes_specifics(da_leggere, true, ProcessRefreshKind::nothing().with_memory().with_cpu());
     s.processes()
         .iter()
-        .filter(|(_, p)| p.thread_kind().is_none())
+        .filter(|(pid, p)| p.thread_kind().is_none() && quali.is_none_or(|q| q.contains(&pid.as_u32())))
         .map(|(pid, p)| Processo {
             pid: pid.as_u32(),
             padre: p.parent().map(|q| q.as_u32()),
@@ -114,6 +130,32 @@ mod prove {
     #[test]
     fn un_padre_circolare_non_blocca_il_conto() {
         assert_eq!(pid(&[p(10, 11, "orbita", 1), p(11, 10, "figlio", 1)], 10), [10, 11]);
+    }
+
+    #[test]
+    fn il_costo_di_misurare_non_si_conta() {
+        use std::cell::Cell;
+        // Il programma (10) usa 7 ms e un figlio (20), nato nel frattempo, 3 ms: 1% di un secondo.
+        // Leggere tutti i processi costa al programma altri 50 ms, a metà dei quali legge sé stesso.
+        let (cpu, figlio) = (Cell::new(1000), Cell::new(false));
+        let guarda = |quali: Option<&[u32]>| {
+            let costo = if quali.is_none() { 25 } else { 0 };
+            cpu.set(cpu.get() + costo);
+            let mut tutti = vec![Processo { cpu: cpu.get(), ..p(10, 1, "orbita", 8) }];
+            if figlio.get() {
+                tutti.push(Processo { cpu: 3, ..p(20, 10, "figlio", 9) });
+            }
+            cpu.set(cpu.get() + costo);
+            tutti.retain(|p| quali.is_none_or(|q| q.contains(&p.pid)));
+            tutti
+        };
+        let c = misura_con(10, Duration::from_secs(1), guarda, || {
+            cpu.set(cpu.get() + 7);
+            figlio.set(true);
+        })
+        .unwrap();
+        assert!((c.cpu - 1.0).abs() < 1e-9 && (c.cpu_programma - 0.7).abs() < 1e-9, "{c:?}");
+        assert_eq!((c.processi, c.totale), (2, 2));
     }
 
     #[test]

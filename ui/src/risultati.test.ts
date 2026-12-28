@@ -8,8 +8,8 @@ const pieni: Risultati = {
   mappaMs: 1240,
   passi: [['Programma partito', 35], ['Primo disegno', 640], ['Mappa: prima immagine', 1240]],
   fluidita: { alSecondo: 59.8, peggiore: 21, lenti: 0.01 },
-  aperta: { programma: 40e6, totale: 210e6, processi: 4, cpu: 0.4, stima: true },
-  riposo: { programma: 38e6, totale: 38e6, processi: 1, cpu: 0, stima: true },
+  aperta: { programma: 40e6, totale: 210e6, processi: 4, cpu: 0.4, cpuProgramma: 0.1, stima: true },
+  riposo: { programma: 38e6, totale: 38e6, processi: 1, cpu: 0.4, cpuProgramma: 0.3, stima: true },
   scansioni: [
     { file: 812_000, cartelle: 96_000, logica: 240e9, occupata: 231e9, soloCloud: 1200, illeggibili: 14, riservate: 11, ms: 9400, annullata: false, lettore: 'a blocchi', thread: 8 },
     { file: 812_000, cartelle: 96_000, logica: 240e9, occupata: 231e9, soloCloud: 1200, illeggibili: 14, riservate: 11, ms: 5000, annullata: false, lettore: 'a blocchi', thread: 8 },
@@ -56,4 +56,8 @@ test('le cartelle protette da macOS si dicono solo quando ci sono', () => {
   const con = (riservate: number) => ({ ...pieni, scansioni: [{ ...pieni.scansioni[0]!, riservate }] });
   expect(riga(con(11), 'Prima scansione').nota).toContain('14 cartelle non leggibili, di cui 11 protette da macOS');
   expect(riga(con(0), 'Prima scansione').nota).not.toContain('protette');
+});
+
+test('a finestra chiusa si vede quanta parte del processore è di Orbita', () => {
+  expect(riga(pieni, 'Processore a finestra chiusa').nota).toBe('Di un solo nucleo, di cui 0,3% di Orbita e il resto della finestra appena chiusa. Limite: 1%');
 });
