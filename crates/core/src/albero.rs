@@ -26,7 +26,7 @@ pub enum Lettura {
     InParte,
     /// Senza permesso, o illeggibile per un altro motivo.
     Chiusa,
-    /// La protegge macOS: serve l'«Accesso completo al disco».
+    /// La protegge macOS. Con l'«Accesso completo al disco» si apre, tranne alcune di sistema che restano chiuse a tutti.
     Protetta,
     /// Sta solo nel cloud: non si apre.
     SoloCloud,

@@ -1,7 +1,12 @@
 //! Quanta memoria e quanto processore usa l'app, compresi i processi che il sistema apre per disegnare la finestra.
 
+use orbita_core::{Filo, fili, uso};
 use serde::Serialize;
-use std::{collections::HashSet, thread, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    thread,
+    time::Duration,
+};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, get_current_pid};
 
 struct Processo {
@@ -15,7 +20,7 @@ struct Processo {
     cpu: u64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Consumi {
     /// Byte del solo programma.
@@ -29,6 +34,10 @@ pub struct Consumi {
     pub cpu_programma: f64,
     /// Su macOS i processi della finestra non dichiarano a chi appartengono: si riconoscono da nome e ora di nascita.
     pub stima: bool,
+    /// Quante volte al secondo il programma si è svegliato, dove il sistema lo dice.
+    pub risvegli: Option<f64>,
+    /// Le parti del programma che hanno lavorato, dalla più occupata, in percentuale di un nucleo.
+    pub fili: Vec<(String, f64)>,
 }
 
 /// I processi dell'app: il programma, i suoi discendenti e, su macOS, quelli di WebKit nati dopo di lui.
@@ -50,7 +59,30 @@ fn nostri(tutti: &[Processo], io: u32) -> Vec<&Processo> {
 pub fn misura(quanto: Duration) -> Result<Consumi, String> {
     let io = get_current_pid().map_err(|e| e.to_string())?.as_u32();
     let mut s = System::new().map_err(|e| e.to_string())?;
-    misura_con(io, quanto, |quali| guarda(&mut s, quali), || thread::sleep(quanto))
+    let foto = || (uso(io).map(|u| u.risvegli), fili());
+    let (mut prima, mut dopo) = Default::default();
+    let mut c = misura_con(io, quanto, |quali| guarda(&mut s, quali), || {
+        prima = foto();
+        thread::sleep(quanto);
+        dopo = foto();
+    })?;
+    c.risvegli = prima.0.zip(dopo.0).map(|(p, d)| d.saturating_sub(p) as f64 / quanto.as_secs_f64());
+    c.fili = chi_lavora(&prima.1, &dopo.1, quanto);
+    Ok(c)
+}
+
+/// Le quattro parti del programma più occupate tra `prima` e `dopo`. Quelle con lo stesso nome si sommano.
+fn chi_lavora(prima: &[Filo], dopo: &[Filo], quanto: Duration) -> Vec<(String, f64)> {
+    let mut per_nome: HashMap<&str, Duration> = HashMap::new();
+    for f in dopo {
+        let gia = prima.iter().find(|p| p.id == f.id).map_or(Duration::ZERO, |p| p.usato);
+        *per_nome.entry(&f.nome).or_default() += f.usato.saturating_sub(gia);
+    }
+    let percento = |t: Duration| t.as_secs_f64() / quanto.as_secs_f64() * 100.0;
+    let mut chi: Vec<_> = per_nome.into_iter().map(|(nome, t)| (nome.to_string(), percento(t))).filter(|(_, p)| *p >= 0.05).collect();
+    chi.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    chi.truncate(4);
+    chi
 }
 
 /// La differenza tra prima e dopo l'attesa dice quanto processore è stato usato.
@@ -76,6 +108,8 @@ fn misura_con(io: u32, quanto: Duration, mut guarda: impl FnMut(Option<&[u32]>) 
         cpu: percento(miei.iter().map(|p| usati(p)).sum()),
         cpu_programma: percento(usati(programma)),
         stima: cfg!(target_os = "macos"),
+        risvegli: None,
+        fili: Vec::new(),
     })
 }
 
@@ -91,7 +125,7 @@ fn guarda(s: &mut System, quali: Option<&[u32]>) -> Vec<Processo> {
             padre: p.parent().map(|q| q.as_u32()),
             nome: p.name().to_string_lossy().into_owned(),
             nato: p.start_time(),
-            memoria: p.memory(),
+            memoria: uso(pid.as_u32()).map_or_else(|| p.memory(), |u| u.memoria),
             cpu: p.accumulated_cpu_time(),
         })
         .collect()
@@ -156,6 +190,15 @@ mod prove {
         .unwrap();
         assert!((c.cpu - 1.0).abs() < 1e-9 && (c.cpu_programma - 0.7).abs() < 1e-9, "{c:?}");
         assert_eq!((c.processi, c.totale), (2, 2));
+    }
+
+    #[test]
+    fn dice_quali_parti_del_programma_lavorano() {
+        let filo = |id, nome: &str, ms| Filo { id, nome: nome.into(), usato: Duration::from_millis(ms) };
+        let prima = [filo(1, "principale", 500), filo(2, "tokio", 90), filo(3, "fermo", 40), filo(9, "finito", 70)];
+        // Il 4 è nato nel frattempo, e il 9 non c'è più. Due con lo stesso nome si sommano.
+        let dopo = [filo(1, "principale", 512), filo(2, "tokio", 110), filo(3, "fermo", 40), filo(4, "tokio", 5)];
+        assert_eq!(chi_lavora(&prima, &dopo, Duration::from_secs(1)), [("tokio".to_string(), 2.5), ("principale".to_string(), 1.2)]);
     }
 
     #[test]

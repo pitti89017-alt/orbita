@@ -9,7 +9,18 @@ export type Computer = {
   versione: string;
   ottimizzata: boolean;
 };
-export type Consumi = { programma: number; totale: number; processi: number; cpu: number; cpuProgramma: number; stima: boolean };
+export type Consumi = {
+  programma: number;
+  totale: number;
+  processi: number;
+  cpu: number;
+  cpuProgramma: number;
+  stima: boolean;
+  /** Quante volte al secondo il programma si è svegliato, dove il sistema lo dice. */
+  risvegli: number | null;
+  /** Le parti del programma che hanno lavorato, dalla più occupata, in percentuale di un nucleo. */
+  fili: [nome: string, cpu: number][];
+};
 export type Avanzamento = { file: number; cartelle: number; occupata: number; illeggibili: number; dove: string; gruppi: [chiave: string, peso: number][] };
 
 export type Conto = {
@@ -23,7 +34,13 @@ export type Conto = {
   istantanee: number | null;
   liberabili: number | null;
 };
-export type LetteMale = { chiuse: number; inParte: number; protette: number };
+export type LetteMale = {
+  chiuse: number;
+  inParte: number;
+  protette: number;
+  /** Quelle protette dentro la cartella personale: se è zero, il permesso c'è già. */
+  protettePersonali: number;
+};
 export type Analisi = {
   /** Secondi dal 1970. */
   quando: number;
@@ -69,7 +86,7 @@ export type Ramo = { strada: { id: number; chiave: string | null; nome: string }
 export type Scansione = Omit<Avanzamento, 'dove' | 'gruppi'> & { logica: number; soloCloud: number; riservate: number; ms: number; annullata: boolean; lettore: string; thread: number };
 export type Passo = [nome: string, ms: number];
 /** Quello che il motore ha tenuto da parte mentre la finestra era chiusa. */
-export type Pronta = { avvioMs: number | null; passi: Passo[]; riposo: Consumi | null; tenuto: string | null };
+export type Pronta = { avvioMs: number | null; passi: Passo[]; riposo: Consumi[]; tenuto: string | null };
 
 /** I passi segnati con `performance.mark` dall'ultima volta, con l'ora nell'orologio comune a pagina e motore. */
 function segnati(altri: Passo[]): Passo[] {

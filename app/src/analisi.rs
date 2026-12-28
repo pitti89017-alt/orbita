@@ -102,6 +102,7 @@ impl Analista {
     }
 
     fn carica(&self, d: &mut Dentro, luoghi: &Luoghi) {
+        d.indice = None;
         let letta = || -> Result<(Indice, Option<Analisi>, bool), Guasto> {
             if let Some(cartella) = self.archivio.parent() {
                 std::fs::create_dir_all(cartella)?;
@@ -155,6 +156,7 @@ impl Analista {
 
         let mut d = apri(&self.dentro);
         d.vista = Some(vista.clone());
+        d.caricata = true;
         if let Some(indice) = &mut d.indice {
             let salvata = indice.salva(vista.analisi(), &vista.pesi());
             if let Err(e) = &salvata {
@@ -163,6 +165,17 @@ impl Analista {
             d.avviso = salvata.is_err().then_some(Avviso::NonSalvata);
         }
         Ok(Some(racconta(&vista)))
+    }
+
+    /// La finestra è chiusa: l'analisi resta solo nell'archivio, e si rilegge quando serve.
+    /// Se non si è potuta salvare resta in memoria, altrimenti andrebbe persa.
+    pub fn riposa(&self) {
+        let mut d = apri(&self.dentro);
+        if d.indice.is_some() && d.avviso.is_none() {
+            // L'archivio resta aperto: un'analisi ancora in corso deve potersi salvare.
+            d.vista = None;
+            d.caricata = false;
+        }
     }
 
     pub fn vista(&self) -> Option<Arc<Vista>> {
@@ -186,7 +199,7 @@ fn racconta(v: &Vista) -> AnalisiVista {
         file: t.file,
         cartelle: t.cartelle,
         solo_cloud: t.solo_cloud,
-        lette_male: a.albero.lette_male(),
+        lette_male: v.lette_male(),
     }
 }
 
@@ -309,6 +322,58 @@ mod prove {
         assert!(fai(&a, &Finto { pesa: 1.into(), annulla: None }, &Controllo::default()).is_some());
         let s = situazione(&a);
         assert!(s.analisi.is_some() && s.avviso == Some(Avviso::NonSalvata));
+    }
+
+    #[test]
+    fn a_riposo_l_analisi_salvata_non_occupa_memoria() {
+        let d = tempfile::tempdir().unwrap();
+        let a = Analista::nuovo(d.path().join("analisi.db"));
+        situazione(&a);
+        let fatta = fai(&a, &Finto { pesa: 3.into(), annulla: None }, &Controllo::default()).unwrap();
+        let prima = format!("{:?}", a.ramo(fatta.radice, 5));
+        a.riposa();
+        assert!(a.vista().is_none());
+        // Quando la finestra torna, tutto è come prima, numeri delle voci compresi.
+        assert_eq!(situazione(&a).analisi, Some(fatta.clone()));
+        assert_eq!(format!("{:?}", a.ramo(fatta.radice, 5)), prima);
+    }
+
+    #[test]
+    fn a_riposo_un_analisi_non_salvata_non_si_perde() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir(d.path().join("analisi.db")).unwrap();
+        let a = Analista::nuovo(d.path().join("analisi.db"));
+        situazione(&a);
+        let fatta = fai(&a, &Finto { pesa: 3.into(), annulla: None }, &Controllo::default());
+        a.riposa();
+        let s = situazione(&a);
+        assert_eq!((s.analisi, s.avviso), (fatta, Some(Avviso::NonSalvata)));
+    }
+
+    #[test]
+    fn un_analisi_che_finisce_a_riposo_si_salva_lo_stesso() {
+        let d = tempfile::tempdir().unwrap();
+        let archivio = d.path().join("analisi.db");
+        let a = Analista::nuovo(archivio.clone());
+        situazione(&a);
+        fai(&a, &Finto { pesa: 3.into(), annulla: None }, &Controllo::default()).unwrap();
+        a.riposa();
+        let nuova = fai(&a, &Finto { pesa: 5.into(), annulla: None }, &Controllo::default());
+        assert_eq!(situazione(&a).analisi, nuova);
+        assert_eq!(situazione(&Analista::nuovo(archivio)).analisi, nuova);
+    }
+
+    #[test]
+    fn un_analisi_che_finisce_a_riposo_resta_anche_se_non_si_salva() {
+        let d = tempfile::tempdir().unwrap();
+        let archivio = d.path().join("analisi.db");
+        let a = Analista::nuovo(archivio.clone());
+        situazione(&a);
+        a.riposa();
+        std::fs::write(&archivio, [7; 9000]).unwrap();
+        let nuova = fai(&a, &Finto { pesa: 5.into(), annulla: None }, &Controllo::default());
+        let s = situazione(&a);
+        assert_eq!((s.analisi, s.avviso), (nuova, Some(Avviso::NonSalvata)));
     }
 
     #[test]

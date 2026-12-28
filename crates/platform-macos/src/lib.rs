@@ -2,9 +2,13 @@
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
 mod blocco;
+#[cfg(target_os = "macos")]
+mod consumi;
 mod dettagli;
 mod disco;
 
+#[cfg(target_os = "macos")]
+pub use consumi::{fili, uso};
 #[cfg(target_os = "macos")]
 pub use dettagli::{cartelle_delle_app, dettagli};
 #[cfg(target_os = "macos")]

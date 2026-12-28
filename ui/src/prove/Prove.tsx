@@ -14,7 +14,7 @@ const albero = alberoDiProva();
 export default function Prove({ prima }: { prima: motore.Pronta | null }) {
   const tenuto = prima?.tenuto;
   const [fase, setFase] = useState<Fase>(tenuto ? 'finito' : 'pronto');
-  const [r, setR] = useState<Risultati>(() => ({ ...(tenuto ? JSON.parse(tenuto) : VUOTI), avvioMs: prima?.avvioMs ?? null, passi: prima?.passi ?? [], riposo: prima?.riposo ?? null }));
+  const [r, setR] = useState<Risultati>(() => ({ ...(tenuto ? JSON.parse(tenuto) : VUOTI), avvioMs: prima?.avvioMs ?? null, passi: prima?.passi ?? [], riposo: prima?.riposo ?? [] }));
   const [avanza, setAvanza] = useState<(motore.Avanzamento & { ms: number }) | null>(null);
   const [errore, setErrore] = useState<string | null>(null);
   const cornice = useRef<HTMLDivElement>(null);
@@ -107,14 +107,14 @@ function Comandi({ fase, avanza, avvia, mac }: { fase: Fase; avanza: (motore.Ava
     return (
       <div className="flex flex-col items-start gap-3">
         <button type="button" className="bottone" onClick={avvia}>{fase === 'pronto' ? 'Avvia le prove' : 'Ripeti le prove'}</button>
-        <p className="text-tenue">Alla fine la finestra si chiude per 15 secondi e si riapre da sola: così si misura quanto pesa Orbita a riposo.</p>
+        <p className="text-tenue">Alla fine la finestra si chiude per 45 secondi e si riapre da sola: così si misura quanto pesa Orbita a riposo.</p>
         {mac && <p className="text-tenue">macOS può chiederti il permesso per alcune cartelle. Puoi anche rifiutare: Orbita conta quelle che non ha potuto leggere.</p>}
       </div>
     );
   if (fase !== 'scansione')
     return (
       <p role="status">
-        {{ fluidita: 'Misuro la fluidità della mappa.', memoria: 'Misuro la memoria.', chiusura: 'Ora la finestra si chiude. Torna tra 15 secondi.' }[fase]}
+        {{ fluidita: 'Misuro la fluidità della mappa.', memoria: 'Misuro la memoria.', chiusura: 'Ora la finestra si chiude. Torna tra 45 secondi.' }[fase]}
       </p>
     );
   const pausa = () => {

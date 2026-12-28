@@ -4,14 +4,43 @@ Solo numeri misurati davvero. Quello che manca resta vuoto.
 
 ## Computer dell'utente
 
-MacBook con Apple M2, 8 nuclei, 8 GB di memoria. Da fare con la consegna 1a, prima senza e poi con l'Accesso completo al disco.
+MacBook con Apple M2, 8 nuclei, 8 GB di memoria, macOS 27.2.1. Orbita 0.1.0 con l'Accesso completo al disco, 28 dicembre 2026. Senza permesso non ci sono numeri di questa versione.
 
 | Misura | Obiettivo | Senza permesso | Con il permesso |
 |---|---|---|---|
-| Spazio non spiegato | con il permesso, sotto il 5% dello spazio usato | | |
-| Cartelle protette da macOS | nessuno | | |
+| Spazio non spiegato | con il permesso, sotto il 5% dello spazio usato | | 13,6 GB su 322,4, **4,2%** |
+| Cartelle protette da macOS | nessuno | | 57, nessuna nella cartella personale |
 | Durata dell'analisi di tutto il disco | nessuno | | |
-| Avvio con l'analisi salvata | 1 s | | |
+| Avvio | 1 s | | **805 ms** (era 3,3 s) |
+| Comparsa della mappa | nessuno | | 186 ms |
+| Mappa 3D | 60 al secondo | | 60, il più lento 18 ms |
+| Cartella personale: 704.127 file e 87.849 cartelle | nessuno | | 4,4 s, la seconda volta 4,3 s |
+| Memoria a finestra aperta | nessuno | | 240 MB |
+| Memoria a finestra chiusa | 150 MB | | **166 MB, oltre** |
+| Processore a finestra chiusa | 1% di un nucleo | | **1,6%, oltre**; 1,5% è di Orbita |
+
+Le 57 cartelle restano chiuse anche con il permesso: dentro la cartella personale non ce n'è nessuna, quindi il permesso c'è. Sono posti che macOS tiene per sé.
+
+### I due numeri oltre il limite
+
+**Memoria.** La 0.1.0 leggeva la memoria residente, che conta anche le librerie di sistema divise tra tutte le app. Dalla 0.1.1 si legge l'impronta fisica (`ri_phys_footprint`), la stessa dei comandi `footprint` e `vmmap` di Apple. In più, a finestra chiusa l'analisi salvata esce dalla memoria.
+
+Mac di GitHub, programma più processi della finestra. Le misure durano 10 secondi e la prima comincia 5 secondi dopo la chiusura:
+
+| Caso | Da 5 a 15 s | Da 15 a 25 s | Da 35 a 45 s |
+|---|---|---|---|
+| macOS 27.0.1, 478.000 voci, analisi tenuta in memoria | 166 MB | 166 MB | 95 MB |
+| macOS 27.0.1, 478.000 voci, analisi lasciata sul disco | **164 MB** | 45 MB | **45 MB** |
+| macOS 15, 699.000 voci, analisi tenuta in memoria | 124 MB | 124 MB | 124 MB |
+| macOS 15, 699.000 voci, analisi lasciata sul disco | 48 MB | 47 MB | **47 MB** |
+
+Su macOS 27 la memoria appena liberata resta contata. Un programma di prova che libera 128 MB e poi non fa niente li ha ancora in conto dopo 25 secondi; su macOS 15 spariscono subito. Dal codice pubblico di Apple (`vm_reclaim.c`), il sistema se la riprende se gli serve, o quando il programma torna a lavorare. La misura fa lavorare il programma, quindi può essere lei a farla calare: quando Orbita resterà aperta senza finestra andrà ricontrollato. `malloc_zone_pressure_relief`, che dovrebbe restituirla subito, su macOS 27 risponde zero e non cambia niente: non si usa.
+
+Per questo dalla 0.1.1 la finestra resta chiusa 45 secondi, vale l'ultima misura e i risultati dicono anche la prima.
+
+**Processore.** La causa non è stata trovata: su quei Mac e su Linux Orbita a finestra chiusa usa tra lo 0 e lo 0,12%, anche appena chiusa. Dalla 0.1.1 i risultati da copiare dicono quante volte si sveglia e quali sue parti lavorano, così la prossima prova sul computer dell'utente lo mostra. Una volta, a finestra già chiusa, sono comparsi altri tre processi di WebKit e il conto è salito al 5,6%, di cui 0,01% di Orbita: macOS non dice di chi sono, forse erano di un altro programma.
+
+I due valori vanno rimisurati su quel computer.
 
 ## Quanto spazio resta senza spiegazione
 
@@ -62,5 +91,6 @@ Su Windows 16.667 cartelle si salvano in circa 90 ms. In una prova su otto ce ne
 ## Come si misura
 
 - **Non spiegato**: spazio usato secondo il sistema, meno i file contati, meno i volumi di sistema.
+- **Memoria**: su macOS l'impronta fisica, sugli altri sistemi la memoria residente. I numeri di prima della 0.1.1 non si confrontano con quelli dopo.
 - **Velocità su file generati e archivio**: `banco genera` e `banco misura`, anche nei controlli automatici.
 - **Avvio**: dal lancio del programma al secondo fotogramma della pagina.

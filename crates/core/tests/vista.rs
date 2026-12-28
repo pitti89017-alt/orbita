@@ -167,6 +167,43 @@ fn i_parziali_per_gruppo_arrivano_al_peso_finale() {
         assert_eq!(peso, if gruppo.chiave() == "sistema" { 0 } else { atteso }, "{gruppo:?}");
     }
     assert_eq!(p.gruppi().iter().map(|g| g.1).sum::<u64>(), p.occupata.load(Relaxed));
-    let l = v.analisi().albero.lette_male();
+    let l = v.lette_male();
     assert_eq!((l.chiuse + l.in_parte + l.protette, l.protette), (1, u64::from(cfg!(unix))));
+}
+
+/// Un Mac dove una cartella di sistema resta chiusa sempre, e una personale solo senza permesso.
+struct ConPermesso(bool);
+impl Lettore for ConPermesso {
+    fn nome(&self) -> &'static str { "con permesso" }
+    fn leggi(&self, c: &Path, f: &mut dyn FnMut(Voce)) -> io::Result<()> {
+        let dove = c.strip_prefix(RADICE).unwrap().components().map(|c| c.as_os_str().to_str().unwrap()).collect::<Vec<_>>();
+        let nomi: &[&str] = match dove[..] {
+            [] => &["Users", "private"],
+            ["Users"] => &["io", "ospite"],
+            ["Users", "io"] => &["Posta"],
+            ["private", "sigillata"] | ["Users", "ospite"] => return Err(io::Error::from_raw_os_error(1)),
+            ["Users", "io", "Posta"] if !self.0 => return Err(io::Error::from_raw_os_error(1)),
+            ["private"] => &["sigillata"],
+            _ => &[],
+        };
+        for n in nomi {
+            f(Voce { nome: (*n).into(), tipo: Tipo::Cartella, logica: 0, occupata: 0, modificata: 5, id: None, nomi: 1, solo_cloud: false, clone: None });
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn il_permesso_manca_solo_se_e_chiusa_una_cartella_personale() {
+    let lette_male = |permesso| {
+        let disco = Disco::nuovo(9 * MB, 0, Volume { nome: "Data".into(), punto: RADICE.into(), usati: 0, ruolo: Ruolo::Dati }, vec![]);
+        let e = analizza(Path::new(RADICE), &ConPermesso(permesso), 2, &Controllo::default(), &Progresso::default()).unwrap();
+        let conto = conto(&disco, &disco, &e.totale, Dettagli::default());
+        let l = Vista::nuova(Analisi { quando: 1, disco, conto, albero: e.albero }, &luoghi()).lette_male();
+        (l.protette, l.protette_personali)
+    };
+    // Su Windows quell'errore vuol dire altro, e un permesso simile non c'è.
+    let atteso = |mac| if cfg!(unix) { mac } else { (0, 0) };
+    assert_eq!(lette_male(false), atteso((3, 1)));
+    assert_eq!(lette_male(true), atteso((2, 0)));
 }

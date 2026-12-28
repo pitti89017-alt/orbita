@@ -8,8 +8,11 @@ const pieni: Risultati = {
   mappaMs: 1240,
   passi: [['Programma partito', 35], ['Primo disegno', 640], ['Mappa: prima immagine', 1240]],
   fluidita: { alSecondo: 59.8, peggiore: 21, lenti: 0.01 },
-  aperta: { programma: 40e6, totale: 210e6, processi: 4, cpu: 0.4, cpuProgramma: 0.1, stima: true },
-  riposo: { programma: 38e6, totale: 38e6, processi: 1, cpu: 0.4, cpuProgramma: 0.3, stima: true },
+  aperta: { programma: 40e6, totale: 210e6, processi: 4, cpu: 0.4, cpuProgramma: 0.1, stima: true, risvegli: null, fili: [] },
+  riposo: [
+    { programma: 140e6, totale: 164e6, processi: 3, cpu: 1.6, cpuProgramma: 1.5, stima: true, risvegli: 90, fili: [['CVDisplayLink', 1.4]] },
+    { programma: 38e6, totale: 38e6, processi: 1, cpu: 0.4, cpuProgramma: 0.3, stima: true, risvegli: 61.4, fili: [['principale', 0.21], ['CVDisplayLink', 0.09]] },
+  ],
   scansioni: [
     { file: 812_000, cartelle: 96_000, logica: 240e9, occupata: 231e9, soloCloud: 1200, illeggibili: 14, riservate: 11, ms: 9400, annullata: false, lettore: 'a blocchi', thread: 8 },
     { file: 812_000, cartelle: 96_000, logica: 240e9, occupata: 231e9, soloCloud: 1200, illeggibili: 14, riservate: 11, ms: 5000, annullata: false, lettore: 'a blocchi', thread: 8 },
@@ -21,7 +24,7 @@ test('confronta ogni misura con il limite scritto nella specifica', () => {
   expect(riga(pieni, 'Avvio')).toMatchObject({ valore: '640 ms', esito: 'bene' });
   expect(riga(pieni, 'Memoria a finestra chiusa')).toMatchObject({ valore: '38 MB', esito: 'bene' });
   expect(riga({ ...pieni, avvioMs: 1300 }, 'Avvio').esito).toBe('oltre');
-  expect(riga({ ...pieni, riposo: { ...pieni.riposo!, totale: 180e6 } }, 'Memoria a finestra chiusa').esito).toBe('oltre');
+  expect(riga({ ...pieni, riposo: [{ ...pieni.riposo[1]!, totale: 180e6 }] }, 'Memoria a finestra chiusa').esito).toBe('oltre');
 });
 
 test('la mappa è fluida solo se non ha scatti', () => {
@@ -31,7 +34,7 @@ test('la mappa è fluida solo se non ha scatti', () => {
 });
 
 test('quello che non è stato misurato resta senza valore', () => {
-  const vuoti = righe({ computer: null, grafica: null, avvioMs: null, mappaMs: null, passi: [], fluidita: null, aperta: null, riposo: null, scansioni: [] });
+  const vuoti = righe({ computer: null, grafica: null, avvioMs: null, mappaMs: null, passi: [], fluidita: null, aperta: null, riposo: [], scansioni: [] });
   expect(vuoti.length).toBeGreaterThan(5);
   for (const r of vuoti) expect(r).toMatchObject({ valore: null, esito: null });
 });
@@ -48,6 +51,19 @@ test('il testo da copiare ha tutte le misure e dice se la prova non è valida', 
   expect(testo({ ...pieni, computer: { ...pieni.computer!, ottimizzata: false } })).toContain('versione di sviluppo');
 });
 
+test('a finestra chiusa vale l’ultima misura, ma si dice anche la prima', () => {
+  expect(riga(pieni, 'Memoria a finestra chiusa').nota).toBe('Dopo 45 secondi. Appena chiusa: 164 MB. Limite: 150 MB');
+  expect(riga(pieni, 'Processore a finestra chiusa')).toMatchObject({ valore: '0,4%', esito: 'bene' });
+  expect(riga(pieni, 'Processore a finestra chiusa').nota).toContain('Appena chiusa: 1,6%');
+});
+
+test('il testo dice quali parti di Orbita lavorano a riposo', () => {
+  expect(testo(pieni)).toContain('Appena chiusa: 90 risvegli al secondo, lavorano CVDisplayLink 1,4%');
+  expect(testo(pieni)).toContain('A riposo: 61,4 risvegli al secondo, lavorano principale 0,2%, CVDisplayLink 0,1%');
+  expect(testo({ ...pieni, riposo: [{ ...pieni.riposo[1]!, fili: [] }] })).toContain('A riposo: 61,4 risvegli al secondo, non lavora nessuna parte di Orbita');
+  expect(testo({ ...pieni, riposo: [{ ...pieni.riposo[1]!, risvegli: null, fili: [] }] })).not.toContain('A riposo:');
+});
+
 test('il tempo della mappa è una riga a parte: non si nasconde dentro l’avvio', () => {
   expect(riga(pieni, 'Comparsa della mappa')).toMatchObject({ valore: '1,2 s', esito: null });
 });
@@ -59,5 +75,5 @@ test('le cartelle protette da macOS si dicono solo quando ci sono', () => {
 });
 
 test('a finestra chiusa si vede quanta parte del processore è di Orbita', () => {
-  expect(riga(pieni, 'Processore a finestra chiusa').nota).toBe('Di un solo nucleo, di cui 0,3% di Orbita e il resto della finestra appena chiusa. Limite: 1%');
+  expect(riga(pieni, 'Processore a finestra chiusa').nota).toBe('Di un solo nucleo, di cui 0,3% di Orbita. Appena chiusa: 1,6%, di cui 1,5% di Orbita. Limite: 1%');
 });

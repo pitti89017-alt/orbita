@@ -76,11 +76,16 @@ export function frase({ situazione: s, corsa, esito, aperta }: Momento, ora = ne
   return dice(`${peso(s.liberi)} liberi.`, `Analisi fatta ${quando(s.analisi.quando, ora)}.`, nota);
 }
 
+/** Con l'Accesso completo al disco la cartella personale si legge tutta: quelle che restano chiuse altrove non le apre nessun permesso. */
+export const mancaPermesso = (m: LetteMale, sistema: string) => sistema === 'macos' && m.protettePersonali > 0;
+
 /** Cosa può esserci nello spazio non spiegato. Si nomina solo ciò che su questo computer c'è davvero. */
 export function cause(c: Conto, m: LetteMale, sistema: string): string[] {
   const chiuse = m.chiuse + m.inParte;
   return [
-    ...(m.protette ? [`${quanti(m.protette, 'cartella protetta', 'cartelle protette')} da ${nomeSistema(sistema)}`] : []),
+    ...(!m.protette ? []
+      : mancaPermesso(m, sistema) ? [`${quanti(m.protette, 'cartella protetta', 'cartelle protette')} da macOS`]
+      : [`${quanti(m.protette, 'cartella', 'cartelle')} che ${nomeSistema(sistema)} tiene ${m.protette === 1 ? 'chiusa' : 'chiuse'} anche con il permesso`]),
     ...(chiuse ? [`${quanti(chiuse, 'cartella', 'cartelle')} che il tuo utente non può leggere`] : []),
     ...(c.istantanee ? [`${quanti(c.istantanee, 'istantanea locale', 'istantanee locali')} di Time Machine`] : []),
     `dati che il sistema tiene per sé, come ${sistema === 'windows' ? 'la tabella dei file e i punti di ripristino' : 'l’indice dei file'}`,
