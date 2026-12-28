@@ -165,6 +165,15 @@ impl Analista {
         Ok(Some(racconta(&vista)))
     }
 
+    /// La finestra è chiusa: l'analisi resta solo nell'archivio, e si rilegge quando serve.
+    /// Se non si è potuta salvare resta in memoria, altrimenti andrebbe persa.
+    pub fn riposa(&self) {
+        let mut d = apri(&self.dentro);
+        if d.indice.is_some() && d.avviso.is_none() {
+            *d = Dentro::default();
+        }
+    }
+
     pub fn vista(&self) -> Option<Arc<Vista>> {
         apri(&self.dentro).vista.clone()
     }
@@ -186,7 +195,7 @@ fn racconta(v: &Vista) -> AnalisiVista {
         file: t.file,
         cartelle: t.cartelle,
         solo_cloud: t.solo_cloud,
-        lette_male: a.albero.lette_male(),
+        lette_male: v.lette_male(),
     }
 }
 
@@ -309,6 +318,32 @@ mod prove {
         assert!(fai(&a, &Finto { pesa: 1.into(), annulla: None }, &Controllo::default()).is_some());
         let s = situazione(&a);
         assert!(s.analisi.is_some() && s.avviso == Some(Avviso::NonSalvata));
+    }
+
+    #[test]
+    fn a_riposo_l_analisi_salvata_non_occupa_memoria() {
+        let d = tempfile::tempdir().unwrap();
+        let a = Analista::nuovo(d.path().join("analisi.db"));
+        situazione(&a);
+        let fatta = fai(&a, &Finto { pesa: 3.into(), annulla: None }, &Controllo::default()).unwrap();
+        let prima = format!("{:?}", a.ramo(fatta.radice, 5));
+        a.riposa();
+        assert!(a.vista().is_none());
+        // Quando la finestra torna, tutto è come prima, numeri delle voci compresi.
+        assert_eq!(situazione(&a).analisi, Some(fatta.clone()));
+        assert_eq!(format!("{:?}", a.ramo(fatta.radice, 5)), prima);
+    }
+
+    #[test]
+    fn a_riposo_un_analisi_non_salvata_non_si_perde() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir(d.path().join("analisi.db")).unwrap();
+        let a = Analista::nuovo(d.path().join("analisi.db"));
+        situazione(&a);
+        let fatta = fai(&a, &Finto { pesa: 3.into(), annulla: None }, &Controllo::default());
+        a.riposa();
+        let s = situazione(&a);
+        assert_eq!((s.analisi, s.avviso), (fatta, Some(Avviso::NonSalvata)));
     }
 
     #[test]

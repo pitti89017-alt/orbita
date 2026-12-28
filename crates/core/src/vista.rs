@@ -218,6 +218,15 @@ impl Vista {
         self.gruppi.iter().map(|g| (g.quale.chiave().into(), g.peso)).collect()
     }
 
+    pub fn lette_male(&self) -> LetteMale {
+        let a = &self.analisi.albero;
+        // Si sale finché si trova una voce che sta direttamente in un gruppo.
+        let di = |id: IdNodo| std::iter::successors(Some(id), |i| a.nodo(*i)?.su).find_map(|i| self.di_chi.get(&i.0)).map(|i| self.gruppi[*i].quale);
+        let protette = a.tutti().iter().zip(0..).filter(|(n, _)| n.lettura == Lettura::Protetta);
+        let protette_personali = protette.filter(|(_, i)| di(IdNodo(*i)) == Some(Gruppo::Personale)).count() as u64;
+        LetteMale { protette_personali, ..a.lette_male() }
+    }
+
     /// Il contenuto di una voce, fino a `strati` livelli. `None` se il numero non esiste.
     pub fn ramo(&self, id: u32, strati: u32) -> Option<Ramo> {
         let mut nodo = self.voce(id)?;
@@ -368,10 +377,13 @@ pub struct LetteMale {
     pub chiuse: u64,
     pub in_parte: u64,
     pub protette: u64,
+    /// Quelle protette nella cartella personale. Con l'«Accesso completo al disco» si aprono, mentre alcune
+    /// di sistema restano chiuse comunque: se qui c'è zero, il permesso c'è già.
+    pub protette_personali: u64,
 }
 
 impl Albero {
-    pub fn lette_male(&self) -> LetteMale {
+    fn lette_male(&self) -> LetteMale {
         let mut l = LetteMale::default();
         for n in self.tutti() {
             match n.lettura {

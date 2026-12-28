@@ -8,7 +8,7 @@ import { Avanza, Frase } from './Frase';
 import { Percorso } from './Percorso';
 import { Permesso } from './Permesso';
 import { Scheda } from './Scheda';
-import { avviso, frase, intero, nomeVoce } from './testi';
+import { avviso, frase, intero, mancaPermesso, nomeVoce } from './testi';
 
 export function Disco({ stato }: { stato: StatoAnalisi }) {
   const { situazione: s, corsa, esito, rileggi, analizza, pausa, annulla } = stato;
@@ -81,7 +81,8 @@ export function Disco({ stato }: { stato: StatoAnalisi }) {
   const aperta = pronta && pronta.nodo.genere !== 'disco' ? pronta.nodo : null;
   const testo = useMemo(() => frase({ situazione: s, corsa, esito, aperta }), [s, corsa, esito, aperta]);
   const striscia = corsa ? null : avviso(s?.avviso ?? null);
-  const protette = sistema === 'macos' && finita && !zitto ? finita.letteMale.protette : 0;
+  const manca = !!finita && mancaPermesso(finita.letteMale, sistema);
+  const protette = finita?.letteMale.protette ?? 0;
   const lette = corsa?.avanza?.gruppi.filter(g => g[1] > 0).sort((a, b) => b[1] - a[1]).map(gruppoInLettura) ?? [];
 
   return (
@@ -93,7 +94,7 @@ export function Disco({ stato }: { stato: StatoAnalisi }) {
         {finita && !(esito && esito !== 'annullata') && <button type="button" className="bottone" onClick={analizza}><Icona nome="aggiorna" />Analizza di nuovo</button>}
       </header>
       {striscia && <Striscia testo={striscia} />}
-      {protette > 0 && (
+      {manca && !zitto && (
         <Striscia testo={`macOS non ha lasciato leggere ${protette === 1 ? 'una cartella protetta' : `${intero(protette)} cartelle protette`}. Il loro peso è dentro “Non spiegato”.`}>
           <button type="button" className="bottone" onClick={() => setSpiega(true)}>Come dare il permesso</button>
           <button type="button" aria-label="Nascondi avviso" onClick={() => setZitto(true)} className="grid size-[34px] flex-none place-items-center rounded-full hover:bg-passa"><Icona nome="chiudi" /></button>
@@ -114,7 +115,7 @@ export function Disco({ stato }: { stato: StatoAnalisi }) {
           {guasto && <p role="alert" className="text-attento">{guasto}</p>}
           {finita && (aperta
             ? <Scheda voce={aperta} analisi={finita} sistema={sistema} />
-            : <Conto analisi={finita} sistema={sistema} permesso={sistema === 'macos' && !protette ? () => setSpiega(true) : null} />)}
+            : <Conto analisi={finita} sistema={sistema} permesso={manca && zitto ? () => setSpiega(true) : null} />)}
         </div>
         {pronta && (
           <div className="mb-[18px] flex min-h-0 flex-col border-l border-riga max-[719px]:border-t max-[719px]:border-l-0">

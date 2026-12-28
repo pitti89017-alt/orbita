@@ -6,11 +6,11 @@ type Riga = { nome: string; peso: number; nota: string; colore: string; aiuto?: 
 
 /** Dove va lo spazio, riga per riga: la somma è sempre lo spazio usato che dichiara il sistema. `permesso`: spiega come darlo, se serve dirlo qui. */
 export function Conto({ analisi, sistema, permesso }: { analisi: Analisi; sistema: string; permesso: (() => void) | null }) {
-  const { conto: c, letteMale, capienza, liberi } = analisi;
+  const { conto: c, capienza, liberi } = analisi;
   const righe: Riga[] = [
     { nome: 'File e cartelle', peso: c.file, nota: `Letti uno per uno${sistema === 'windows' ? ', compreso Windows' : ''}.`, colore: 'bg-conto-file' },
     { nome: nomeSistema(sistema), peso: c.sistema + c.servizio, nota: `Il sistema ${peso(c.sistema)}; avvio, recupero e memoria virtuale ${peso(c.servizio)}. Sono parti protette del disco.`, colore: 'bg-conto-sistema' },
-    { nome: 'Non spiegato', peso: Math.max(0, c.scarto), nota: nonSpiegato(analisi, sistema), colore: 'tratteggio', aiuto: letteMale.protette > 0 },
+    { nome: 'Non spiegato', peso: Math.max(0, c.scarto), nota: nonSpiegato(analisi, sistema), colore: 'tratteggio', aiuto: true },
   ].filter(r => r.peso > 0);
   // Se le righe pesano più dello spazio usato la barra si adatta: non esce dal bordo e non ha pezzi negativi.
   const intera = Math.max(capienza, liberi + righe.reduce((s, r) => s + r.peso, 0));

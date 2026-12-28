@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { peso } from '../misure';
-import { cause, frase, nomeVisibile, nomeVoce, quando } from './testi';
+import { cause, frase, mancaPermesso, nomeVisibile, nomeVoce, quando } from './testi';
 import { ANALISI, SITUAZIONE, voce } from './finti';
 
 const ORA = new Date(2026, 11, 28, 16, 0);
@@ -60,13 +60,20 @@ test('i gruppi hanno il nome che si usa su quel sistema', () => {
 
 test('le cause dello spazio non spiegato sono solo quelle vere', () => {
   const conto = { ...ANALISI.conto, scarto: 9e9, istantanee: 2 };
-  const tutte = cause(conto, { chiuse: 3, inParte: 1, protette: 14 }, 'macos').join(' ');
+  const tutte = cause(conto, { chiuse: 3, inParte: 1, protette: 14, protettePersonali: 9 }, 'macos').join(' ');
   expect(tutte).toContain('14 cartelle protette da macOS');
   expect(tutte).toContain('4 cartelle che il tuo utente non può leggere');
   expect(tutte).toContain('2 istantanee locali');
-  const nessuna = cause({ ...conto, istantanee: 0 }, { chiuse: 0, inParte: 0, protette: 0 }, 'macos').join(' ');
+  const nessuna = cause({ ...conto, istantanee: 0 }, { chiuse: 0, inParte: 0, protette: 0, protettePersonali: 0 }, 'macos').join(' ');
+  const conPermesso = cause(conto, { chiuse: 0, inParte: 0, protette: 57, protettePersonali: 0 }, 'macos').join(' ');
+  expect(conPermesso).toContain('57 cartelle che macOS tiene chiuse anche con il permesso');
   expect(nessuna).not.toMatch(/\d/);
   expect(nessuna).toContain('dati che il sistema tiene per sé');
+});
+
+test('il permesso si chiede solo se manca', () => {
+  const con = (protettePersonali: number, sistema = 'macos') => mancaPermesso({ ...ANALISI.letteMale, protette: 57, protettePersonali }, sistema);
+  expect([con(9), con(0), con(9, 'windows')]).toEqual([true, false, false]);
 });
 
 test('i dischi grandi si leggono in TB', () => {

@@ -10,7 +10,7 @@ export const ANALISI: Analisi = {
   file: 812_345,
   cartelle: 96_012,
   soloCloud: 1200,
-  letteMale: { chiuse: 3, inParte: 0, protette: 14 },
+  letteMale: { chiuse: 3, inParte: 0, protette: 14, protettePersonali: 9 },
 };
 
 export const SITUAZIONE: Situazione = { sistema: 'macos', nome: 'Data', capienza: 494.4e9, liberi: 186.4e9, usati: 308e9, analisi: ANALISI, avviso: null };

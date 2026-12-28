@@ -23,7 +23,13 @@ export type Conto = {
   istantanee: number | null;
   liberabili: number | null;
 };
-export type LetteMale = { chiuse: number; inParte: number; protette: number };
+export type LetteMale = {
+  chiuse: number;
+  inParte: number;
+  protette: number;
+  /** Quelle protette dentro la cartella personale: se è zero, il permesso c'è già. */
+  protettePersonali: number;
+};
 export type Analisi = {
   /** Secondi dal 1970. */
   quando: number;
