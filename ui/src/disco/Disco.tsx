@@ -14,8 +14,11 @@ import { Permesso } from './Permesso';
 import { Scheda } from './Scheda';
 import { avviso, frase, intero, mancaPermesso, nomeVoce } from './testi';
 
-// Il 3D pesa più di tutto il resto: arriva subito dopo la prima immagine, così l'avvio resta veloce.
-const Mappa = lazy(() => import('./Mappa'));
+// Il 3D pesa più di tutto il resto e, mentre si prepara, ferma la pagina: parte quando la prima immagine è già sullo schermo.
+const Mappa = lazy(async () => {
+  for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+  return import('./Mappa');
+});
 /** Quanti livelli di cartelle servono alla mappa. */
 const STRATI = 5;
 

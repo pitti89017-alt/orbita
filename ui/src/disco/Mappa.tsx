@@ -36,9 +36,11 @@ export default function Mappa({ ref, forma, veduta, scelta, punta, scegli, cadut
   chiama.current = { punta, scegli, caduta };
 
   useEffect(() => {
+    // Presi adesso: lasciando la pagina React svuota i riferimenti prima di chiamare la pulizia qui sotto.
+    const f = fumetto.current!;
+    const t = tela.current!;
     const spiega = (n: Nodo | null, e?: PointerEvent) => {
       chiama.current.punta(n);
-      const f = fumetto.current!;
       f.hidden = !n || !e || e.pointerType === 'touch';
       if (f.hidden || !n || !e) return;
       f.replaceChildren(Object.assign(document.createElement('bdi'), { textContent: n.nome }), ` ${peso(n.peso)}`);
@@ -50,12 +52,11 @@ export default function Mappa({ ref, forma, veduta, scelta, punta, scegli, cadut
       chiama.current.scegli(n);
     };
     const foro = (x: number, y: number, raggio: number) => {
-      const s = tela.current!.style;
-      s.setProperty('--cx', `${x}px`);
-      s.setProperty('--cy', `${y}px`);
-      s.setProperty('--foro', `${raggio}px`);
+      t.style.setProperty('--cx', `${x}px`);
+      t.style.setProperty('--cy', `${y}px`);
+      t.style.setProperty('--foro', `${raggio}px`);
       // Se il foro è troppo piccolo il peso coprirebbe i blocchi: è scritto anche sotto la mappa.
-      tela.current!.toggleAttribute('data-piccola', raggio < 38);
+      t.toggleAttribute('data-piccola', raggio < 38);
     };
     let d: Disegno;
     try {

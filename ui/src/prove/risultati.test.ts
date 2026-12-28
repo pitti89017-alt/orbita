@@ -8,6 +8,7 @@ const pieni: Risultati = {
   mappaMs: 1240,
   passi: [['Programma partito', 35], ['Primo disegno', 640], ['Mappa: prima immagine', 1240]],
   fluidita: { alSecondo: 59.8, peggiore: 21, lenti: 0.01 },
+  discoVero: true,
   aperta: { programma: 40e6, totale: 210e6, processi: 4, cpu: 0.4, cpuProgramma: 0.1, stima: true, risvegli: null, fili: [] },
   riposo: [
     { programma: 140e6, totale: 164e6, processi: 3, cpu: 1.6, cpuProgramma: 1.5, stima: true, risvegli: 90, fili: [['CVDisplayLink', 1.4]] },
@@ -34,7 +35,7 @@ test('la mappa è fluida solo se non ha scatti', () => {
 });
 
 test('quello che non è stato misurato resta senza valore', () => {
-  const vuoti = righe({ computer: null, grafica: null, avvioMs: null, mappaMs: null, passi: [], fluidita: null, aperta: null, riposo: [], scansioni: [] });
+  const vuoti = righe({ computer: null, grafica: null, avvioMs: null, mappaMs: null, passi: [], fluidita: null, discoVero: false, aperta: null, riposo: [], scansioni: [] });
   expect(vuoti.length).toBeGreaterThan(5);
   for (const r of vuoti) expect(r).toMatchObject({ valore: null, esito: null });
 });
@@ -62,6 +63,11 @@ test('il testo dice quali parti di Orbita lavorano a riposo', () => {
   expect(testo(pieni)).toContain('A riposo: 61,4 risvegli al secondo, lavorano principale 0,2%, CVDisplayLink 0,1%');
   expect(testo({ ...pieni, riposo: [{ ...pieni.riposo[1]!, fili: [] }] })).toContain('A riposo: 61,4 risvegli al secondo, non lavora nessuna parte di Orbita');
   expect(testo({ ...pieni, riposo: [{ ...pieni.riposo[1]!, risvegli: null, fili: [] }] })).not.toContain('A riposo:');
+});
+
+test('si dice se la mappa misurata è quella del disco vero', () => {
+  expect(riga(pieni, 'Mappa 3D').nota).toContain('con il tuo disco');
+  expect(riga({ ...pieni, discoVero: false }, 'Mappa 3D').nota).toContain('con un disco inventato');
 });
 
 test('il tempo della mappa è una riga a parte: non si nasconde dentro l’avvio', () => {
