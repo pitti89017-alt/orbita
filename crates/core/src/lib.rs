@@ -61,7 +61,6 @@ pub struct Esito {
     pub totale: Totali,
     /// Una riga per ogni cartella di primo livello. La prima, senza nome, raccoglie i file sciolti.
     pub parti: Vec<(OsString, Totali)>,
-    /// Cartelle che il sistema non ci ha lasciato leggere.
     /// Cartelle non lette, del tutto o in parte.
     pub illeggibili: u64,
     /// Tra le illeggibili, quelle che macOS protegge: si aprono solo con il permesso «Accesso completo al disco».
