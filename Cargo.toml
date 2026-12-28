@@ -20,6 +20,8 @@ sysinfo = "0.40"
 serde = { version = "1", features = ["derive"] }
 # SQLite è compilato insieme all'app: stessa versione su ogni sistema.
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "fallible_uint"] }
+# Già presente con Tauri. Qui solo per leggere le regole.
+toml = { version = "1.2.3", default-features = false, features = ["parse", "serde", "std"] }
 tempfile = "3"
 
 [workspace.lints.clippy]

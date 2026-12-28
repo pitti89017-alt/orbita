@@ -1,0 +1,54 @@
+# Dentro i progetti dell'utente, ovunque siano. Sempre gialle, e solo se il progetto è fermo da mesi.
+
+[[regola]]
+id = "node-modules"
+versione = 1
+sistema = "tutti"
+livello = "giallo"
+nome = "Pacchetti di un progetto"
+chi = "npm"
+ovunque = "node_modules"
+accanto = "package.json"
+fermo_da_giorni = 90
+se_tolgo = "Per riaprire il progetto devi reinstallare i pacchetti."
+fonte = "https://github.com/npm/cli/blob/latest/docs/lib/content/configuring-npm/folders.md"
+
+[[regola]]
+id = "next"
+versione = 1
+sistema = "tutti"
+livello = "giallo"
+nome = "Compilazione di un progetto Next.js"
+chi = "Next.js"
+ovunque = ".next"
+accanto = "package.json"
+fermo_da_giorni = 90
+se_tolgo = "La prossima compilazione riparte da zero."
+fonte = "https://github.com/vercel/next.js/blob/canary/docs/01-app/03-api-reference/05-config/01-next-config-js/distDir.mdx"
+
+[[regola]]
+id = "dist"
+versione = 1
+sistema = "tutti"
+livello = "giallo"
+nome = "Versione compilata di un progetto"
+chi = "Lo strumento che compila il progetto"
+ovunque = "dist"
+accanto = "package.json"
+fermo_da_giorni = 90
+se_tolgo = "Va compilata di nuovo. Controlla che dentro non ci sia niente di fatto a mano."
+fonte = "https://github.com/vitejs/vite/blob/main/docs/config/build-options.md"
+
+[[regola]]
+id = "cargo-target"
+versione = 1
+sistema = "tutti"
+livello = "giallo"
+nome = "Compilazione di un progetto Rust"
+chi = "Cargo"
+ovunque = "target"
+# Lo scrive Cargo. Una cartella «target» senza questo file può contenere qualsiasi cosa.
+dentro = "CACHEDIR.TAG"
+fermo_da_giorni = 90
+se_tolgo = "La prossima compilazione riparte da zero."
+fonte = "https://github.com/rust-lang/cargo/blob/master/doc/book/src/reference/build-cache.md"

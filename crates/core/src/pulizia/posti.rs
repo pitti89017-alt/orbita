@@ -18,6 +18,30 @@ pub struct Posti {
     pub locale: Option<PathBuf>,
 }
 
+/// Le cartelle di partenza, con il nome che hanno nelle regole.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Base {
+    Personale,
+    Cache,
+    Log,
+    Temporanei,
+    Locale,
+}
+
+impl Base {
+    pub const TUTTE: [Base; 5] = [Base::Personale, Base::Cache, Base::Log, Base::Temporanei, Base::Locale];
+
+    pub fn nome(self) -> &'static str {
+        match self {
+            Base::Personale => "personale",
+            Base::Cache => "cache",
+            Base::Log => "log",
+            Base::Temporanei => "temporanei",
+            Base::Locale => "locale",
+        }
+    }
+}
+
 impl Posti {
     /// Li chiede al sistema. Quelli che mancano restano vuoti, e le loro regole non trovano niente.
     pub fn del_sistema() -> io::Result<Posti> {
@@ -49,8 +73,15 @@ impl Posti {
         }
     }
 
-    pub(super) fn tutti(&self) -> impl Iterator<Item = &Path> {
-        [Some(&self.personale), self.cache.as_ref(), self.log.as_ref(), self.temporanei.as_ref(), self.locale.as_ref()].into_iter().flatten().map(PathBuf::as_path)
+    pub(super) fn base(&self, quale: Base) -> Option<&Path> {
+        let via = match quale {
+            Base::Personale => Some(&self.personale),
+            Base::Cache => self.cache.as_ref(),
+            Base::Log => self.log.as_ref(),
+            Base::Temporanei => self.temporanei.as_ref(),
+            Base::Locale => self.locale.as_ref(),
+        };
+        via.map(PathBuf::as_path).filter(|v| v.is_absolute())
     }
 }
 

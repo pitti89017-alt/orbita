@@ -2048,6 +2048,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "tempfile",
+ "toml",
 ]
 
 [[package]]

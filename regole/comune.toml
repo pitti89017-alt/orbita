@@ -1,0 +1,29 @@
+# Cosa si può togliere, su Mac e su Windows.
+#
+# Verde: si ricrea da solo, e lo dice chi fa il programma. Giallo: si sceglie uno per uno.
+# Rosso e bloccato qui non esistono: tutto quello che nessuna regola riconosce non si tocca.
+#
+# {personale} {cache} {log} {temporanei} {locale} sono le cartelle che dà il sistema. «*» vale per un nome intero.
+
+[[regola]]
+id = "cargo"
+versione = 1
+sistema = "tutti"
+livello = "verde"
+nome = "Pacchetti scaricati da Cargo"
+chi = "Cargo"
+# Accanto ci sono i programmi installati e le credenziali: mai la cartella intera.
+dove = ["{personale}/.cargo/registry/cache", "{personale}/.cargo/registry/src", "{personale}/.cargo/git/db", "{personale}/.cargo/git/checkouts"]
+se_tolgo = "I pacchetti si scaricano di nuovo quando servono."
+fonte = "https://github.com/rust-lang/cargo/blob/master/doc/book/src/guide/cargo-home.md"
+
+[[regola]]
+id = "gradle"
+versione = 1
+sistema = "tutti"
+livello = "verde"
+nome = "Cache di Gradle"
+chi = "Gradle"
+dove = ["{personale}/.gradle/caches"]
+se_tolgo = "I pacchetti si scaricano di nuovo quando servono."
+fonte = "https://github.com/gradle/gradle/blob/master/platforms/documentation/docs/src/docs/userguide/reference/runtime-configuration/directory_layout.adoc"

@@ -254,7 +254,8 @@ fn link(da: &Path, a: &Path) {
 }
 #[cfg(windows)]
 fn link(da: &Path, a: &Path) {
-    // Le junction non chiedono permessi speciali, i link simbolici sì.
+    // Le junction non chiedono permessi speciali, i link simbolici sì. Per `mklink` una «/» nel percorso è un'opzione.
+    let [da, a] = [da, a].map(|v| v.components().collect::<PathBuf>());
     let fatto = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(da).arg(a).output().unwrap();
     assert!(fatto.status.success());
 }

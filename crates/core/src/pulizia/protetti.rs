@@ -3,7 +3,7 @@
 //! Ogni percorso si guarda due volte: per nome, partendo da quello che scrive il sistema e non da chi chiede,
 //! e per identità sul disco, che resta la stessa qualunque nome si usi.
 
-use super::{Posti, guarda};
+use super::{Posti, guarda, posti::Base};
 use orbita_platform::{Guardata, IdFile, Tipo, Voce};
 use std::{
     collections::HashSet,
@@ -107,15 +107,6 @@ const PACCHETTI: &[&str] = &[
 
 const ORBITA: &str = "com.orbita.desktop";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Base {
-    Personale,
-    Cache,
-    Log,
-    Temporanei,
-    Locale,
-}
-
 /// Che posto è, guardando solo il nome.
 enum Zona {
     /// Dove le regole possono arrivare: cache, log, temporanei.
@@ -152,15 +143,8 @@ impl Protetti {
 
     /// `sistema` sono le cartelle da non toccare fuori da quella personale.
     pub fn con(posti: &Posti, sistema: &[PathBuf]) -> Protetti {
-        let base = |b| match b {
-            Base::Personale => Some(&posti.personale),
-            Base::Cache => posti.cache.as_ref(),
-            Base::Log => posti.log.as_ref(),
-            Base::Temporanei => posti.temporanei.as_ref(),
-            Base::Locale => posti.locale.as_ref(),
-        };
-        let voce = |via: &Path| guarda(via).ok().flatten().map(|g| g.voce);
-        let id = |via: &Path| voce(via)?.id;
+        let id = |via: &Path| guarda(via).ok().flatten()?.voce.id;
+        let noti = || Base::TUTTE.into_iter().filter_map(|b| posti.base(b));
 
         let mai: Vec<PathBuf> = MAI.iter().map(|m| unisci(&posti.personale, m)).collect();
         let interi = sistema.iter().chain(&mai).filter_map(|via| id(via)).collect();
@@ -168,23 +152,22 @@ impl Protetti {
         // Quello che sta sopra a un posto noto non si tocca, e nemmeno i posti da svuotare.
         let mut sopra: HashSet<PathBuf> = HashSet::new();
         let mut segna = |via: &Path, compreso: bool| sopra.extend(via.ancestors().skip(usize::from(!compreso)).map(Path::to_path_buf));
-        posti.tutti().for_each(|via| segna(via, true));
+        noti().for_each(|via| segna(via, true));
         sistema.iter().chain(&mai).for_each(|via| segna(via, false));
         for (b, dentro) in DA_SVUOTARE {
-            base(*b).into_iter().for_each(|via| segna(&unisci(via, dentro), true));
+            posti.base(*b).into_iter().for_each(|via| segna(&unisci(via, dentro), true));
         }
         for (b, dentro) in INTERE {
             // Fino alla prima cartella qualsiasi, che non ha un nome da cercare.
             let (fino, compresa) = dentro.split_once("/*").map_or((*dentro, false), |(prima, _)| (prima, true));
-            base(*b).into_iter().for_each(|via| segna(&unisci(via, fino), compresa));
+            posti.base(*b).into_iter().for_each(|via| segna(&unisci(via, fino), compresa));
         }
 
-        let basi = [Base::Personale, Base::Cache, Base::Log, Base::Temporanei, Base::Locale];
         Protetti {
-            basi: basi.into_iter().filter_map(|b| Some((b, pezzi(base(b)?)?))).collect(),
+            basi: Base::TUTTE.into_iter().filter_map(|b| Some((b, pezzi(posti.base(b)?)?))).collect(),
             interi,
             contenitori: sopra.iter().filter_map(|via| id(via)).collect(),
-            volumi: posti.tutti().filter_map(id).map(|i| i.volume).collect(),
+            volumi: noti().filter_map(id).map(|i| i.volume).collect(),
         }
     }
 

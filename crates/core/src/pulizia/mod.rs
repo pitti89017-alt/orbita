@@ -2,9 +2,11 @@
 
 mod posti;
 mod protetti;
+mod regole;
 
 pub use posti::{Posti, percorso_vero};
 pub use protetti::{Divieto, Identita, Motivo, Protetti};
+pub use regole::{Lette, Livello, Regola, Sistema, leggi_regole, regole, tutte_le_regole};
 
 use orbita_platform::Guardata;
 use std::{io, path::Path};
