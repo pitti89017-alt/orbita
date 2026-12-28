@@ -164,7 +164,8 @@ export class Rettangoli implements Disegno {
     this.tela.width = Math.round(this.largo * fitto);
     this.tela.height = Math.round(this.alto * fitto);
     this.x.setTransform(fitto, 0, 0, fitto, 0, 0);
-    if (this.radice) this.quadri = riquadri(this.radice, this.largo, this.alto);
+    // Durante l'analisi quelli di prima non si vedono: non devono rispondere al mouse.
+    if (this.radice && !this.lettura) this.quadri = riquadri(this.radice, this.largo, this.alto);
     // Cambiare misura svuota la tela: si ridisegna subito, senza un lampo vuoto.
     this.disegna(performance.now());
   }

@@ -88,6 +88,22 @@ Su Windows 16.667 cartelle si salvano in circa 90 ms. In una prova su otto ce ne
 - Elenco con 505 righe, in Chromium: il fotogramma più lento scorrendo dura 16,8 ms.
 - axe: nessun problema in 17 stati, con tema chiaro e scuro, finestra larga e stretta.
 
+## La mappa, versione 0.1.2
+
+App vera su Linux, con un'analisi di 241.000 file. La macchina non ha una scheda grafica: il 3D lo disegna il processore, quindi i fotogrammi al secondo e la memoria a finestra aperta non dicono niente di un computer vero.
+
+| Prova, su Linux | 0.1.1 | 0.1.2 |
+|---|---|---|
+| Avvio con un'analisi salvata | 0,9 s | da 0,79 a 0,81 s |
+| Memoria a finestra chiusa, dopo 45 s | 230 MB | 222 MB |
+| Processore a finestra chiusa | 0% | 0% |
+
+Su Linux la memoria conta anche le librerie di sistema, quindi non si confronta con il limite di 150 MB. Il confronto serve a una cosa sola: la mappa non lascia niente in memoria quando la finestra si chiude.
+
+- Entrare in una cartella chiede il ramo al motore una volta sola.
+- axe: nessun problema in 42 prove della pagina, con tema chiaro e scuro, da 320 a 1600 pixel di larghezza.
+- Ancora da misurare sul computer dell'utente: 60 fotogrammi al secondo con il suo disco vero e avvio sotto 1 secondo.
+
 ## Come si misura
 
 - **Non spiegato**: spazio usato secondo il sistema, meno i file contati, meno i volumi di sistema.
