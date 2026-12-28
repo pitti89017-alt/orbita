@@ -101,9 +101,9 @@ export function App() {
         <Comandi {...{ fase, avanza, avvia }} mac={r.computer?.sistema.startsWith('macOS') ?? false} />
         {errore && <p role="alert" className="text-attento">{errore}</p>}
         <dl className="border-t border-riga">{righe(r).map(x => <Misura key={x.nome} {...x} />)}</dl>
-        {r.computer?.accessoCompleto === false && (
+        {!!r.scansioni[0]?.riservate && (
           <p className="text-tenue">
-            A Orbita manca il permesso Accesso completo al disco, quindi alcune cartelle non si contano. Per confrontare: Impostazioni di Sistema, Privacy e sicurezza, Accesso completo al disco, attiva Orbita Prove e riaprila.
+            macOS protegge alcune cartelle e Orbita non le ha contate. Per contarle: Impostazioni di Sistema, Privacy e sicurezza, Accesso completo al disco, attiva Orbita Prove, riaprila e ripeti le prove.
           </p>
         )}
         {fase === 'finito' && <Copia testo={testo(r)} />}

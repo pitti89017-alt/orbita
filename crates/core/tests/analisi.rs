@@ -75,12 +75,15 @@ impl Lettore for Finto {
         match c.file_name().and_then(|n| n.to_str()) {
             Some("radice") => {
                 f(voce("vietata", Tipo::Cartella, false));
+                f(voce("di un altro utente", Tipo::Cartella, false));
                 f(voce("nel cloud", Tipo::Cartella, true));
                 f(voce("foto.heic", Tipo::File, true));
                 f(voce("mio.txt", Tipo::File, false));
                 Ok(())
             }
-            Some("vietata") => Err(io::ErrorKind::PermissionDenied.into()),
+            // Errore 1, EPERM: la risposta di macOS per i dati che protegge. Errore 13, EACCES: permessi normali.
+            Some("vietata") => Err(io::Error::from_raw_os_error(1)),
+            Some("di un altro utente") => Err(io::Error::from_raw_os_error(13)),
             altro => panic!("aperta {altro:?}: le cartelle nel cloud non si aprono"),
         }
     }
@@ -90,9 +93,10 @@ impl Lettore for Finto {
 fn cartelle_vietate_contate_e_cloud_mai_aperto() {
     let p = Progresso::default();
     let e = analizza(Path::new("/radice"), &Finto, 2, &Controllo::default(), &p).unwrap();
-    assert_eq!(e.illeggibili, 1);
+    assert_eq!(e.illeggibili, 2);
+    assert_eq!(e.riservate, if cfg!(unix) { 1 } else { 0 }, "su Windows il numero 1 vuol dire altro");
     assert_eq!(e.totale.solo_cloud, 2);
-    assert_eq!((e.totale.file, e.totale.cartelle), (2, 2));
+    assert_eq!((e.totale.file, e.totale.cartelle), (2, 3));
 }
 
 #[test]

@@ -2,7 +2,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod consumi;
-mod permessi;
 
 use consumi::Consumi;
 use orbita_core::{Controllo, Progresso, analizza, lavoratori, lettore_del_sistema, prepara};
@@ -105,12 +104,10 @@ struct Computer {
     memoria: u64,
     versione: String,
     ottimizzata: bool,
-    accesso_completo: Option<bool>,
 }
 
 #[tauri::command]
 async fn computer(app: AppHandle) -> Result<Computer, String> {
-    let casa = app.path().home_dir().map_err(|e| e.to_string())?;
     let versione = app.package_info().version.to_string();
     in_disparte(move || {
         let cosa = RefreshKind::nothing().with_cpu(CpuRefreshKind::nothing()).with_memory(MemoryRefreshKind::nothing().with_ram());
@@ -122,7 +119,6 @@ async fn computer(app: AppHandle) -> Result<Computer, String> {
             memoria: s.total_memory(),
             versione,
             ottimizzata: !cfg!(debug_assertions),
-            accesso_completo: permessi::accesso_completo(&casa),
         })
     })
     .await
@@ -156,6 +152,7 @@ struct Scansione {
     occupata: u64,
     solo_cloud: u64,
     illeggibili: u64,
+    riservate: u64,
     ms: u64,
     annullata: bool,
     lettore: &'static str,
@@ -207,6 +204,7 @@ async fn scansiona(app: AppHandle, canale: Channel<Avanzamento>) -> Result<Scans
             occupata: esito.totale.occupata,
             solo_cloud: esito.totale.solo_cloud,
             illeggibili: esito.illeggibili,
+            riservate: esito.riservate,
             ms: esito.durata.as_millis() as u64,
             annullata: esito.annullata,
             lettore: lettore.nome(),

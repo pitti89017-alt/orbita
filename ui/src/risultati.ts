@@ -30,7 +30,7 @@ export function righe({ avvioMs, mappaMs, fluidita: f, aperta, riposo, scansioni
     nome,
     valore: !s ? null : s.annullata ? 'Annullata' : durata(s.ms),
     nota: s && !s.annullata
-      ? `${intero(s.file)} file e ${intero(s.cartelle)} cartelle, ${intero(((s.file + s.cartelle) * 1000) / s.ms)} al secondo, ${peso(s.occupata)} occupati, ${intero(s.illeggibili)} cartelle non leggibili`
+      ? `${intero(s.file)} file e ${intero(s.cartelle)} cartelle, ${intero(((s.file + s.cartelle) * 1000) / s.ms)} al secondo, ${peso(s.occupata)} occupati, ${intero(s.illeggibili)} cartelle non leggibili${s.riservate ? `, di cui ${intero(s.riservate)} protette da macOS` : ''}`
       : nota,
     esito: null,
   });
@@ -54,12 +54,10 @@ export function righe({ avvioMs, mappaMs, fluidita: f, aperta, riposo, scansioni
 /** Il riassunto da incollare. Non contiene nomi di file, cartelle o persone. */
 export function testo(r: Risultati): string {
   const c = r.computer;
-  const permesso = c?.sistema.startsWith('macOS') ? [`Accesso completo al disco: ${c.accessoCompleto == null ? 'non riconosciuto' : c.accessoCompleto ? 'sì' : 'no'}`] : [];
   return [
     `Orbita ${c?.versione ?? ''}, prove tecniche`.trim(),
     ...(c ? [`${c.sistema}, ${c.processore}, ${c.nuclei} nuclei, ${Math.round(c.memoria / 2 ** 30)} GB di memoria`] : []),
     `Scheda grafica: ${r.grafica ?? 'non indicata'}`,
-    ...permesso,
     ...(c && !c.ottimizzata ? ['Attenzione: versione di sviluppo, i tempi non valgono'] : []),
     '',
     ...righe(r).map(x => `${x.nome}: ${x.valore ?? 'non misurato'} (${x.nota})`),

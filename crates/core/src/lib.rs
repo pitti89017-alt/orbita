@@ -63,6 +63,8 @@ pub struct Esito {
     pub parti: Vec<(OsString, Totali)>,
     /// Cartelle che il sistema non ci ha lasciato leggere.
     pub illeggibili: u64,
+    /// Tra le illeggibili, quelle che macOS protegge: si aprono solo con il permesso «Accesso completo al disco».
+    pub riservate: u64,
     pub annullata: bool,
     pub durata: Duration,
 }
@@ -74,6 +76,7 @@ pub struct Progresso {
     pub cartelle: AtomicU64,
     pub occupata: AtomicU64,
     pub illeggibili: AtomicU64,
+    pub riservate: AtomicU64,
 }
 
 #[derive(Default)]
@@ -168,9 +171,17 @@ pub fn analizza(radice: &Path, lettore: &dyn Lettore, thread: usize, controllo: 
         totale,
         parti,
         illeggibili: progresso.illeggibili.load(Relaxed),
+        riservate: progresso.riservate.load(Relaxed),
         annullata: controllo.annullata.load(Relaxed),
         durata: inizio.elapsed(),
     })
+}
+
+/// macOS risponde EPERM (1) quando protegge i dati, EACCES (13) quando mancano i permessi normali.
+/// Non c'è una domanda ufficiale per sapere se l'app ha l'accesso completo: Apple dice di guardare se le letture riescono.
+fn riservata(e: &io::Error) -> bool {
+    const EPERM: i32 = 1;
+    cfg!(unix) && e.raw_os_error() == Some(EPERM)
 }
 
 impl Comune<'_> {
@@ -184,8 +195,11 @@ impl Comune<'_> {
                     nuovi.push(Lavoro { cartella: l.cartella.join(&v.nome), parte: l.parte });
                 }
             });
-            if letta.is_err() {
+            if let Err(e) = letta {
                 self.progresso.illeggibili.fetch_add(1, Relaxed);
+                if riservata(&e) {
+                    self.progresso.riservate.fetch_add(1, Relaxed);
+                }
             }
             self.avanza(&qui);
             miei[l.parte].somma(&qui);

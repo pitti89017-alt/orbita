@@ -8,12 +8,10 @@ export type Computer = {
   memoria: number;
   versione: string;
   ottimizzata: boolean;
-  /** `null` quando non si può dire, per esempio su Windows, dove questo permesso non esiste. */
-  accessoCompleto: boolean | null;
 };
 export type Consumi = { programma: number; totale: number; processi: number; cpu: number; stima: boolean };
 export type Avanzamento = { file: number; cartelle: number; occupata: number; illeggibili: number };
-export type Scansione = Avanzamento & { logica: number; soloCloud: number; ms: number; annullata: boolean; lettore: string; thread: number };
+export type Scansione = Avanzamento & { logica: number; soloCloud: number; riservate: number; ms: number; annullata: boolean; lettore: string; thread: number };
 export type Passo = [nome: string, ms: number];
 export type MappaPronta = { mappaMs: number; passi: Passo[] };
 /** Quello che il motore ha tenuto da parte mentre la finestra era chiusa. */
