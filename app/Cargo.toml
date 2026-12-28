@@ -9,7 +9,7 @@ tauri-build = { version = "2.8.1", features = [] }
 
 [dependencies]
 orbita-core.workspace = true
-serde = { version = "1", features = ["derive"] }
+serde.workspace = true
 sysinfo.workspace = true
 tauri = { version = "2.13.1", features = [] }
 

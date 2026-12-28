@@ -15,8 +15,9 @@ orbita-core = { path = "crates/core" }
 orbita-bench = { path = "crates/bench" }
 libc = "0.2.192"
 windows-sys = "0.101"
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSError", "NSString", "NSURL", "NSValue"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSEnumerator", "NSError", "NSPathUtilities", "NSString", "NSURL", "NSValue"] }
 sysinfo = "0.40"
+serde = { version = "1", features = ["derive"] }
 # SQLite è compilato insieme all'app: stessa versione su ogni sistema.
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "fallible_uint"] }
 tempfile = "3"

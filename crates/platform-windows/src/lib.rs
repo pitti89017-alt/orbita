@@ -6,24 +6,26 @@ mod blocco;
 mod disco;
 
 #[cfg(windows)]
-pub use disco::disco_di_sistema;
+pub use disco::{cartelle_note, disco_di_sistema};
 #[cfg(windows)]
 pub use win::LettoreBlocco;
 
 #[cfg(windows)]
 mod win {
     use crate::blocco::interpreta;
-    use orbita_platform::{Lettore, LettoreNormale, Voce};
+    use orbita_platform::{Lettore, LettoreNormale, Tipo, Voce};
     use std::{
         cell::RefCell,
         fs::OpenOptions,
         io,
-        os::windows::{fs::OpenOptionsExt, io::AsRawHandle},
-        path::Path,
+        os::windows::{ffi::OsStrExt, fs::OpenOptionsExt, io::AsRawHandle},
+        path::{Component, Path, Prefix},
     };
     use windows_sys::Win32::{
-        Foundation::{ERROR_INVALID_FUNCTION, ERROR_INVALID_PARAMETER, ERROR_NO_MORE_FILES, ERROR_NOT_SUPPORTED},
-        Storage::FileSystem::{FILE_FLAG_BACKUP_SEMANTICS, FILE_LIST_DIRECTORY, FileIdExtdDirectoryInfo, GetFileInformationByHandleEx},
+        Foundation::{ERROR_INVALID_FUNCTION, ERROR_INVALID_PARAMETER, ERROR_NO_MORE_FILES, ERROR_NOT_SUPPORTED, GetLastError, NO_ERROR, SetLastError},
+        Storage::FileSystem::{
+            FILE_FLAG_BACKUP_SEMANTICS, FILE_LIST_DIRECTORY, FileIdExtdDirectoryInfo, GetCompressedFileSizeW, GetFileInformationByHandleEx, INVALID_FILE_SIZE,
+        },
     };
 
     /// Usa `FileIdExtdDirectoryInfo`. Se il disco non la supporta (per esempio alcune chiavette) passa alla lettura normale.
@@ -35,6 +37,28 @@ mod win {
         static SPAZIO: RefCell<Vec<u64>> = RefCell::new(vec![0; GRANDEZZA / 8]);
     }
 
+    /// I file compressi con CompactOS hanno i dati in un flusso a parte, e l'elenco della cartella dice che occupano zero byte.
+    /// Sotto i 4 KB può essere vero: i file piccoli stanno dentro la tabella del disco.
+    fn dice_zero_ma_non_e_vuoto(v: &Voce) -> bool {
+        v.tipo == Tipo::File && v.occupata == 0 && v.logica >= 4096 && !v.solo_cloud
+    }
+
+    /// Legge solo gli attributi: il contenuto non si apre.
+    fn occupata_davvero(file: &Path) -> Option<u64> {
+        // Con questo prefisso Windows accetta percorsi più lunghi di 260 caratteri. Vale solo per quelli con la lettera del disco.
+        let col_disco = matches!(file.components().next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_)));
+        let prefisso = if col_disco { r"\\?\" } else { "" };
+        let via: Vec<u16> = prefisso.encode_utf16().chain(file.as_os_str().encode_wide()).chain([0]).collect();
+        let mut alta = 0_u32;
+        // SAFETY: il percorso finisce con zero e `alta` è nostra. L'errore si azzera prima perché il valore restituito da solo non basta.
+        let (bassa, errore) = unsafe {
+            SetLastError(NO_ERROR);
+            let bassa = GetCompressedFileSizeW(via.as_ptr(), &mut alta);
+            (bassa, GetLastError())
+        };
+        (bassa != INVALID_FILE_SIZE || errore == NO_ERROR).then_some(u64::from(alta) << 32 | u64::from(bassa))
+    }
+
     impl Lettore for LettoreBlocco {
         fn nome(&self) -> &'static str {
             "a blocchi (FileIdExtdDirectoryInfo)"
@@ -43,6 +67,12 @@ mod win {
         fn leggi(&self, cartella: &Path, per_ogni: &mut dyn FnMut(Voce)) -> io::Result<()> {
             // Permesso di solo elenco. FILE_FLAG_BACKUP_SEMANTICS serve ad aprire una cartella, non dà poteri in più.
             // La libreria standard gestisce da sola i percorsi oltre i 260 caratteri.
+            let per_ogni: &mut dyn FnMut(Voce) = &mut |mut v| {
+                if dice_zero_ma_non_e_vuoto(&v) {
+                    v.occupata = occupata_davvero(&cartella.join(&v.nome)).unwrap_or(v.occupata);
+                }
+                per_ogni(v);
+            };
             let aperta = OpenOptions::new().access_mode(FILE_LIST_DIRECTORY).custom_flags(FILE_FLAG_BACKUP_SEMANTICS).open(cartella)?;
             SPAZIO.with_borrow_mut(|spazio| {
                 let mut prima = true;

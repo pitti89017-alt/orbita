@@ -3,6 +3,7 @@
 mod albero;
 mod conto;
 mod indice;
+mod vista;
 #[cfg(not(any(target_os = "macos", windows)))]
 mod linux;
 
@@ -10,6 +11,7 @@ pub use albero::{Albero, FILE_DA_SOLO, Genere, IdNodo, Lettura, Nodo};
 pub use conto::{Conto, Dettagli, Riga, conto};
 pub use indice::{Analisi, Guasto, Indice, Punto};
 pub use orbita_platform::{Disco, Ruolo, Volume};
+pub use vista::{ContoVista, Gruppo, LetteMale, Luoghi, Passo, Ramo, Vista, VoceVista};
 use orbita_platform::{IdFile, Lettore, Tipo, Voce};
 use std::{
     collections::HashSet,
@@ -111,6 +113,33 @@ pub struct Progresso {
     pub occupata: AtomicU64,
     pub illeggibili: AtomicU64,
     pub riservate: AtomicU64,
+    /// Le cartelle da riconoscere per dividere il peso tra i gruppi già durante l'analisi.
+    luoghi: Vec<(OsString, Gruppo)>,
+    pesi: [AtomicU64; Gruppo::TUTTI.len()],
+    /// La cartella in lettura, scritta solo quando qualcuno la chiede: vedi [`Progresso::dove`].
+    dove: Mutex<PathBuf>,
+    dove_richiesto: AtomicBool,
+}
+
+impl Progresso {
+    pub fn nuovo(luoghi: &Luoghi) -> Progresso {
+        Progresso { luoghi: luoghi.elenco().map(|(p, g)| (p.as_os_str().into(), g)).collect(), ..Default::default() }
+    }
+
+    /// Quanto pesa finora ogni gruppo di file.
+    pub fn gruppi(&self) -> Vec<(Gruppo, u64)> {
+        Gruppo::TUTTI.iter().zip(&self.pesi).filter(|(g, _)| **g != Gruppo::NonSpiegato).map(|(g, p)| (*g, p.load(Relaxed))).collect()
+    }
+
+    /// L'ultima cartella vista, e chiede ai lavoratori di aggiornarla per la prossima volta.
+    pub fn dove(&self) -> PathBuf {
+        self.dove_richiesto.store(true, Relaxed);
+        blocca(&self.dove).clone()
+    }
+
+    fn gruppo(&self, cartella: &Path, di: Gruppo) -> Gruppo {
+        self.luoghi.iter().find(|(l, _)| l.eq_ignore_ascii_case(cartella)).map_or(di, |l| l.1)
+    }
 }
 
 #[derive(Default)]
@@ -149,6 +178,7 @@ fn blocca<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 struct Lavoro {
     cartella: PathBuf,
     id: IdNodo,
+    gruppo: Gruppo,
 }
 
 /// Quello che un lavoratore trova. Si mette insieme alla fine, senza lucchetti nel mezzo.
@@ -197,7 +227,7 @@ pub fn analizza(radice: &Path, lettore: &dyn Lettore, thread: usize, controllo: 
     let nodo_radice = Nodo::nuovo(radice.as_os_str().into(), None, Genere::Cartella, Lettura::Completa, Totali::default(), 0);
     prima.nodi.push((IdNodo(0), nodo_radice));
     let mut primi = Vec::new();
-    if let Err(e) = c.leggi(&Lavoro { cartella: radice.into(), id: IdNodo(0) }, &mut prima, &mut primi)
+    if let Err(e) = c.leggi(&Lavoro { cartella: radice.into(), id: IdNodo(0), gruppo: Gruppo::Altro }, &mut prima, &mut primi)
         && prima.nodi.len() == 1
     {
         return Err(e);
@@ -248,6 +278,9 @@ impl Comune<'_> {
 
     /// Legge una cartella: aggiunge le sue voci alla raccolta e quelle in cui entrare a `nuovi`.
     fn leggi(&self, l: &Lavoro, mia: &mut Raccolta, nuovi: &mut Vec<Lavoro>) -> io::Result<()> {
+        if self.progresso.dove_richiesto.swap(false, Relaxed) {
+            blocca(&self.progresso.dove).clone_from(&l.cartella);
+        }
         let mut qui = Totali::default();
         let mut piccoli = Totali::default();
         let mut vuota = true;
@@ -266,7 +299,8 @@ impl Comune<'_> {
                 let nome = v.nome.as_os_str().into();
                 let id = aggiungi(&mut mia.nodi, nome, Genere::Cartella, lettura, t, v.modificata);
                 if entra {
-                    nuovi.push(Lavoro { cartella: l.cartella.join(v.nome), id });
+                    let cartella = l.cartella.join(v.nome);
+                    nuovi.push(Lavoro { gruppo: self.progresso.gruppo(&cartella, l.gruppo), cartella, id });
                 }
             } else if t.logica.max(t.occupata + t.condivisa) >= FILE_DA_SOLO {
                 aggiungi(&mut mia.nodi, v.nome.into(), Genere::File, lettura, t, v.modificata);
@@ -290,7 +324,7 @@ impl Comune<'_> {
             };
             mia.lette_male.push((l.id, come));
         }
-        self.avanza(&qui);
+        self.avanza(&qui, l.gruppo);
         letta
     }
 
@@ -319,10 +353,11 @@ impl Comune<'_> {
         }
     }
 
-    fn avanza(&self, t: &Totali) {
+    fn avanza(&self, t: &Totali, gruppo: Gruppo) {
         self.progresso.file.fetch_add(t.file, Relaxed);
         self.progresso.cartelle.fetch_add(t.cartelle, Relaxed);
         self.progresso.occupata.fetch_add(t.occupata, Relaxed);
+        self.progresso.pesi[gruppo as usize].fetch_add(t.occupata, Relaxed);
     }
 
     fn prendi(&self) -> Option<Lavoro> {

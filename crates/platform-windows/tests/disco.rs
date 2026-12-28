@@ -27,5 +27,14 @@ fn un_file_compresso_da_windows_pesa_quanto_occupa() {
     let v = trovato.unwrap();
     println!("COMPRESSO {v:?}");
     assert_eq!(v.logica, 8 * MB);
-    assert!(v.occupata > MB / 2 && v.occupata < 7 * MB, "{v:?}");
+    // Lo stesso numero che dice Windows, senza i separatori delle migliaia.
+    let detto: String = String::from_utf8_lossy(&esito.stdout).chars().filter(|c| !matches!(c, ',' | '.' | '\u{a0}')).collect();
+    assert!(v.occupata > 0 && detto.contains(&format!(" {} ", v.occupata)), "{v:?}");
+}
+
+#[test]
+fn le_cartelle_note_esistono() {
+    let (programmi, sistema) = orbita_platform_windows::cartelle_note().unwrap();
+    println!("{programmi:?} {sistema:?}");
+    assert!(!programmi.is_empty() && programmi.iter().chain(&sistema).all(|c| c.is_dir()));
 }

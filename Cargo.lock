@@ -2044,6 +2044,7 @@ dependencies = [
  "orbita-platform-macos",
  "orbita-platform-windows",
  "rusqlite",
+ "serde",
  "tempfile",
 ]
 

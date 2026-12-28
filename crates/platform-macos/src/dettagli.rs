@@ -7,15 +7,19 @@ fn conta_istantanee(testo: &str) -> u32 {
 }
 
 #[cfg(target_os = "macos")]
-pub use mac::dettagli;
+pub use mac::{cartelle_delle_app, dettagli};
 
 #[cfg(target_os = "macos")]
 mod mac {
     use super::conta_istantanee;
-    use objc2_foundation::{NSNumber, NSString, NSURL, NSURLVolumeAvailableCapacityForImportantUsageKey};
+    use objc2_foundation::{
+        NSNumber, NSSearchPathDirectory, NSSearchPathDomainMask, NSSearchPathForDirectoriesInDomains, NSString, NSURL,
+        NSURLVolumeAvailableCapacityForImportantUsageKey,
+    };
     use orbita_platform::{Dettagli, Disco};
     use std::{
         io::Read,
+        path::PathBuf,
         process::{Command, Stdio},
         thread,
         time::{Duration, Instant},
@@ -23,6 +27,12 @@ mod mac {
 
     pub fn dettagli(disco: &Disco) -> Dettagli {
         Dettagli { istantanee: istantanee(), liberabili: disponibile(disco).map(|d| d.saturating_sub(disco.liberi)) }
+    }
+
+    /// Le applicazioni di tutti gli utenti: «/Applications».
+    pub fn cartelle_delle_app() -> Vec<PathBuf> {
+        let vie = NSSearchPathForDirectoriesInDomains(NSSearchPathDirectory::ApplicationDirectory, NSSearchPathDomainMask::LocalDomainMask, true);
+        vie.iter().map(|v| v.to_string().into()).collect()
     }
 
     /// Comando fisso, senza nomi di file. Se non risponde in cinque secondi si fa senza.

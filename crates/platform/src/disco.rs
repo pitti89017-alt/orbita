@@ -55,6 +55,24 @@ impl Disco {
         self.capienza.saturating_sub(self.liberi)
     }
 
+    /// Un percorso come lo conosce chi usa il computer, visto da [`Disco::da_leggere`].
+    ///
+    /// Su macOS «/Users/anna» e «/System/Volumes/Data/Users/anna» sono la stessa cartella: qui si usa la seconda.
+    pub fn da_dentro(&self, via: &Path) -> PathBuf {
+        match via.strip_prefix("/") {
+            Ok(dentro) if cfg!(unix) => self.da_leggere().join(dentro),
+            _ => via.into(),
+        }
+    }
+
+    /// Il contrario di [`Disco::da_dentro`].
+    pub fn da_fuori(&self, via: &Path) -> PathBuf {
+        match via.strip_prefix(self.da_leggere()) {
+            Ok(dentro) if cfg!(unix) => Path::new("/").join(dentro),
+            _ => via.into(),
+        }
+    }
+
     /// Da dove comincia l'analisi.
     pub fn da_leggere(&self) -> &Path {
         &self.volumi[0].punto

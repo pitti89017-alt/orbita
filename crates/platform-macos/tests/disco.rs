@@ -54,6 +54,7 @@ fn una_copia_del_finder_non_occupa_altro_spazio() {
 fn i_dettagli_arrivano_dal_sistema() {
     let disco = disco_di_sistema().unwrap();
     let d = dettagli(&disco);
+    assert_eq!(orbita_platform_macos::cartelle_delle_app(), [PathBuf::from("/Applications")]);
     println!("DETTAGLI {d:?} liberi {}", disco.liberi);
     assert!(d.istantanee.is_some());
     assert!(d.liberabili.is_some_and(|l| l < disco.usati()));

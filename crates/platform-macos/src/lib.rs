@@ -6,7 +6,7 @@ mod dettagli;
 mod disco;
 
 #[cfg(target_os = "macos")]
-pub use dettagli::dettagli;
+pub use dettagli::{cartelle_delle_app, dettagli};
 #[cfg(target_os = "macos")]
 pub use disco::disco_di_sistema;
 #[cfg(target_os = "macos")]
