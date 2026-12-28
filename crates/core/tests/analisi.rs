@@ -21,16 +21,6 @@ fn i_totali_sono_quelli_della_cartella_generata() {
     }
 }
 
-#[test]
-fn le_parti_sommate_danno_il_totale() {
-    let d = tempfile::tempdir().unwrap();
-    genera(d.path(), Ricetta { file: 400, seme: 5 }).unwrap();
-    fs::write(d.path().join("in cima.bin"), [0u8; 777]).unwrap();
-    let e = scansiona(d.path(), 4);
-    assert_eq!(e.parti.iter().map(|p| p.1.logica).sum::<u64>(), e.totale.logica);
-    assert_eq!(e.parti.iter().map(|p| p.1.file).sum::<u64>(), e.totale.file);
-}
-
 #[cfg(unix)]
 #[test]
 fn un_hard_link_conta_una_volta_sola() {

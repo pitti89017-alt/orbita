@@ -37,7 +37,7 @@ fn misura(dove: &Path, thread: usize) -> Result<(), String> {
         let e = analizza(dove, l, thread, &Controllo::default(), &Progresso::default()).map_err(|e| e.to_string())?;
         let (s, t) = (e.durata.as_secs_f64(), &e.totale);
         println!(
-            "{:<36} {giro:<8} {s:>7.3} s  {:>9.0} voci/s  {:>9} file  {:>8} cartelle  {:>9.2} GB occupati  {} illeggibili ({} protette)  {:.0} MB di memoria",
+            "{:<36} {giro:<8} {s:>7.3} s  {:>9.0} voci/s  {:>9} file  {:>8} cartelle  {:>9.2} GB occupati  {} illeggibili ({} protette)  {} nodi  {:.0} MB di memoria",
             l.nome(),
             (t.file + t.cartelle) as f64 / s,
             t.file,
@@ -45,6 +45,7 @@ fn misura(dove: &Path, thread: usize) -> Result<(), String> {
             t.occupata as f64 / 1e9,
             e.illeggibili,
             e.riservate,
+            e.albero.nodi(),
             memoria_mb(),
         );
         Ok(())
