@@ -21,18 +21,22 @@ Macchine virtuali di GitHub, disco di sistema intero.
 |---|---|---|---|
 | Windows Server 2025, primo giro | 1.177.779 e 217.337 | 131,7 GB | 1,41 GB, **1,1%** |
 | Windows Server 2025, secondo giro | 1.178.074 e 217.429 | 131,7 GB | 1,24 GB, **0,9%** |
-| macOS | | | |
+| macOS 15.8 | 1.852.450 e 407.924 | 297,8 GB | 4,56 GB, **1,5%** |
+| macOS 26.7 | 1.601.164 e 349.049 | 242,3 GB | 4,25 GB, **1,8%** |
+
+Sul Mac di GitHub tutte le cartelle protette si leggono, quindi vale come misura «con il permesso». Restano chiuse circa 160 cartelle del sistema.
 
 Su Windows era il **14%**, 18,95 GB. I file compressi dal sistema (CompactOS) nell'elenco della cartella dicono di occupare zero byte: ora il loro peso si chiede uno per uno. Quello che resta è quasi tutto la tabella dei file del disco, che da sola pesa 1,35 GB.
 
 ## Velocità
 
-| Prova | Windows Server 2025 | Mac di GitHub (macOS 15) | Linux, 4 nuclei |
+| Prova | Windows Server 2025 | macOS 15.8 | macOS 26.7 |
 |---|---|---|---|
-| Disco intero, a freddo | **429 s** | | |
-| Disco intero, subito dopo | 11,2 s | | |
-| 200.000 file generati, prima lettura | 1,4 s | 1,8 s | |
-| 200.000 file generati, letture dopo | 0,3 s | 1,0 e 1,5 s | |
+| Disco intero, primo giro | **429 s** | 65 s | 46 s |
+| Disco intero, subito dopo | 11,2 s | 56 s | 42 s |
+| 200.000 file generati | da 0,3 a 1,4 s | da 1,3 a 1,4 s | da 1,0 a 1,7 s |
+
+Riconoscere le copie che dividono lo spazio non rallenta il Mac: nove letture prima e nove dopo, valore di mezzo 1,37 e 1,33 s su macOS 15, 1,30 e 1,13 s su macOS 26.
 
 I 429 secondi sono di una macchina virtuale con il disco in rete, e lì ogni cartella mai letta è un viaggio. Quanto ci mette un PC vero con il suo disco non lo sappiamo ancora.
 
