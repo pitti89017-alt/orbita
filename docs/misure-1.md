@@ -4,14 +4,36 @@ Solo numeri misurati davvero. Quello che manca resta vuoto.
 
 ## Computer dell'utente
 
-MacBook con Apple M2, 8 nuclei, 8 GB di memoria. Da fare con la consegna 1a, prima senza e poi con l'Accesso completo al disco.
+MacBook con Apple M2, 8 nuclei, 8 GB di memoria, macOS 27.2.1. Orbita 0.1.0 con l'Accesso completo al disco, 28 dicembre 2026. Senza permesso non ci sono numeri di questa versione.
 
 | Misura | Obiettivo | Senza permesso | Con il permesso |
 |---|---|---|---|
-| Spazio non spiegato | con il permesso, sotto il 5% dello spazio usato | | |
-| Cartelle protette da macOS | nessuno | | |
+| Spazio non spiegato | con il permesso, sotto il 5% dello spazio usato | | 13,6 GB su 322,4, **4,2%** |
+| Cartelle protette da macOS | nessuno | | 57, nessuna nella cartella personale |
 | Durata dell'analisi di tutto il disco | nessuno | | |
-| Avvio con l'analisi salvata | 1 s | | |
+| Avvio | 1 s | | **805 ms** (era 3,3 s) |
+| Comparsa della mappa | nessuno | | 186 ms |
+| Mappa 3D | 60 al secondo | | 60, il più lento 18 ms |
+| Cartella personale: 704.127 file e 87.849 cartelle | nessuno | | 4,4 s, la seconda volta 4,3 s |
+| Memoria a finestra aperta | nessuno | | 240 MB |
+| Memoria a finestra chiusa | 150 MB | | **166 MB, oltre** |
+| Processore a finestra chiusa | 1% di un nucleo | | **1,6%, oltre**; 1,5% è di Orbita |
+
+Le 57 cartelle restano chiuse anche con il permesso: dentro la cartella personale non ce n'è nessuna, quindi il permesso c'è. Sono posti che macOS tiene per sé.
+
+### I due numeri oltre il limite
+
+**Memoria.** La 0.1.0 leggeva la memoria residente, che conta anche le librerie di sistema divise tra tutte le app e quella già liberata. Dalla 0.1.1 si legge l'impronta fisica (`ri_phys_footprint`), la stessa dei comandi `footprint` e `vmmap` di Apple. In più, a finestra chiusa l'analisi salvata esce dalla memoria. Un Mac di GitHub, macOS 15, circa 695.000 voci, finestra chiusa, solo il programma:
+
+| Caso | Residente | Impronta fisica |
+|---|---|---|
+| Senza nessuna analisi | 183 MB | 15 MB |
+| Analisi tenuta in memoria, com'era | 372 MB | 151 MB |
+| Analisi lasciata sul disco, com'è ora | 334 MB | **32 MB** |
+
+**Processore.** La causa non è stata trovata: su quel Mac, e su Linux, Orbita a finestra chiusa usa tra lo 0 e lo 0,12%. Dalla 0.1.1 i risultati da copiare dicono quali parti di Orbita lavorano, così la prossima prova sul computer dell'utente lo mostra.
+
+I due valori vanno rimisurati su quel computer.
 
 ## Quanto spazio resta senza spiegazione
 
@@ -62,5 +84,6 @@ Su Windows 16.667 cartelle si salvano in circa 90 ms. In una prova su otto ce ne
 ## Come si misura
 
 - **Non spiegato**: spazio usato secondo il sistema, meno i file contati, meno i volumi di sistema.
+- **Memoria**: su macOS l'impronta fisica, sugli altri sistemi la memoria residente. I numeri di prima della 0.1.1 non si confrontano con quelli dopo.
 - **Velocità su file generati e archivio**: `banco genera` e `banco misura`, anche nei controlli automatici.
 - **Avvio**: dal lancio del programma al secondo fotogramma della pagina.

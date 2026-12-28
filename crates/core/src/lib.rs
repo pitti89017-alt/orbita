@@ -118,7 +118,7 @@ pub struct Esito {
     pub albero: Albero,
     /// Cartelle non lette, del tutto o in parte.
     pub illeggibili: u64,
-    /// Tra le illeggibili, quelle che macOS protegge: si aprono solo con il permesso «Accesso completo al disco».
+    /// Tra le illeggibili, quelle che macOS protegge: quasi tutte si aprono con il permesso «Accesso completo al disco», alcune mai.
     pub riservate: u64,
     pub annullata: bool,
     pub durata: Duration,
