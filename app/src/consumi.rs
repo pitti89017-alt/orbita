@@ -121,4 +121,12 @@ mod prove {
         let c = misura(Duration::from_millis(50)).unwrap();
         assert!(c.programma > 100_000 && c.totale >= c.programma && c.processi >= 1 && c.cpu >= 0.0, "{c:?}");
     }
+
+    /// Diagnosi: in un programma che non fa niente, tutto il processore letto è della misura stessa.
+    #[test]
+    #[ignore = "dura dieci secondi"]
+    fn quanto_costa_misurare() {
+        let c = misura(Duration::from_secs(10)).unwrap();
+        println!("COSTO DELLA MISURA: {:.2}% ({} processi nostri)", c.cpu, c.processi);
+    }
 }

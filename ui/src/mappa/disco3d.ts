@@ -46,10 +46,12 @@ export class Disco3D {
   private giro = 0;
   private partenza: number | null = null;
   private forzaLuce = 0;
+  private disegnata = false;
 
   /** Errore se la scheda grafica non è adatta: chi chiama passa al disegno piatto. */
   constructor({ punta, scegli, perso }: Tocchi = {}) {
     const r = (this.disegnatore = new WebGLRenderer({ canvas: this.tela, antialias: true, alpha: true, powerPreference: 'low-power' }));
+    performance.mark('Mappa: scheda grafica pronta');
     r.toneMapping = NeutralToneMapping;
     r.shadowMap.enabled = true;
     r.shadowMap.type = PCFSoftShadowMap;
@@ -68,6 +70,7 @@ export class Disco3D {
     terra.receiveShadow = true;
     this.scena.add(sole, this.bagliore, terra, this.gruppo);
     this.stanze = { scuro: this.studio('#0c0d0f'), chiaro: this.studio('#a9abb0') };
+    performance.mark('Mappa: riflessi pronti');
     this.m = this.materiali();
 
     this.tela.addEventListener('pointermove', e => {
@@ -370,6 +373,8 @@ export class Disco3D {
     }
     if (!ancora) this.partenza = null;
     this.disegnatore.render(this.scena, this.camera);
+    if (!this.disegnata) performance.mark('Mappa: prima immagine');
+    this.disegnata = true;
     if (ancora) this.chiedi();
   }
 

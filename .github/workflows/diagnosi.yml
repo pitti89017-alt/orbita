@@ -1,0 +1,43 @@
+name: Diagnosi temporanea
+on:
+  push:
+    branches: [avvio-veloce]
+permissions:
+  contents: read
+concurrency:
+  group: diagnosi
+  cancel-in-progress: true
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, cache: npm, cache-dependency-path: ui/package-lock.json }
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+      - name: Sonda dei permessi
+        run: |
+          sw_vers
+          A="$RUNNER_TEMP/Sonda.app/Contents"; mkdir -p "$A/MacOS"
+          rustc -O .github/diagnosi/sonda.rs -o "$A/MacOS/sonda"
+          printf '<?xml version="1.0"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.orbita.sonda</string><key>CFBundleExecutable</key><string>sonda</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>' > "$A/Info.plist"
+          codesign -s - "$RUNNER_TEMP/Sonda.app"
+          echo "== dal terminale"; "$A/MacOS/sonda"
+          echo "== come app"; touch "$RUNNER_TEMP/s.txt"; open -W -o "$RUNNER_TEMP/s.txt" "$RUNNER_TEMP/Sonda.app" || true; cat "$RUNNER_TEMP/s.txt"
+          ls -la@ ~/Library/Application\ Support/com.apple.TCC || true
+      - name: Costo della misura
+        run: cargo test -p orbita-app --release -- --ignored --nocapture
+      - name: Avvio, tre volte
+        run: |
+          (cd ui && npm ci)
+          ui/node_modules/.bin/tauri build --bundles app
+          for g in 1 2 3; do
+            L="$RUNNER_TEMP/avvio$g.txt"; : > "$L"
+            open -n --stderr "$L" "target/release/bundle/macos/Orbita Prove.app"
+            for i in $(seq 60); do grep -q '^pronta in' "$L" && break; sleep 1; done
+            echo "== giro $g"; cat "$L"
+            if [ $g = 3 ]; then sleep 5; echo "== processi della finestra, ferma"; ps -axo pid,etime,time,%cpu,rss,comm | grep -E "Orbita|WebKit" | grep -v grep; fi
+            pkill -x orbita-app; sleep 3
+          done

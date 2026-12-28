@@ -14,7 +14,7 @@ use std::{
         mpsc::{RecvTimeoutError, channel},
     },
     thread,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System};
 use tauri::{AppHandle, Manager, RunEvent, State, WebviewWindowBuilder, async_runtime::spawn_blocking, ipc::Channel};
@@ -26,6 +26,10 @@ const MISURA: Duration = Duration::from_secs(10);
 
 struct Stato {
     partenza: Instant,
+    /// La stessa partenza nell'orologio che conosce anche la pagina: millisecondi dal 1970.
+    partenza_ms: f64,
+    /// Un passo dell'avvio e quanti millisecondi dopo il lancio è finito.
+    passi: Mutex<Vec<(String, u64)>>,
     avvio_ms: Mutex<Option<u64>>,
     riposo: Mutex<Option<Consumi>>,
     /// Risultati della pagina, tenuti qui mentre la finestra è chiusa. Solo in memoria.
@@ -43,21 +47,30 @@ fn apri<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 #[serde(rename_all = "camelCase")]
 struct Pronta {
     avvio_ms: Option<u64>,
+    passi: Vec<(String, u64)>,
     riposo: Option<Consumi>,
     tenuto: Option<String>,
 }
 
 /// La pagina è sullo schermo. Conta solo la prima volta: la riapertura dopo il riposo non è un avvio.
+///
+/// `passi`: i passi fatti dalla pagina, con l'ora in millisecondi dal 1970.
 #[tauri::command]
-fn pronta(s: State<'_, Stato>) -> Pronta {
+fn pronta(s: State<'_, Stato>, passi: Vec<(String, f64)>) -> Pronta {
     let ora = s.partenza.elapsed().as_millis() as u64;
     let avvio_ms = *apri(&s.avvio_ms).get_or_insert_with(|| {
+        let mut tutti = apri(&s.passi);
+        tutti.extend(passi.into_iter().map(|(nome, quando)| (nome, (quando - s.partenza_ms).max(0.0) as u64)));
+        for (nome, ms) in &*tutti {
+            eprintln!("{ms:>6} ms  {nome}");
+        }
         // I controlli automatici aspettano questa riga per sapere che l'app è partita davvero.
         eprintln!("pronta in {ora} ms");
         ora
     });
     Pronta {
         avvio_ms: Some(avvio_ms),
+        passi: apri(&s.passi).clone(),
         riposo: apri(&s.riposo).take(),
         tenuto: apri(&s.tenuto).take(),
     }
@@ -234,8 +247,14 @@ fn mostra(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+fn segna(app: &AppHandle, passo: &str) {
+    let s = app.state::<Stato>();
+    apri(&s.passi).push((passo.into(), s.partenza.elapsed().as_millis() as u64));
+}
+
 fn main() {
     let partenza = Instant::now();
+    let partenza_ms = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64() * 1000.0);
     if let Err(e) = prepara() {
         // Senza questa garanzia un file di iCloud potrebbe essere scaricato: meglio non partire.
         eprintln!("Orbita non può impedire al sistema di scaricare file dal cloud: {e}");
@@ -244,6 +263,8 @@ fn main() {
     tauri::Builder::default()
         .manage(Stato {
             partenza,
+            partenza_ms,
+            passi: Mutex::default(),
             avvio_ms: Mutex::default(),
             riposo: Mutex::default(),
             tenuto: Mutex::default(),
@@ -251,7 +272,12 @@ fn main() {
             a_riposo: AtomicBool::new(false),
         })
         .invoke_handler(tauri::generate_handler![pronta, computer, consumi, scansiona, pausa, annulla, riposa, tieni])
-        .setup(|app| Ok(mostra(app.handle())?))
+        .setup(|app| {
+            segna(app.handle(), "Programma partito");
+            mostra(app.handle())?;
+            segna(app.handle(), "Finestra creata");
+            Ok(())
+        })
         .build(tauri::generate_context!())
         .expect("Orbita non riesce a partire")
         .run(|app, evento| {

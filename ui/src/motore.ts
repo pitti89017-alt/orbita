@@ -15,9 +15,17 @@ export type Consumi = { programma: number; totale: number; processi: number; cpu
 export type Avanzamento = { file: number; cartelle: number; occupata: number; illeggibili: number };
 export type Scansione = Avanzamento & { logica: number; soloCloud: number; ms: number; annullata: boolean; lettore: string; thread: number };
 /** Quello che il motore ha tenuto da parte mentre la finestra era chiusa. */
-export type Pronta = { avvioMs: number | null; riposo: Consumi | null; tenuto: string | null };
+export type Pronta = { avvioMs: number | null; passi: [nome: string, ms: number][]; riposo: Consumi | null; tenuto: string | null };
 
-export const pronta = () => invoke<Pronta>('pronta');
+/** Manda anche i passi segnati con `performance.mark`, così si vede dove va il tempo dell'avvio. */
+export const pronta = () =>
+  invoke<Pronta>('pronta', {
+    passi: [
+      ['Pagina aperta', performance.timeOrigin],
+      ...performance.getEntriesByType('mark').map(p => [p.name, performance.timeOrigin + p.startTime]),
+      ['Primo disegno', performance.timeOrigin + performance.now()],
+    ],
+  });
 export const computer = () => invoke<Computer>('computer');
 export const consumi = () => invoke<Consumi>('consumi');
 export const pausa = (si: boolean) => invoke<void>('pausa', { si });
