@@ -3,7 +3,7 @@
 //! Ogni percorso si guarda due volte: per nome, partendo da quello che scrive il sistema e non da chi chiede,
 //! e per identità sul disco, che resta la stessa qualunque nome si usi.
 
-use super::{Posti, guarda, posti::Base};
+use super::{Livello, Posti, guarda, posti::Base};
 use orbita_platform::{Guardata, IdFile, Tipo, Voce};
 use std::{
     collections::HashSet,
@@ -116,9 +116,14 @@ enum Zona {
     Chiusa(Divieto),
 }
 
-pub struct Protetti {
+/// Quello che si può dire di un percorso senza guardare il disco.
+pub(super) struct Nomi {
     /// Già pronti per il confronto: vedi [`piega`].
     basi: Vec<(Base, Vec<String>)>,
+}
+
+pub struct Protetti {
+    nomi: Nomi,
     /// Non si tocca né questo né quello che c'è dentro.
     interi: HashSet<IdFile>,
     /// Le cartelle che portano a un posto protetto o a uno da svuotare.
@@ -164,7 +169,7 @@ impl Protetti {
         }
 
         Protetti {
-            basi: Base::TUTTE.into_iter().filter_map(|b| Some((b, pezzi(posti.base(b)?)?))).collect(),
+            nomi: Nomi::nuovi(posti),
             interi,
             contenitori: sopra.iter().filter_map(|via| id(via)).collect(),
             volumi: noti().filter_map(id).map(|i| i.volume).collect(),
@@ -184,7 +189,7 @@ impl Protetti {
             Ok(None) => return Err(Divieto::Link),
             Err(e) => return Err(Divieto::NonSiLegge(e.kind())),
         };
-        let zona = pezzi(&g.via).map_or(Zona::Chiusa(Divieto::NonPermesso), |p| self.zona(&p));
+        let zona = pezzi(&g.via).map_or(Zona::Chiusa(Divieto::NonPermesso), |p| self.nomi.zona(&p));
         if g.voce.solo_cloud || matches!(zona, Zona::Chiusa(Divieto::Sincronizzato)) {
             return Err(Divieto::Sincronizzato);
         }
@@ -198,7 +203,7 @@ impl Protetti {
                 Ok(Some(_)) => return Err(Divieto::Protetto),
                 Ok(None) => return Err(Divieto::Link),
                 // Sopra alla cartella personale alcune cartelle non si lasciano guardare: il nome è già stato controllato.
-                Err(_) if !self.dentro_una_base(su) => {}
+                Err(_) if !self.nomi.dentro_una_base(su) => {}
                 Err(e) => return Err(Divieto::NonSiLegge(e.kind())),
             }
         }
@@ -212,6 +217,18 @@ impl Protetti {
             _ => Err(Divieto::NonPermesso),
         }?;
         Ok(Identita { id, tipo: g.voce.tipo, logica: g.voce.logica, modificata: g.voce.modificata })
+    }
+
+}
+
+impl Nomi {
+    pub(super) fn nuovi(posti: &Posti) -> Nomi {
+        Nomi { basi: Base::TUTTE.into_iter().filter_map(|b| Some((b, pezzi(posti.base(b)?)?))).collect() }
+    }
+
+    /// Per nome va bene. Resta da guardare il disco, con [`Protetti::permette`].
+    pub(super) fn una_regola_puo(&self, via: &Path) -> bool {
+        scritto_bene(via) && pezzi(via).is_some_and(|p| matches!(self.zona(&p), Zona::Aperta | Zona::Libera { .. }))
     }
 
     fn dentro_una_base(&self, via: &Path) -> bool {
@@ -250,6 +267,14 @@ impl Protetti {
         }
         Zona::Libera { nascosta: dentro.iter().any(|p| p.starts_with('.')) }
     }
+}
+
+/// Di chi è una cosa che nessuna regola riconosce, dai primi due nomi dentro la cartella personale.
+pub(crate) fn di_chi_e(primo: &str, secondo: Option<&str>) -> Livello {
+    let primo = piega(primo);
+    let nel_cloud = primo == "library" && secondo.map(piega).is_some_and(|s| s == "mobile documents" || s == "cloudstorage");
+    let di_app = primo.starts_with('.') || primo.starts_with("ntuser") || ["library", "appdata", "applications"].contains(&primo.as_str());
+    if di_app && !nel_cloud { Livello::Bloccato } else { Livello::Rosso }
 }
 
 /// «OneDrive», «OneDrive - Ditta», «Dropbox (Personale)», ma non «boxe».

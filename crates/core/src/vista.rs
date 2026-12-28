@@ -1,6 +1,9 @@
 //! L'analisi come la vede la finestra: gruppi che si capiscono, pezzi di albero piccoli, numeri al posto dei percorsi.
 
-use crate::{Albero, Analisi, Disco, Genere, IdNodo, Lettura, Riga, Ruolo, Totali};
+use crate::{
+    Albero, Analisi, Disco, Genere, IdNodo, Lettura, Riga, Ruolo, Totali,
+    pulizia::{Candidato, Livello, Posti, Regola, candidati, di_chi_e, regole},
+};
 use serde::Serialize;
 use std::{
     collections::HashMap,
@@ -53,6 +56,8 @@ pub struct Luoghi {
     pub utenti: Option<PathBuf>,
     pub applicazioni: Vec<PathBuf>,
     pub sistema: Vec<PathBuf>,
+    /// Da dove partono le regole di pulizia. Questi sono i percorsi veri, non quelli dalla cartella da leggere.
+    pub posti: Posti,
 }
 
 impl Luoghi {
@@ -73,6 +78,8 @@ impl Luoghi {
             utenti: utenti.map(|p| disco.da_dentro(p)),
             applicazioni: applicazioni.iter().map(|p| disco.da_dentro(p)).collect(),
             sistema: sistema.iter().map(|p| disco.da_dentro(p)).collect(),
+            // Senza, l'analisi si vede lo stesso e la pulizia non propone niente.
+            posti: Posti::del_sistema().unwrap_or_default(),
         })
     }
 
@@ -104,6 +111,12 @@ pub struct VoceVista {
     pub solo_cloud: u64,
     pub modificata: Option<i64>,
     pub lettura: Option<&'static str>,
+    /// Manca se dentro ci sono voci di livello diverso.
+    pub livello: Option<Livello>,
+    /// Byte che si ricreano da soli, tra quelli che pesa.
+    pub verdi: u64,
+    /// Byte da controllare uno per uno.
+    pub gialli: u64,
     /// Quante voci riassume, se ne riassume.
     pub elementi: u64,
     pub ha_figli: bool,
@@ -145,10 +158,20 @@ pub struct Vista {
     gruppi: Vec<Pieno>,
     /// Per ogni nodo che sta direttamente in un gruppo, quale.
     di_chi: HashMap<u32, usize>,
+    regole: &'static [Regola],
+    candidati: Vec<Candidato>,
+    livelli: HashMap<IdNodo, Livello>,
+    /// Per ogni cartella che contiene candidati, quanto pesano quelli verdi e quelli gialli.
+    accesi: HashMap<IdNodo, (u64, u64)>,
+    casa: Option<IdNodo>,
 }
 
 impl Vista {
     pub fn nuova(analisi: Analisi, luoghi: &Luoghi) -> Vista {
+        Self::con_regole(analisi, luoghi, regole())
+    }
+
+    pub fn con_regole(analisi: Analisi, luoghi: &Luoghi, regole: &'static [Regola]) -> Vista {
         let a = &analisi.albero;
         let radice = a.nodo(a.radice()).map(|n| PathBuf::from(&n.nome)).unwrap_or_default();
         let trova = |p: &Path| p.strip_prefix(&radice).ok().and_then(|p| a.trova(p)).filter(|id| *id != a.radice());
@@ -201,7 +224,46 @@ impl Vista {
             .enumerate()
             .flat_map(|(i, g)| g.pezzi.iter().filter_map(move |p| if let Pezzo::Nodo(id) = p { Some((id.0, i)) } else { None }))
             .collect();
-        Vista { analisi, gruppi, di_chi }
+        let casa = luoghi.personale.as_deref().and_then(trova);
+        let candidati = candidati(a, &analisi.disco, &luoghi.posti, regole, analisi.quando);
+        let mut accesi: HashMap<IdNodo, (u64, u64)> = HashMap::new();
+        for c in &candidati {
+            for su in std::iter::successors(Some(c.nodo), |i| a.nodo(*i)?.su) {
+                let (verdi, gialli) = accesi.entry(su).or_default();
+                *(if c.livello == Livello::Verde { verdi } else { gialli }) += c.peso;
+            }
+        }
+        let livelli = candidati.iter().map(|c| (c.nodo, c.livello)).collect();
+        Vista { analisi, gruppi, di_chi, regole, candidati, livelli, accesi, casa }
+    }
+
+    /// Cosa si può proporre di togliere, dal più pesante.
+    pub fn candidati(&self) -> &[Candidato] {
+        &self.candidati
+    }
+
+    /// Le regole con cui sono stati trovati.
+    pub fn regole(&self) -> &'static [Regola] {
+        self.regole
+    }
+
+    /// Il livello di un nodo, e se sta dentro a un candidato.
+    fn livello(&self, id: IdNodo) -> (Option<Livello>, bool) {
+        let a = &self.analisi.albero;
+        let nome = |i: Option<IdNodo>| i.and_then(|i| a.nodo(i)).map(|n| n.nome.to_string_lossy());
+        let (mut primo, mut secondo) = (None, None);
+        for i in std::iter::successors(Some(id), |i| a.nodo(*i)?.su) {
+            if let Some(l) = self.livelli.get(&i) {
+                return (Some(*l), true);
+            }
+            if Some(i) == self.casa {
+                let di_chi = nome(primo).map(|p| di_chi_e(&p, nome(secondo).as_deref()));
+                return (di_chi.filter(|_| !self.accesi.contains_key(&id)), false);
+            }
+            (primo, secondo) = (Some(i), primo);
+        }
+        let contiene_casa = std::iter::successors(self.casa, |i| a.nodo(*i)?.su).any(|i| i == id);
+        ((!contiene_casa && !self.accesi.contains_key(&id)).then_some(Livello::Bloccato), false)
     }
 
     pub fn analisi(&self) -> &Analisi {
@@ -265,17 +327,18 @@ impl Vista {
         if id == DISCO {
             let t = a.albero.nodo(a.albero.radice())?.totali;
             let nome = a.disco.volumi()[0].nome.clone();
-            return Some(VoceVista { peso: a.conto.usati.max(a.conto.righe.iter().map(|r| r.1).sum()), ..con_totali(id, "disco", Some("disco"), nome, &t, true) });
+            return Some(VoceVista { peso: a.conto.usati.max(a.conto.righe.iter().map(|r| r.1).sum()), ..con_totali(id, "disco", Some("disco"), nome, &t, true) }.accesa(self.accesi.get(&a.albero.radice())));
         }
         if let Some(i) = id.checked_sub(VOLUMI) {
             let v = a.disco.volumi().get(i as usize).filter(|v| v.ruolo != Ruolo::Dati)?;
-            return Some(VoceVista { id: Some(id), genere: "volume", nome: v.nome.clone(), peso: v.usati, ..Default::default() });
+            return Some(VoceVista { id: Some(id), genere: "volume", livello: Some(Livello::Bloccato), nome: v.nome.clone(), peso: v.usati, ..Default::default() });
         }
         if let Some(g) = self.gruppo(id) {
             let mut t = Totali::default();
             g.pezzi.iter().filter_map(|p| if let Pezzo::Nodo(n) = p { a.albero.nodo(*n) } else { None }).for_each(|n| t.somma(&n.totali));
             let genere = if g.quale == Gruppo::NonSpiegato { "non-spiegato" } else { "gruppo" };
-            return Some(VoceVista { peso: g.peso, ..con_totali(id, genere, Some(g.quale.chiave()), String::new(), &t, !g.pezzi.is_empty()) });
+            let accesi = g.pezzi.iter().filter_map(|p| if let Pezzo::Nodo(n) = p { self.accesi.get(n) } else { None }).fold((0, 0), |s, a| (s.0 + a.0, s.1 + a.1));
+            return Some(VoceVista { peso: g.peso, ..con_totali(id, genere, Some(g.quale.chiave()), String::new(), &t, !g.pezzi.is_empty()) }.accesa(Some(&accesi)));
         }
         let n = a.albero.nodo(IdNodo(id))?;
         let genere = match n.genere {
@@ -285,7 +348,11 @@ impl Vista {
         };
         let chiave = self.di_chi.get(&id).map(|i| &self.gruppi[*i]).filter(|g| g.solo == Some(IdNodo(id))).map(|g| g.quale.chiave());
         let nome = n.nome.to_string_lossy().into_owned();
-        Some(VoceVista {
+        let (livello, dentro) = self.livello(IdNodo(id));
+        let tutta = if livello == Some(Livello::Verde) { (n.totali.occupata, 0) } else { (0, n.totali.occupata) };
+        let accesi = if dentro { Some(&tutta) } else { self.accesi.get(&IdNodo(id)) };
+        let voce = VoceVista {
+            livello,
             modificata: (n.genere != Genere::AltriFile).then_some(n.modificata),
             lettura: Some(match n.lettura {
                 Lettura::Completa => "completa",
@@ -296,7 +363,8 @@ impl Vista {
             }),
             elementi: if n.genere == Genere::AltriFile { n.totali.file } else { 0 },
             ..con_totali(id, genere, chiave, nome, &n.totali, a.albero.figli(IdNodo(id)).len() > 0)
-        })
+        };
+        Some(voce.accesa(accesi))
     }
 
     fn riempi(&self, v: &mut VoceVista, strati: u32, soglia: u64, aperta: bool) {
@@ -320,6 +388,8 @@ impl Vista {
                 file: somma(|f| f.file),
                 cartelle: somma(|f| f.cartelle),
                 solo_cloud: somma(|f| f.solo_cloud),
+                verdi: somma(|f| f.verdi),
+                gialli: somma(|f| f.gialli),
                 ..Default::default()
             });
         }
@@ -350,6 +420,13 @@ impl Vista {
         strada.push(passo(DISCO)?);
         strada.reverse();
         Some(strada)
+    }
+}
+
+impl VoceVista {
+    fn accesa(self, accesi: Option<&(u64, u64)>) -> VoceVista {
+        let (verdi, gialli) = accesi.copied().unwrap_or_default();
+        VoceVista { verdi, gialli, ..self }
     }
 }
 
@@ -397,7 +474,7 @@ impl Albero {
     }
 
     /// Una cartella dal suo percorso, a partire dalla radice. Mac e Windows non distinguono maiuscole e minuscole.
-    fn trova(&self, dentro: &Path) -> Option<IdNodo> {
+    pub(crate) fn trova(&self, dentro: &Path) -> Option<IdNodo> {
         dentro.components().try_fold(self.radice(), |su, c| self.figli(su).find(|f| self.nodo(*f).is_some_and(|n| n.nome.eq_ignore_ascii_case(c.as_os_str()))))
     }
 }

@@ -41,7 +41,7 @@ pub struct Nodo {
     pub lettura: Lettura,
     /// Tutto quello che c'è dentro, compreso il nodo stesso.
     pub totali: Totali,
-    /// Ultima modifica, in secondi dal 1970.
+    /// Ultima modifica, in secondi dal 1970. Per i file sommati è quella del più recente, zero se non si sa.
     pub modificata: i64,
     primo: u32,
     quanti: u32,

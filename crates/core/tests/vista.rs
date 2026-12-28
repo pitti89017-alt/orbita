@@ -47,7 +47,7 @@ fn luoghi() -> Luoghi {
     let sotto = |nomi: &[&str]| Path::new(RADICE).join(nomi.iter().collect::<PathBuf>());
     // La barra in fondo c'è apposta: a volte il sistema la mette.
     let personale = sotto(&["Users", "io", ""]);
-    Luoghi { personale: Some(personale), utenti: Some(sotto(&["Users"])), applicazioni: vec![sotto(&["Applications"]), sotto(&["Manca"])], sistema: vec![] }
+    Luoghi { personale: Some(personale), utenti: Some(sotto(&["Users"])), applicazioni: vec![sotto(&["Applications"]), sotto(&["Manca"])], ..Default::default() }
 }
 
 fn vista(liberi: u64) -> (Vista, Progresso) {
