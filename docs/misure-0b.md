@@ -14,11 +14,17 @@ MacBook con Apple M2, 8 nuclei, 8 GB di memoria, macOS 27.2.1. Misure del 28 dic
 | Seconda scansione | nessuno | 3,0 s, 191.970 voci al secondo | |
 | Memoria a finestra aperta | nessuno | 210 MB, stima | |
 | Memoria a finestra chiusa | 150 MB | 106 MB, stima | |
-| Processore a finestra chiusa | 1% | 0,9% | |
-| Cartelle non leggibili senza Accesso completo al disco | nessuno | 507 | non esiste |
-| Cartelle non leggibili con Accesso completo al disco | nessuno | | non esiste |
+| Processore a finestra chiusa | 1% | 0,9%, con un errore di misura | |
+| Cartelle non leggibili | nessuno | 507, con o senza permesso non si sa | |
 
-224,3 GB occupati e 138 file solo nel cloud, non scaricati. Il permesso Accesso completo al disco non è stato riconosciuto: la prova usata, aprire `TCC.db`, non funziona più su macOS 27 ([forum Apple](https://developer.apple.com/forums/thread/841091)).
+224,3 GB occupati e 138 file solo nel cloud, non scaricati.
+
+Cosa non andava, e cosa è cambiato nella versione 0.0.2:
+
+- **Avvio**: la pagina aspettava la mappa 3D. Ora si mostra prima lei, e la mappa si costruisce dopo. Da rimisurare su questo computer.
+- **Processore**: Orbita contava anche il lavoro fatto per misurarsi, cioè leggere tutti i processi del computer. Su un Mac di GitHub quel costo era 0,22% ed è sceso a 0,01%. Da rimisurare su questo computer.
+- **Accesso completo al disco**: la prova usata, aprire `TCC.db`, su macOS 27 non dà più una risposta utilizzabile, e lo segnalano [anche altri sviluppatori](https://developer.apple.com/forums/thread/841091). Ora la scansione conta a parte le cartelle protette da macOS.
+- **Voci che non si leggono**: una sola poteva far perdere il resto della cartella, o passare sotto silenzio. Ora le altre si contano e la cartella risulta non letta.
 
 ## Come si misura
 
@@ -28,6 +34,18 @@ MacBook con Apple M2, 8 nuclei, 8 GB di memoria, macOS 27.2.1. Misure del 28 dic
 - **Memoria**: il programma più i processi che il sistema apre per la finestra. Su macOS quei processi non dicono a chi appartengono: si contano quelli di WebKit nati dopo Orbita, quindi è una stima, e un altro programma aperto nello stesso momento la falsa. Su Windows la memoria condivisa tra processi viene contata più volte, quindi il numero è per eccesso.
 - **Mappa**: otto zoom su un disco inventato, sempre uguale. Conta anche il fotogramma in cui si costruiscono i blocchi. La finestra di macOS può essere limitata a 60 fotogrammi anche su schermi da 120.
 - **Scansioni**: due di seguito. La prima comprende il tempo delle eventuali domande di macOS sui permessi.
+
+## Mac di GitHub (macchina virtuale, macOS 15)
+
+Versione 0.0.2, tre lanci di fila. È più lenta di un Mac vero e varia molto da un lancio all'altro.
+
+| Lancio | Pagina visibile | Mappa visibile |
+|---|---|---|
+| Primo | 2,9 s | 6,0 s |
+| Secondo | 1,8 s | 3,0 s |
+| Terzo | 0,8 s | 1,8 s |
+
+La parte che varia di più è quella tra la creazione della finestra e l'apertura della pagina: da 0,3 a 1,8 s.
 
 ## Macchina di prova (Linux, 4 nuclei)
 
