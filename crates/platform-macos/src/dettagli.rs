@@ -1,9 +1,10 @@
 //! Quello che macOS sa dire dello spazio oltre ai numeri del disco.
 
 /// Una riga per istantanea, dopo un'intestazione: `com.apple.TimeMachine.2026-12-01-101500.local`.
+/// Si contano solo quelle di Time Machine: le altre sono del sistema.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn conta_istantanee(testo: &str) -> u32 {
-    testo.lines().filter(|r| r.trim_start().starts_with("com.apple.")).count() as u32
+    testo.lines().filter(|r| r.trim_start().starts_with("com.apple.TimeMachine.")).count() as u32
 }
 
 #[cfg(target_os = "macos")]
@@ -76,9 +77,10 @@ mod prove {
     use super::conta_istantanee;
 
     #[test]
-    fn conta_solo_le_istantanee() {
-        let tre = "Snapshots for disk /:\ncom.apple.TimeMachine.2026-12-01-101500.local\ncom.apple.TimeMachine.2026-12-02-101500.local\ncom.apple.os.update-ABCDEF\n";
-        assert_eq!(conta_istantanee(tre), 3);
+    fn conta_solo_le_istantanee_di_time_machine() {
+        // L'ultima è quella che macOS usa per i suoi aggiornamenti: c'è anche su un Mac senza Time Machine.
+        let testo = "Snapshots for disk /:\ncom.apple.TimeMachine.2026-12-01-101500.local\ncom.apple.TimeMachine.2026-12-02-101500.local\ncom.apple.os.update-ABCDEF\n";
+        assert_eq!(conta_istantanee(testo), 2);
         assert_eq!(conta_istantanee("Snapshots for disk /:\n"), 0);
         assert_eq!(conta_istantanee(""), 0);
     }

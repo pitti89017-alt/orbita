@@ -5,7 +5,7 @@
 
 use orbita_bench::{Ricetta, genera};
 use orbita_core::{
-    Analisi, Controllo, Dettagli, Guasto, Indice, Progresso, analizza, conto, disco_di_sistema, lavoratori, lettore_del_sistema, prepara,
+    Analisi, Controllo, Dettagli, Guasto, IdNodo, Indice, Luoghi, Progresso, Vista, analizza, conto, disco_di_sistema, lavoratori, lettore_del_sistema, prepara,
 };
 use orbita_platform::{Lettore, LettoreNormale};
 use std::{path::Path, process::ExitCode, time::Instant};
@@ -83,7 +83,26 @@ fn salva_e_rileggi(dove: &Path, thread: usize) -> Result<(), Guasto> {
         archivio.metadata()?.len() as f64 / 1e6,
         e.totale.cartelle,
     );
+    apri_la_piu_piena(analisi);
     Ok(())
+}
+
+/// Quanto aspetta la finestra quando si apre la cartella con più voci.
+fn apri_la_piu_piena(analisi: Analisi) {
+    let a = &analisi.albero;
+    let Some(piena) = (0..a.nodi() as u32).max_by_key(|i| a.figli(IdNodo(*i)).len()) else { return };
+    let voci = a.figli(IdNodo(piena)).len();
+    let inizio = Instant::now();
+    let vista = Vista::nuova(analisi, &Luoghi::default());
+    let pronta = inizio.elapsed();
+    let inizio = Instant::now();
+    let ramo = vista.ramo(piena, 1);
+    println!(
+        "vista pronta in {:.0} ms, cartella con {voci} voci aperta in {:.1} ms{}",
+        pronta.as_secs_f64() * 1e3,
+        inizio.elapsed().as_secs_f64() * 1e3,
+        if ramo.is_some() { "" } else { " MA VUOTA" },
+    );
 }
 
 fn memoria_mb() -> f64 {

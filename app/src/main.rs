@@ -74,9 +74,17 @@ impl Stato {
     }
 }
 
+/// Se la pagina si ricarica a metà di una lettura, quella nuova non la segue e non può fermarla.
+fn abbandona(scansione: &Mutex<Option<Arc<Controllo>>>) {
+    if let Some(c) = &*apri(scansione) {
+        c.annulla();
+    }
+}
+
 /// La pagina è sullo schermo.
 #[tauri::command]
 fn pronta(s: State<'_, Stato>, passi: Vec<(String, f64)>) -> Pronta {
+    abbandona(&s.scansione);
     let avvio_ms = s.arrivo(&s.avvio_ms, "pronta", passi);
     Pronta {
         avvio_ms: Some(avvio_ms),
@@ -242,9 +250,7 @@ fn pausa(s: State<'_, Stato>, si: bool) {
 
 #[tauri::command]
 fn annulla(s: State<'_, Stato>) {
-    if let Some(c) = &*apri(&s.scansione) {
-        c.annulla();
-    }
+    abbandona(&s.scansione);
 }
 
 #[tauri::command]
@@ -327,4 +333,23 @@ fn main() {
                 api.prevent_exit();
             }
         });
+}
+
+#[cfg(test)]
+mod prove {
+    use super::*;
+
+    #[test]
+    fn una_pagina_nuova_ferma_la_lettura_che_nessuno_segue_piu() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir(d.path().join("dentro")).unwrap();
+        let controllo = Arc::new(Controllo::default());
+        controllo.pausa(true);
+        let scansione = Mutex::new(Some(controllo.clone()));
+        abbandona(&scansione);
+        // Se restasse in pausa, qui il test non finirebbe mai.
+        let e = analizza(d.path(), lettore_del_sistema(), 1, &controllo, &Progresso::default()).unwrap();
+        assert!(e.annullata);
+        abbandona(&Mutex::new(None));
+    }
 }
