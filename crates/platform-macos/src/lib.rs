@@ -9,7 +9,7 @@ pub use mac::{LettoreBlocco, mai_scaricare_dal_cloud};
 #[cfg(target_os = "macos")]
 mod mac {
     use crate::blocco::{self, interpreta};
-    use orbita_platform::{Lettore, LettoreNormale, Voce};
+    use orbita_platform::{Lettore, LettoreNormale, PrimoErrore, Voce};
     use std::{
         cell::RefCell,
         fs::OpenOptions,
@@ -46,6 +46,7 @@ mod mac {
             };
             SPAZIO.with_borrow_mut(|spazio| {
                 let mut prima = true;
+                let mut negate = PrimoErrore::default();
                 loop {
                     // SAFETY: il descrittore è aperto, `richiesta` è inizializzata e il sistema scrive al massimo
                     // GRANDEZZA byte dentro `spazio`, che è nostro e abbastanza grande.
@@ -53,11 +54,11 @@ mod mac {
                         libc::getattrlistbulk(aperta.as_raw_fd(), (&raw mut richiesta).cast(), spazio.as_mut_ptr().cast(), GRANDEZZA, 0)
                     };
                     match quante {
-                        0 => return Ok(()),
+                        0 => return negate.esito(),
                         1.. => {
                             // SAFETY: ogni sequenza di byte è valida, e la zona è tutta inizializzata.
                             let dati = unsafe { std::slice::from_raw_parts(spazio.as_ptr().cast::<u8>(), GRANDEZZA) };
-                            interpreta(dati, quante as usize, per_ogni)
+                            interpreta(dati, quante as usize, per_ogni, &mut negate)
                                 .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "risposta di macOS non riconosciuta"))?;
                         }
                         _ => {

@@ -2,15 +2,17 @@ import { expect, test } from 'vitest';
 import { righe, testo, type Risultati } from './risultati';
 
 const pieni: Risultati = {
-  computer: { sistema: 'macOS 26.2', processore: 'Apple M3', nuclei: 8, memoria: 16e9, versione: '0.0.1', ottimizzata: true, accessoCompleto: false },
+  computer: { sistema: 'macOS 26.2', processore: 'Apple M3', nuclei: 8, memoria: 17_179_869_184, versione: '0.0.1', ottimizzata: true },
   grafica: 'Apple GPU',
   avvioMs: 640,
+  mappaMs: 1240,
+  passi: [['Programma partito', 35], ['Primo disegno', 640], ['Mappa: prima immagine', 1240]],
   fluidita: { alSecondo: 59.8, peggiore: 21, lenti: 0.01 },
-  aperta: { programma: 40e6, totale: 210e6, processi: 4, cpu: 0.4, stima: true },
-  riposo: { programma: 38e6, totale: 38e6, processi: 1, cpu: 0, stima: true },
+  aperta: { programma: 40e6, totale: 210e6, processi: 4, cpu: 0.4, cpuProgramma: 0.1, stima: true },
+  riposo: { programma: 38e6, totale: 38e6, processi: 1, cpu: 0.4, cpuProgramma: 0.3, stima: true },
   scansioni: [
-    { file: 812_000, cartelle: 96_000, logica: 240e9, occupata: 231e9, soloCloud: 1200, illeggibili: 14, ms: 9400, annullata: false, lettore: 'a blocchi', thread: 8 },
-    { file: 812_000, cartelle: 96_000, logica: 240e9, occupata: 231e9, soloCloud: 1200, illeggibili: 14, ms: 5000, annullata: false, lettore: 'a blocchi', thread: 8 },
+    { file: 812_000, cartelle: 96_000, logica: 240e9, occupata: 231e9, soloCloud: 1200, illeggibili: 14, riservate: 11, ms: 9400, annullata: false, lettore: 'a blocchi', thread: 8 },
+    { file: 812_000, cartelle: 96_000, logica: 240e9, occupata: 231e9, soloCloud: 1200, illeggibili: 14, riservate: 11, ms: 5000, annullata: false, lettore: 'a blocchi', thread: 8 },
   ],
 };
 const riga = (r: Risultati, nome: string) => righe(r).find(x => x.nome === nome)!;
@@ -29,7 +31,7 @@ test('la mappa è fluida solo se non ha scatti', () => {
 });
 
 test('quello che non è stato misurato resta senza valore', () => {
-  const vuoti = righe({ computer: null, grafica: null, avvioMs: null, fluidita: null, aperta: null, riposo: null, scansioni: [] });
+  const vuoti = righe({ computer: null, grafica: null, avvioMs: null, mappaMs: null, passi: [], fluidita: null, aperta: null, riposo: null, scansioni: [] });
   expect(vuoti.length).toBeGreaterThan(5);
   for (const r of vuoti) expect(r).toMatchObject({ valore: null, esito: null });
 });
@@ -41,7 +43,21 @@ test('una scansione annullata non diventa una velocità', () => {
 
 test('il testo da copiare ha tutte le misure e dice se la prova non è valida', () => {
   const t = testo(pieni);
-  for (const pezzo of ['macOS 26.2', 'Apple M3', '640 ms', '38 MB', '9,4 s', '96.596 al secondo', '14 cartelle non leggibili', 'Accesso completo al disco: no']) expect(t).toContain(pezzo);
+  for (const pezzo of ['macOS 26.2', 'Apple M3', '16 GB di memoria', 'Programma partito 35 ms, Primo disegno 640 ms, Mappa: prima immagine 1240 ms', '640 ms', '38 MB', '9,4 s', '96.596 al secondo', '14 cartelle non leggibili', '11 protette da macOS']) expect(t).toContain(pezzo);
   expect(t).not.toContain('versione di sviluppo');
   expect(testo({ ...pieni, computer: { ...pieni.computer!, ottimizzata: false } })).toContain('versione di sviluppo');
+});
+
+test('il tempo della mappa è una riga a parte: non si nasconde dentro l’avvio', () => {
+  expect(riga(pieni, 'Comparsa della mappa')).toMatchObject({ valore: '1,2 s', esito: null });
+});
+
+test('le cartelle protette da macOS si dicono solo quando ci sono', () => {
+  const con = (riservate: number) => ({ ...pieni, scansioni: [{ ...pieni.scansioni[0]!, riservate }] });
+  expect(riga(con(11), 'Prima scansione').nota).toContain('14 cartelle non leggibili, di cui 11 protette da macOS');
+  expect(riga(con(0), 'Prima scansione').nota).not.toContain('protette');
+});
+
+test('a finestra chiusa si vede quanta parte del processore è di Orbita', () => {
+  expect(riga(pieni, 'Processore a finestra chiusa').nota).toBe('Di un solo nucleo, di cui 0,3% di Orbita e il resto della finestra appena chiusa. Limite: 1%');
 });

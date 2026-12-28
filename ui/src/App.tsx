@@ -16,44 +16,59 @@ export function App() {
   const [avanza, setAvanza] = useState<(motore.Avanzamento & { ms: number }) | null>(null);
   const [errore, setErrore] = useState<string | null>(null);
   const cornice = useRef<HTMLDivElement>(null);
-  const mappa = useRef<Disco3D | null>(null);
+  const mappa = useRef<Promise<Disco3D | null>>(Promise.resolve(null));
 
   useEffect(() => {
-    // Il primo fotogramma è sullo schermo quando arriva il secondo: solo allora l'app è davvero partita.
-    const segnala = async () => {
+    let disco: Disco3D | null = null;
+    let chiusa = false;
+    // Il primo fotogramma è sullo schermo quando arriva il secondo.
+    const sulloSchermo = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+    const mostraPagina = async () => {
+      await sulloSchermo();
       const { avvioMs, riposo, tenuto } = await motore.pronta();
       const prima: Risultati = tenuto ? JSON.parse(tenuto) : VUOTI;
-      setR({ ...prima, avvioMs, riposo, computer: await motore.computer() });
+      const computer = await motore.computer();
+      setR(r => ({ ...prima, mappaMs: r.mappaMs, passi: r.passi, avvioMs, riposo, computer }));
       if (riposo) setFase('finito');
     };
-    requestAnimationFrame(() => requestAnimationFrame(() => void segnala().catch(e => setErrore(String(e)))));
-  }, []);
-
-  useEffect(() => {
-    if (!cornice.current) return;
-    try {
-      const d = (mappa.current = new Disco3D({ perso: () => setErrore('La scheda grafica ha smesso di rispondere: la mappa 3D non si può misurare.') }));
-      d.attacca(cornice.current);
-      d.vai(albero);
-      return () => {
-        d.chiudi();
-        mappa.current = null;
-      };
-    } catch {
-      setErrore('La mappa 3D non parte su questo computer: la sua fluidità resta non misurata.');
-    }
+    // La mappa si costruisce solo dopo che la pagina è visibile: prepararla blocca la finestra.
+    const mostraMappa = async () => {
+      if (chiusa || !cornice.current) return null;
+      try {
+        disco = new Disco3D({ perso: () => setErrore('La scheda grafica ha smesso di rispondere: la mappa 3D non si può misurare.') });
+        disco.attacca(cornice.current);
+        disco.vai(albero);
+      } catch {
+        setErrore('La mappa 3D non parte su questo computer: la sua fluidità resta non misurata.');
+        return null;
+      }
+      await sulloSchermo();
+      const { mappaMs, passi } = await motore.mappaPronta();
+      setR(r => ({ ...r, mappaMs, passi }));
+      return disco;
+    };
+    const pagina = mostraPagina().catch(e => setErrore(String(e)));
+    mappa.current = pagina.then(mostraMappa);
+    return () => {
+      chiusa = true;
+      disco?.chiudi();
+    };
   }, []);
 
   async function avvia() {
     setErrore(null);
-    let ora: Risultati = { ...VUOTI, avvioMs: r.avvioMs, computer: r.computer };
-    const segna = (pezzo: Partial<Risultati>) => setR((ora = { ...ora, ...pezzo }));
-    setR(ora);
+    setFase('fluidita');
+    const disco = await mappa.current;
+    let ora: Risultati = VUOTI;
+    // Avvio e computer si misurano una volta sola: restano quelli già sullo schermo.
+    const segna = (pezzo: Partial<Risultati>) => {
+      ora = { ...ora, ...pezzo };
+      setR(({ avvioMs, mappaMs, passi, computer }) => ({ ...ora, avvioMs, mappaMs, passi, computer }));
+    };
+    segna({});
     try {
-      if (mappa.current) {
-        setFase('fluidita');
-        segna({ grafica: mappa.current.scheda, fluidita: await provaFluidita(mappa.current, albero) });
-      }
+      if (disco) segna({ grafica: disco.scheda, fluidita: await provaFluidita(disco, albero) });
       setFase('scansione');
       for (let giro = 0; giro < 2; giro++) {
         const inizio = performance.now();
@@ -86,9 +101,9 @@ export function App() {
         <Comandi {...{ fase, avanza, avvia }} mac={r.computer?.sistema.startsWith('macOS') ?? false} />
         {errore && <p role="alert" className="text-attento">{errore}</p>}
         <dl className="border-t border-riga">{righe(r).map(x => <Misura key={x.nome} {...x} />)}</dl>
-        {r.computer?.accessoCompleto === false && (
+        {!!r.scansioni[0]?.riservate && (
           <p className="text-tenue">
-            A Orbita manca il permesso Accesso completo al disco, quindi alcune cartelle non si contano. Per confrontare: Impostazioni di Sistema, Privacy e sicurezza, Accesso completo al disco, attiva Orbita Prove e riaprila.
+            macOS protegge alcune cartelle e Orbita non le ha contate. Per farle contare: Impostazioni di Sistema, Privacy e sicurezza, Accesso completo al disco, attiva Orbita Prove, riaprila e ripeti le prove. Qualcuna può restare protetta anche così.
           </p>
         )}
         {fase === 'finito' && <Copia testo={testo(r)} />}

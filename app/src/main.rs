@@ -2,7 +2,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod consumi;
-mod permessi;
 
 use consumi::Consumi;
 use orbita_core::{Controllo, Progresso, analizza, lavoratori, lettore_del_sistema, prepara};
@@ -14,7 +13,7 @@ use std::{
         mpsc::{RecvTimeoutError, channel},
     },
     thread,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System};
 use tauri::{AppHandle, Manager, RunEvent, State, WebviewWindowBuilder, async_runtime::spawn_blocking, ipc::Channel};
@@ -26,7 +25,12 @@ const MISURA: Duration = Duration::from_secs(10);
 
 struct Stato {
     partenza: Instant,
+    /// La stessa partenza nell'orologio che conosce anche la pagina: millisecondi dal 1970.
+    partenza_ms: f64,
+    /// Un passo dell'avvio e quanti millisecondi dopo il lancio è finito.
+    passi: Mutex<Vec<(String, u64)>>,
     avvio_ms: Mutex<Option<u64>>,
+    mappa_ms: Mutex<Option<u64>>,
     riposo: Mutex<Option<Consumi>>,
     /// Risultati della pagina, tenuti qui mentre la finestra è chiusa. Solo in memoria.
     tenuto: Mutex<Option<String>>,
@@ -47,20 +51,48 @@ struct Pronta {
     tenuto: Option<String>,
 }
 
-/// La pagina è sullo schermo. Conta solo la prima volta: la riapertura dopo il riposo non è un avvio.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MappaPronta {
+    mappa_ms: u64,
+    passi: Vec<(String, u64)>,
+}
+
+impl Stato {
+    /// Quanti millisecondi sono passati dal lancio, la prima volta che si chiede: le riaperture dopo il riposo non contano.
+    ///
+    /// `passi`: quelli fatti dalla pagina, con l'ora in millisecondi dal 1970.
+    fn arrivo(&self, casella: &Mutex<Option<u64>>, cosa: &str, passi: Vec<(String, f64)>) -> u64 {
+        *apri(casella).get_or_insert_with(|| {
+            let ora = self.partenza.elapsed().as_millis() as u64;
+            let mut tutti = apri(&self.passi);
+            let da = if cosa == "pronta" { 0 } else { tutti.len() };
+            tutti.extend(passi.into_iter().map(|(nome, quando)| (nome, (quando - self.partenza_ms).max(0.0) as u64)));
+            for (nome, ms) in &tutti[da..] {
+                eprintln!("{ms:>6} ms  {nome}");
+            }
+            // I controlli automatici aspettano questa riga per sapere che l'app è partita davvero.
+            eprintln!("{cosa} in {ora} ms");
+            ora
+        })
+    }
+}
+
+/// La pagina è sullo schermo.
 #[tauri::command]
-fn pronta(s: State<'_, Stato>) -> Pronta {
-    let ora = s.partenza.elapsed().as_millis() as u64;
-    let avvio_ms = *apri(&s.avvio_ms).get_or_insert_with(|| {
-        // I controlli automatici aspettano questa riga per sapere che l'app è partita davvero.
-        eprintln!("pronta in {ora} ms");
-        ora
-    });
+fn pronta(s: State<'_, Stato>, passi: Vec<(String, f64)>) -> Pronta {
     Pronta {
-        avvio_ms: Some(avvio_ms),
+        avvio_ms: Some(s.arrivo(&s.avvio_ms, "pronta", passi)),
         riposo: apri(&s.riposo).take(),
         tenuto: apri(&s.tenuto).take(),
     }
+}
+
+/// Anche la mappa 3D è sullo schermo.
+#[tauri::command]
+fn mappa_pronta(s: State<'_, Stato>, passi: Vec<(String, f64)>) -> MappaPronta {
+    let mappa_ms = s.arrivo(&s.mappa_ms, "mappa pronta", passi);
+    MappaPronta { mappa_ms, passi: apri(&s.passi).clone() }
 }
 
 #[derive(Serialize)]
@@ -72,12 +104,10 @@ struct Computer {
     memoria: u64,
     versione: String,
     ottimizzata: bool,
-    accesso_completo: Option<bool>,
 }
 
 #[tauri::command]
 async fn computer(app: AppHandle) -> Result<Computer, String> {
-    let casa = app.path().home_dir().map_err(|e| e.to_string())?;
     let versione = app.package_info().version.to_string();
     in_disparte(move || {
         let cosa = RefreshKind::nothing().with_cpu(CpuRefreshKind::nothing()).with_memory(MemoryRefreshKind::nothing().with_ram());
@@ -89,7 +119,6 @@ async fn computer(app: AppHandle) -> Result<Computer, String> {
             memoria: s.total_memory(),
             versione,
             ottimizzata: !cfg!(debug_assertions),
-            accesso_completo: permessi::accesso_completo(&casa),
         })
     })
     .await
@@ -123,6 +152,7 @@ struct Scansione {
     occupata: u64,
     solo_cloud: u64,
     illeggibili: u64,
+    riservate: u64,
     ms: u64,
     annullata: bool,
     lettore: &'static str,
@@ -174,6 +204,7 @@ async fn scansiona(app: AppHandle, canale: Channel<Avanzamento>) -> Result<Scans
             occupata: esito.totale.occupata,
             solo_cloud: esito.totale.solo_cloud,
             illeggibili: esito.illeggibili,
+            riservate: esito.riservate,
             ms: esito.durata.as_millis() as u64,
             annullata: esito.annullata,
             lettore: lettore.nome(),
@@ -216,6 +247,7 @@ fn riposa(app: AppHandle) -> Result<(), String> {
     thread::spawn(move || {
         thread::sleep(ASSESTA);
         let misura = consumi::misura(MISURA);
+        eprintln!("a riposo: {misura:?}");
         let stato = app.state::<Stato>();
         *apri(&stato.riposo) = misura.ok();
         let riaperta = mostra(&app);
@@ -234,8 +266,14 @@ fn mostra(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+fn segna(app: &AppHandle, passo: &str) {
+    let s = app.state::<Stato>();
+    apri(&s.passi).push((passo.into(), s.partenza.elapsed().as_millis() as u64));
+}
+
 fn main() {
     let partenza = Instant::now();
+    let partenza_ms = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64() * 1000.0);
     if let Err(e) = prepara() {
         // Senza questa garanzia un file di iCloud potrebbe essere scaricato: meglio non partire.
         eprintln!("Orbita non può impedire al sistema di scaricare file dal cloud: {e}");
@@ -244,14 +282,22 @@ fn main() {
     tauri::Builder::default()
         .manage(Stato {
             partenza,
+            partenza_ms,
+            passi: Mutex::default(),
             avvio_ms: Mutex::default(),
+            mappa_ms: Mutex::default(),
             riposo: Mutex::default(),
             tenuto: Mutex::default(),
             scansione: Mutex::default(),
             a_riposo: AtomicBool::new(false),
         })
-        .invoke_handler(tauri::generate_handler![pronta, computer, consumi, scansiona, pausa, annulla, riposa, tieni])
-        .setup(|app| Ok(mostra(app.handle())?))
+        .invoke_handler(tauri::generate_handler![pronta, mappa_pronta, computer, consumi, scansiona, pausa, annulla, riposa, tieni])
+        .setup(|app| {
+            segna(app.handle(), "Programma partito");
+            mostra(app.handle())?;
+            segna(app.handle(), "Finestra creata");
+            Ok(())
+        })
         .build(tauri::generate_context!())
         .expect("Orbita non riesce a partire")
         .run(|app, evento| {

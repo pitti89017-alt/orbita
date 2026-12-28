@@ -41,3 +41,41 @@ fn stesse_voci_nelle_cartelle_di_sistema() {
 fn macos_accetta_la_regola_sul_cloud() {
     mai_scaricare_dal_cloud().unwrap();
 }
+
+/// macOS risponde in due modi diversi: EACCES per i permessi normali, EPERM quando è lui a proteggere i dati.
+/// Il permesso «Accesso completo al disco» non si può togliere da un test: `sandbox-exec` fa scattare lo stesso tipo di blocco.
+#[test]
+fn distingue_le_cartelle_protette_da_quelle_con_i_permessi_chiusi() {
+    use std::{fs, os::unix::fs::PermissionsExt, process::Command};
+    if let Some(d) = std::env::var_os("ORBITA_PROVA_PROTETTE") {
+        for l in [&LettoreBlocco as &dyn Lettore, &LettoreNormale] {
+            let e = analizza(Path::new(&d), l, 2, &Controllo::default(), &Progresso::default());
+            println!("TROVATO {}: {:?}", l.nome(), e.map(|e| (e.illeggibili, e.riservate, e.totale.file)).map_err(|e| e.to_string()));
+        }
+        return;
+    }
+    let d = tempfile::tempdir().unwrap();
+    let radice = d.path().canonicalize().unwrap();
+    for nome in ["chiusa", "protetta", "zeta"] {
+        fs::create_dir(radice.join(nome)).unwrap();
+        fs::write(radice.join(nome).join("dentro.txt"), "x").unwrap();
+    }
+    let permessi = |modo| fs::set_permissions(radice.join("chiusa"), fs::Permissions::from_mode(modo)).unwrap();
+    permessi(0o000);
+    // Prima si nega solo il contenuto, poi anche il fatto che la cartella esista: le altre si leggono sempre.
+    let detti = ["file-read-data", "file-read*"].map(|negato| {
+        let esito = Command::new("/usr/bin/sandbox-exec")
+            .arg("-p")
+            .arg(format!("(version 1)(allow default)(deny {negato} (subpath {:?}))", radice.join("protetta")))
+            .arg(std::env::current_exe().unwrap())
+            .args(["--exact", "distingue_le_cartelle_protette_da_quelle_con_i_permessi_chiusi", "--nocapture"])
+            .env("ORBITA_PROVA_PROTETTE", &radice)
+            .output()
+            .unwrap();
+        format!("{negato}\n{}{}", String::from_utf8_lossy(&esito.stdout), String::from_utf8_lossy(&esito.stderr))
+    });
+    permessi(0o755);
+    for detto in &detti {
+        assert_eq!(detto.matches(": Ok((2, 1, 1))").count(), 2, "{}", detti.join("\n"));
+    }
+}
