@@ -1,16 +1,17 @@
-//! Orbita, prove tecniche: misura motore, finestra, memoria e permessi su un computer vero. Sola lettura.
+//! Orbita. In questa tappa legge il disco e mostra dove va lo spazio: non cancella e non modifica niente.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod analisi;
 mod consumi;
 
+use analisi::{Analista, AnalisiVista, Avanzamento, Situazione, con_avanzamento};
 use consumi::Consumi;
-use orbita_core::{Controllo, Progresso, analizza, lavoratori, lettore_del_sistema, prepara};
+use orbita_core::{Controllo, Luoghi, Progresso, Ramo, analizza, disco_di_sistema, lavoratori, lettore_del_sistema, prepara};
 use serde::Serialize;
 use std::{
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
-        atomic::{AtomicBool, Ordering::Relaxed},
-        mpsc::{RecvTimeoutError, channel},
+        atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
     },
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -18,7 +19,7 @@ use std::{
 use sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System};
 use tauri::{AppHandle, Manager, RunEvent, State, WebviewWindowBuilder, async_runtime::spawn_blocking, ipc::Channel};
 
-const FINESTRA: &str = "prove";
+const FINESTRA: &str = "orbita";
 /// A finestra chiusa: prima si lascia assestare il sistema, poi si misura.
 const ASSESTA: Duration = Duration::from_secs(5);
 const MISURA: Duration = Duration::from_secs(10);
@@ -134,15 +135,6 @@ async fn in_disparte<T: Send + 'static>(lavoro: impl FnOnce() -> Result<T, Strin
     spawn_blocking(lavoro).await.map_err(|e| e.to_string())?
 }
 
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Avanzamento {
-    file: u64,
-    cartelle: u64,
-    occupata: u64,
-    illeggibili: u64,
-}
-
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Scansione {
@@ -163,39 +155,22 @@ struct Scansione {
 #[tauri::command]
 async fn scansiona(app: AppHandle, canale: Channel<Avanzamento>) -> Result<Scansione, String> {
     let casa = app.path().home_dir().map_err(|e| e.to_string())?;
-    let controllo = Arc::new(Controllo::default());
-    {
-        let stato = app.state::<Stato>();
-        let mut in_corso = apri(&stato.scansione);
-        if in_corso.is_some() {
-            return Err("Una scansione è già in corso.".into());
-        }
-        *in_corso = Some(controllo.clone());
-    }
-    let esito = in_disparte(move || {
+    una_alla_volta(&app, move |controllo| {
         let progresso = Progresso::default();
         let (thread, lettore) = (lavoratori(), lettore_del_sistema());
-        let esito = thread::scope(|s| {
-            let (fine, finita) = channel::<()>();
-            let progresso = &progresso;
-            // Dieci aggiornamenti al secondo bastano all'occhio e non pesano sulla finestra.
-            s.spawn(move || {
-                while finita.recv_timeout(Duration::from_millis(100)) == Err(RecvTimeoutError::Timeout) {
-                    let conta = Avanzamento {
-                        file: progresso.file.load(Relaxed),
-                        cartelle: progresso.cartelle.load(Relaxed),
-                        occupata: progresso.occupata.load(Relaxed),
-                        illeggibili: progresso.illeggibili.load(Relaxed),
-                    };
-                    if canale.send(conta).is_err() {
-                        break;
-                    }
-                }
-            });
-            let esito = analizza(&casa, lettore, thread, &controllo, progresso);
-            drop(fine);
-            esito
-        })
+        let avanza = || {
+            let conta = |n: &AtomicU64| n.load(Relaxed);
+            canale
+                .send(Avanzamento {
+                    file: conta(&progresso.file),
+                    cartelle: conta(&progresso.cartelle),
+                    occupata: conta(&progresso.occupata),
+                    illeggibili: conta(&progresso.illeggibili),
+                    ..Default::default()
+                })
+                .is_ok()
+        };
+        let esito = con_avanzamento(avanza, || analizza(&casa, lettore, thread, controllo, &progresso))
         .map_err(|e| format!("La cartella personale non si può leggere: {e}"))?;
         Ok(Scansione {
             file: esito.totale.file,
@@ -211,9 +186,58 @@ async fn scansiona(app: AppHandle, canale: Channel<Avanzamento>) -> Result<Scans
             thread,
         })
     })
-    .await;
+    .await
+}
+
+/// Una sola lettura del disco per volta: due insieme si rallenterebbero a vicenda.
+async fn una_alla_volta<T: Send + 'static>(app: &AppHandle, lavoro: impl FnOnce(&Controllo) -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    let controllo = Arc::new(Controllo::default());
+    {
+        let stato = app.state::<Stato>();
+        let mut in_corso = apri(&stato.scansione);
+        if in_corso.is_some() {
+            return Err("Orbita sta già leggendo il disco.".into());
+        }
+        *in_corso = Some(controllo.clone());
+    }
+    let esito = in_disparte(move || lavoro(&controllo)).await;
     apri(&app.state::<Stato>().scansione).take();
     esito
+}
+
+/// Com'è il disco adesso, con l'ultima analisi salvata.
+#[tauri::command]
+async fn situazione(app: AppHandle) -> Result<Situazione, String> {
+    in_disparte(move || {
+        let disco = disco_di_sistema().map_err(|e| e.to_string())?;
+        let luoghi = Luoghi::del_sistema(&disco).map_err(|e| e.to_string())?;
+        Ok(app.state::<Analista>().situazione(&disco, &luoghi))
+    })
+    .await
+}
+
+/// Legge tutto il disco di sistema. Risponde vuoto se è stata annullata.
+#[tauri::command]
+async fn analizza_disco(app: AppHandle, canale: Channel<Avanzamento>) -> Result<Option<AnalisiVista>, String> {
+    let a = app.clone();
+    una_alla_volta(&app, move |controllo| {
+        let luoghi = disco_di_sistema().and_then(|d| Luoghi::del_sistema(&d)).map_err(|e| e.to_string())?;
+        let avanza = |v| canale.send(v).is_ok();
+        a.state::<Analista>().analizza(&disco_di_sistema, &luoghi, lettore_del_sistema(), controllo, avanza).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// Il contenuto di una voce. Riceve un numero, mai un percorso.
+#[tauri::command]
+async fn ramo(app: AppHandle, id: u32, strati: u32) -> Result<Ramo, String> {
+    in_disparte(move || app.state::<Analista>().ramo(id, strati).ok_or_else(|| "Questa voce non c'è più.".into())).await
+}
+
+/// Dove si trova una voce, da mostrare a chi usa il computer.
+#[tauri::command]
+fn via(a: State<'_, Analista>, id: u32) -> Option<String> {
+    a.vista()?.via(id)
 }
 
 #[tauri::command]
@@ -291,9 +315,12 @@ fn main() {
             scansione: Mutex::default(),
             a_riposo: AtomicBool::new(false),
         })
-        .invoke_handler(tauri::generate_handler![pronta, mappa_pronta, computer, consumi, scansiona, pausa, annulla, riposa, tieni])
+        .invoke_handler(tauri::generate_handler![
+            pronta, mappa_pronta, situazione, analizza_disco, ramo, via, pausa, annulla, computer, consumi, scansiona, riposa, tieni
+        ])
         .setup(|app| {
             segna(app.handle(), "Programma partito");
+            app.manage(Analista::nuovo(app.path().app_data_dir()?.join("analisi.db")));
             mostra(app.handle())?;
             segna(app.handle(), "Finestra creata");
             Ok(())

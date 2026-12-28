@@ -1,0 +1,349 @@
+//! L'analisi del disco: la fa partire, tiene l'ultima buona, la salva, e risponde alla finestra un pezzo alla volta.
+
+use orbita_core::{
+    Analisi, ContoVista, Controllo, Disco, Guasto, Indice, LetteMale, Luoghi, Progresso, Ramo, Vista, analizza, conto, dettagli_del_disco, lavoratori,
+};
+use orbita_platform::Lettore;
+use serde::Serialize;
+use std::{
+    io,
+    path::PathBuf,
+    sync::{Arc, Mutex, atomic::Ordering::Relaxed, mpsc::RecvTimeoutError, mpsc::channel},
+    thread,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+use crate::apri;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Situazione {
+    pub sistema: &'static str,
+    pub nome: String,
+    pub capienza: u64,
+    pub liberi: u64,
+    pub usati: u64,
+    pub analisi: Option<AnalisiVista>,
+    pub avviso: Option<Avviso>,
+}
+
+/// Qualcosa da dire sull'archivio. Il testo lo sceglie la finestra.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Avviso {
+    /// L'archivio non si capiva: è stato messo da parte e si ricomincia.
+    Rovinato,
+    /// L'ha scritto una Orbita più nuova: questa non lo tocca e non salva.
+    VersioneNuova,
+    /// Disco pieno o permessi: l'analisi c'è ma alla chiusura si perde.
+    NonSalvata,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnalisiVista {
+    pub quando: i64,
+    pub radice: u32,
+    pub capienza: u64,
+    pub liberi: u64,
+    pub conto: ContoVista,
+    pub file: u64,
+    pub cartelle: u64,
+    pub solo_cloud: u64,
+    pub lette_male: LetteMale,
+}
+
+/// Quello che si è letto finora. Sono i numeri veri del motore, non una stima.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Avanzamento {
+    pub file: u64,
+    pub cartelle: u64,
+    pub occupata: u64,
+    pub illeggibili: u64,
+    pub dove: String,
+    pub gruppi: Vec<(&'static str, u64)>,
+}
+
+#[derive(Default)]
+struct Dentro {
+    caricata: bool,
+    indice: Option<Indice>,
+    vista: Option<Arc<Vista>>,
+    avviso: Option<Avviso>,
+}
+
+pub struct Analista {
+    archivio: PathBuf,
+    dentro: Mutex<Dentro>,
+}
+
+impl Analista {
+    pub fn nuovo(archivio: PathBuf) -> Analista {
+        Analista { archivio, dentro: Mutex::default() }
+    }
+
+    /// Com'è il disco adesso, e l'ultima analisi se c'è. La prima volta la legge dall'archivio.
+    pub fn situazione(&self, disco: &Disco, luoghi: &Luoghi) -> Situazione {
+        let mut d = apri(&self.dentro);
+        if !d.caricata {
+            d.caricata = true;
+            self.carica(&mut d, luoghi);
+        }
+        Situazione {
+            sistema: std::env::consts::OS,
+            nome: disco.volumi()[0].nome.clone(),
+            capienza: disco.capienza,
+            liberi: disco.liberi,
+            usati: disco.usati(),
+            analisi: d.vista.as_deref().map(racconta),
+            avviso: d.avviso,
+        }
+    }
+
+    fn carica(&self, d: &mut Dentro, luoghi: &Luoghi) {
+        let letta = || -> Result<(Indice, Option<Analisi>, bool), Guasto> {
+            if let Some(cartella) = self.archivio.parent() {
+                std::fs::create_dir_all(cartella)?;
+            }
+            let indice = Indice::apri(&self.archivio)?;
+            match indice.ultima() {
+                Err(Guasto::Rovinato) => {
+                    drop(indice);
+                    Indice::metti_da_parte(&self.archivio)?;
+                    Ok((Indice::apri(&self.archivio)?, None, true))
+                }
+                letta => {
+                    let ricominciato = indice.ricominciato();
+                    Ok((indice, letta?, ricominciato))
+                }
+            }
+        };
+        match letta() {
+            Ok((indice, ultima, rovinato)) => {
+                d.indice = Some(indice);
+                d.vista = ultima.map(|a| Arc::new(Vista::nuova(a, luoghi)));
+                d.avviso = rovinato.then_some(Avviso::Rovinato);
+            }
+            Err(Guasto::VersioneNuova(_)) => d.avviso = Some(Avviso::VersioneNuova),
+            Err(e) => {
+                eprintln!("archivio non disponibile: {e:?}");
+                d.avviso = Some(Avviso::NonSalvata);
+            }
+        }
+    }
+
+    /// Legge tutto il disco. `None` se è stata annullata: in quel caso resta l'analisi di prima.
+    pub fn analizza(
+        &self,
+        chiedi_disco: &dyn Fn() -> io::Result<Disco>,
+        luoghi: &Luoghi,
+        lettore: &dyn Lettore,
+        controllo: &Controllo,
+        avanza: impl Fn(Avanzamento) -> bool + Send + Sync,
+    ) -> io::Result<Option<AnalisiVista>> {
+        let prima = chiedi_disco()?;
+        let progresso = Progresso::nuovo(luoghi);
+        let esito = con_avanzamento(|| avanza(a_che_punto(&progresso, &prima)), || analizza(prima.da_leggere(), lettore, lavoratori(), controllo, &progresso))?;
+        if esito.annullata {
+            return Ok(None);
+        }
+        let disco = chiedi_disco()?;
+        let conto = conto(&prima, &disco, &esito.totale, dettagli_del_disco(&disco));
+        let quando = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+        let vista = Arc::new(Vista::nuova(Analisi { quando, disco, conto, albero: esito.albero }, luoghi));
+
+        let mut d = apri(&self.dentro);
+        d.vista = Some(vista.clone());
+        if let Some(indice) = &mut d.indice {
+            let salvata = indice.salva(vista.analisi(), &vista.pesi());
+            if let Err(e) = &salvata {
+                eprintln!("analisi non salvata: {e:?}");
+            }
+            d.avviso = salvata.is_err().then_some(Avviso::NonSalvata);
+        }
+        Ok(Some(racconta(&vista)))
+    }
+
+    pub fn vista(&self) -> Option<Arc<Vista>> {
+        apri(&self.dentro).vista.clone()
+    }
+
+    pub fn ramo(&self, id: u32, strati: u32) -> Option<Ramo> {
+        self.vista()?.ramo(id, strati)
+    }
+}
+
+fn racconta(v: &Vista) -> AnalisiVista {
+    let a = v.analisi();
+    let t = a.albero.nodo(a.albero.radice()).map(|n| n.totali).unwrap_or_default();
+    AnalisiVista {
+        quando: a.quando,
+        radice: v.radice(),
+        capienza: a.disco.capienza,
+        liberi: a.disco.liberi,
+        conto: (&a.conto).into(),
+        file: t.file,
+        cartelle: t.cartelle,
+        solo_cloud: t.solo_cloud,
+        lette_male: a.albero.lette_male(),
+    }
+}
+
+fn a_che_punto(p: &Progresso, disco: &Disco) -> Avanzamento {
+    Avanzamento {
+        file: p.file.load(Relaxed),
+        cartelle: p.cartelle.load(Relaxed),
+        occupata: p.occupata.load(Relaxed),
+        illeggibili: p.illeggibili.load(Relaxed),
+        dove: disco.da_fuori(&p.dove()).to_string_lossy().into_owned(),
+        gruppi: p.gruppi().into_iter().map(|(g, peso)| (g.chiave(), peso)).collect(),
+    }
+}
+
+/// Fa `lavoro` e intanto chiama `avanza` dieci volte al secondo: bastano all'occhio e non pesano sulla finestra.
+/// Smette di chiamarla se risponde falso. L'ultima chiamata arriva a lavoro finito.
+pub fn con_avanzamento<T>(avanza: impl Fn() -> bool + Send, lavoro: impl FnOnce() -> T) -> T {
+    thread::scope(|s| {
+        let (fine, finita) = channel::<()>();
+        s.spawn(move || {
+            while finita.recv_timeout(Duration::from_millis(100)) == Err(RecvTimeoutError::Timeout) {
+                if !avanza() {
+                    return;
+                }
+            }
+            avanza();
+        });
+        let esito = lavoro();
+        drop(fine);
+        esito
+    })
+}
+
+#[cfg(test)]
+mod prove {
+    use super::*;
+    use orbita_core::{Ruolo, Volume};
+    use orbita_platform::{Tipo, Voce};
+    use std::{
+        path::Path,
+        sync::atomic::{AtomicBool, AtomicU64},
+        time::Instant,
+    };
+
+    const MB: u64 = 1 << 20;
+
+    /// Un disco finto che, se glielo si chiede, si annulla da solo a metà.
+    #[derive(Default)]
+    struct Finto<'a> {
+        pesa: AtomicU64,
+        annulla: Option<&'a Controllo>,
+    }
+    impl Lettore for Finto<'_> {
+        fn nome(&self) -> &'static str {
+            "finto"
+        }
+        fn leggi(&self, c: &Path, f: &mut dyn FnMut(Voce)) -> io::Result<()> {
+            let peso = self.pesa.load(Relaxed) * MB;
+            let voce = |nome: &str, tipo, peso| Voce { nome: nome.into(), tipo, logica: peso, occupata: peso, modificata: 0, id: None, nomi: 1, solo_cloud: false, clone: None };
+            if c.components().count() < 4 {
+                f(voce("dentro", Tipo::Cartella, 0));
+            }
+            f(voce("file.bin", Tipo::File, peso));
+            if let Some(c) = self.annulla {
+                c.annulla();
+            }
+            Ok(())
+        }
+    }
+
+    fn disco() -> io::Result<Disco> {
+        Ok(Disco::nuovo(1000 * MB, 400 * MB, Volume { nome: "Prova".into(), punto: "/dati".into(), usati: 600 * MB, ruolo: Ruolo::Dati }, vec![]))
+    }
+
+    fn fai(a: &Analista, l: &Finto, c: &Controllo) -> Option<AnalisiVista> {
+        a.analizza(&disco, &Luoghi::default(), l, c, |_| true).unwrap()
+    }
+
+    fn situazione(a: &Analista) -> Situazione {
+        a.situazione(&disco().unwrap(), &Luoghi::default())
+    }
+
+    #[test]
+    fn annullare_tiene_l_analisi_di_prima() {
+        let d = tempfile::tempdir().unwrap();
+        let a = Analista::nuovo(d.path().join("dati/analisi.db"));
+        assert_eq!(situazione(&a).analisi, None);
+        let prima = fai(&a, &Finto { pesa: 10.into(), annulla: None }, &Controllo::default()).unwrap();
+        assert_eq!(prima.conto.file, 30 * MB);
+
+        let c = Controllo::default();
+        assert_eq!(fai(&a, &Finto { pesa: 99.into(), annulla: Some(&c) }, &c), None);
+        assert_eq!(situazione(&a).analisi.as_ref(), Some(&prima));
+        assert_eq!(a.ramo(prima.radice, 1).unwrap().nodo.peso, 600 * MB);
+        // Anche dopo aver chiuso e riaperto.
+        let riaperta = Analista::nuovo(d.path().join("dati/analisi.db"));
+        assert_eq!(situazione(&riaperta).analisi, Some(prima));
+    }
+
+    #[test]
+    fn un_archivio_rovinato_si_dice_e_si_ricomincia() {
+        let d = tempfile::tempdir().unwrap();
+        let dove = d.path().join("analisi.db");
+        std::fs::write(&dove, "non sono un archivio").unwrap();
+        let a = Analista::nuovo(dove.clone());
+        let s = situazione(&a);
+        assert_eq!((s.analisi, s.avviso), (None, Some(Avviso::Rovinato)));
+        fai(&a, &Finto { pesa: 1.into(), annulla: None }, &Controllo::default()).unwrap();
+        assert_eq!(situazione(&a).avviso, None, "dopo un'analisi salvata non c'è più niente da dire");
+        assert!(situazione(&Analista::nuovo(dove)).analisi.is_some());
+    }
+
+    #[test]
+    fn se_non_si_puo_salvare_l_analisi_si_vede_lo_stesso() {
+        let d = tempfile::tempdir().unwrap();
+        // Dove dovrebbe stare l'archivio c'è una cartella.
+        std::fs::create_dir(d.path().join("analisi.db")).unwrap();
+        let a = Analista::nuovo(d.path().join("analisi.db"));
+        assert_eq!(situazione(&a).avviso, Some(Avviso::NonSalvata));
+        assert!(fai(&a, &Finto { pesa: 1.into(), annulla: None }, &Controllo::default()).is_some());
+        let s = situazione(&a);
+        assert!(s.analisi.is_some() && s.avviso == Some(Avviso::NonSalvata));
+    }
+
+    #[test]
+    fn l_avanzamento_finisce_con_i_numeri_veri() {
+        let d = tempfile::tempdir().unwrap();
+        let a = Analista::nuovo(d.path().join("analisi.db"));
+        situazione(&a);
+        let visti = Mutex::new(Vec::new());
+        let l = Finto { pesa: 5.into(), annulla: None };
+        let fine = a.analizza(&disco, &Luoghi::default(), &l, &Controllo::default(), |v| {
+            apri(&visti).push(v);
+            true
+        });
+        let (fine, visti) = (fine.unwrap().unwrap(), visti.into_inner().unwrap());
+        let ultimo = visti.last().unwrap();
+        assert_eq!((ultimo.occupata, ultimo.file), (fine.conto.file, fine.file));
+        assert_eq!(ultimo.gruppi.iter().map(|g| g.1).sum::<u64>(), fine.conto.file);
+    }
+
+    #[test]
+    fn l_avanzamento_smette_se_la_finestra_non_c_e_piu() {
+        let chiamate = AtomicU64::new(0);
+        let finito = AtomicBool::new(false);
+        let inizio = Instant::now();
+        con_avanzamento(
+            || {
+                chiamate.fetch_add(1, Relaxed);
+                false
+            },
+            || {
+                thread::sleep(Duration::from_millis(350));
+                finito.store(true, Relaxed);
+            },
+        );
+        assert_eq!(chiamate.load(Relaxed), 1);
+        assert!(finito.load(Relaxed) && inizio.elapsed() < Duration::from_secs(2));
+    }
+}

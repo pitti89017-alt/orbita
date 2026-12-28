@@ -76,6 +76,7 @@ impl From<rusqlite::Error> for Guasto {
 
 pub struct Indice {
     db: Connection,
+    ricominciato: bool,
 }
 
 impl Indice {
@@ -84,7 +85,7 @@ impl Indice {
         match Self::prova_ad_aprire(dove) {
             Err(Guasto::Rovinato) => {
                 Self::metti_da_parte(dove)?;
-                Self::prova_ad_aprire(dove)
+                Self::prova_ad_aprire(dove).map(|i| Indice { ricominciato: true, ..i })
             }
             altro => altro,
         }
@@ -107,7 +108,12 @@ impl Indice {
             t.pragma_update(None, "user_version", VERSIONE)?;
             t.commit()?;
         }
-        Ok(Indice { db })
+        Ok(Indice { db, ricominciato: false })
+    }
+
+    /// Vero se all'apertura l'archivio non si capiva ed è stato messo da parte.
+    pub fn ricominciato(&self) -> bool {
+        self.ricominciato
     }
 
     /// Rinomina il file senza cancellarlo: dentro potrebbe esserci lo storico. Da usare quando [`Indice::ultima`] dice `Rovinato`.

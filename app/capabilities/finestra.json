@@ -1,6 +1,20 @@
 {
   "identifier": "finestra",
-  "description": "La finestra delle prove può usare solo i comandi di Orbita, e nessun potere di Tauri su file, rete o programmi.",
-  "windows": ["prove"],
-  "permissions": ["allow-pronta", "allow-mappa-pronta", "allow-computer", "allow-consumi", "allow-scansiona", "allow-pausa", "allow-annulla", "allow-riposa", "allow-tieni"]
+  "description": "La finestra può usare solo i comandi di Orbita, e nessun potere di Tauri su file, rete o programmi.",
+  "windows": ["orbita"],
+  "permissions": [
+    "allow-pronta",
+    "allow-mappa-pronta",
+    "allow-situazione",
+    "allow-analizza-disco",
+    "allow-ramo",
+    "allow-via",
+    "allow-pausa",
+    "allow-annulla",
+    "allow-computer",
+    "allow-consumi",
+    "allow-scansiona",
+    "allow-riposa",
+    "allow-tieni"
+  ]
 }

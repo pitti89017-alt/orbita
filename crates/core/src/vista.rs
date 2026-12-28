@@ -391,7 +391,7 @@ impl Albero {
 }
 
 /// Le righe del conto per la finestra.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ContoVista {
     pub usati: u64,
