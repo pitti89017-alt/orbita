@@ -2035,6 +2035,7 @@ name = "orbita-platform-macos"
 version = "0.0.2"
 dependencies = [
  "libc",
+ "objc2-foundation",
  "orbita-bench",
  "orbita-core",
  "orbita-platform",

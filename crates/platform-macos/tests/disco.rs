@@ -2,7 +2,7 @@
 use orbita_bench::{Ricetta, genera};
 use orbita_core::{Controllo, Progresso, analizza};
 use orbita_platform::{Lettore, Ruolo, Tipo};
-use orbita_platform_macos::{LettoreBlocco, disco_di_sistema};
+use orbita_platform_macos::{LettoreBlocco, dettagli, disco_di_sistema};
 use std::path::{Path, PathBuf};
 
 #[test]
@@ -48,4 +48,13 @@ fn una_copia_del_finder_non_occupa_altro_spazio() {
     let t = conta();
     println!("COPIA MODIFICATA {t:?}");
     assert_eq!((t.file, t.condivisa), (2, 0));
+}
+
+#[test]
+fn i_dettagli_arrivano_dal_sistema() {
+    let disco = disco_di_sistema().unwrap();
+    let d = dettagli(&disco);
+    println!("DETTAGLI {d:?} liberi {}", disco.liberi);
+    assert!(d.istantanee.is_some());
+    assert!(d.liberabili.is_some_and(|l| l < disco.usati()));
 }

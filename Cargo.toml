@@ -15,6 +15,7 @@ orbita-core = { path = "crates/core" }
 orbita-bench = { path = "crates/bench" }
 libc = "0.2.192"
 windows-sys = "0.101"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSError", "NSString", "NSURL", "NSValue"] }
 sysinfo = "0.40"
 tempfile = "3"
 

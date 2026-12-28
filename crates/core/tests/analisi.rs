@@ -174,6 +174,7 @@ fn quanto_manca_sul_disco_vero() {
     for v in dopo.volumi() {
         println!("VOLUME {:?} {:?} {} usati {}", v.ruolo, v.punto, v.nome, v.usati);
     }
+    println!("DETTAGLI {:?}", orbita_core::dettagli_del_disco(&dopo));
     println!("LETTI {:?} illeggibili {} riservate {} in {:?}", e.totale, e.illeggibili, e.riservate, e.durata);
     let dati = dopo.volumi()[0].usati as i64;
     println!("SCARTO sui dati {} su {dati}, cambiato durante l'analisi {}", dati - e.totale.occupata as i64, dopo.usati() as i64 - prima.usati() as i64);

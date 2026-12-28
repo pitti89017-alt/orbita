@@ -29,6 +29,15 @@ pub struct Disco {
     volumi: Vec<Volume>,
 }
 
+/// Quello che il sistema sa dire in più, ma con calma: si chiede solo a fine analisi.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Dettagli {
+    /// Istantanee locali di Time Machine. Quanto pesano non si può sapere con un'API pubblica.
+    pub istantanee: Option<u32>,
+    /// Quanto spazio in più il Finder dà per disponibile, perché macOS può liberarlo da solo.
+    pub liberabili: Option<u64>,
+}
+
 impl Disco {
     /// `dati` è il volume da percorrere, `altri` quelli che dividono lo stesso spazio.
     pub fn nuovo(capienza: u64, liberi: u64, dati: Volume, altri: Vec<Volume>) -> Disco {

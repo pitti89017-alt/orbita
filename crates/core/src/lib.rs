@@ -1,10 +1,12 @@
 //! Motore di Orbita. In questa tappa sa solo guardare: percorre una cartella e ne somma il peso.
 
 mod albero;
+mod conto;
 #[cfg(not(any(target_os = "macos", windows)))]
 mod linux;
 
 pub use albero::{Albero, FILE_DA_SOLO, Genere, IdNodo, Lettura, Nodo};
+pub use conto::{Conto, Dettagli, Riga, conto};
 pub use orbita_platform::{Disco, Ruolo, Volume};
 use orbita_platform::{IdFile, Lettore, Tipo, Voce};
 use std::{
@@ -38,6 +40,17 @@ pub fn disco_di_sistema() -> io::Result<Disco> {
     return orbita_platform_windows::disco_di_sistema();
     #[cfg(not(any(target_os = "macos", windows)))]
     linux::disco_di_sistema()
+}
+
+/// Istantanee e spazio che il sistema può liberare da solo. Può metterci qualche secondo.
+pub fn dettagli_del_disco(disco: &Disco) -> Dettagli {
+    #[cfg(target_os = "macos")]
+    return orbita_platform_macos::dettagli(disco);
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = disco;
+        Dettagli::default()
+    }
 }
 
 /// Da chiamare una volta all'avvio: chiede al sistema di non scaricare mai file dal cloud per conto nostro.

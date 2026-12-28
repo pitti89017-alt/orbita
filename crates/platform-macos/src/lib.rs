@@ -2,8 +2,11 @@
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
 mod blocco;
+mod dettagli;
 mod disco;
 
+#[cfg(target_os = "macos")]
+pub use dettagli::dettagli;
 #[cfg(target_os = "macos")]
 pub use disco::disco_di_sistema;
 #[cfg(target_os = "macos")]

@@ -2,7 +2,7 @@
 
 mod disco;
 
-pub use disco::{Disco, Ruolo, Volume};
+pub use disco::{Dettagli, Disco, Ruolo, Volume};
 use std::{ffi::OsString, fs, io, path::Path, time::UNIX_EPOCH};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
