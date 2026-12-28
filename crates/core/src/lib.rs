@@ -2,11 +2,13 @@
 
 mod albero;
 mod conto;
+mod indice;
 #[cfg(not(any(target_os = "macos", windows)))]
 mod linux;
 
 pub use albero::{Albero, FILE_DA_SOLO, Genere, IdNodo, Lettura, Nodo};
 pub use conto::{Conto, Dettagli, Riga, conto};
+pub use indice::{Analisi, Guasto, Indice, Punto};
 pub use orbita_platform::{Disco, Ruolo, Volume};
 use orbita_platform::{IdFile, Lettore, Tipo, Voce};
 use std::{

@@ -102,6 +102,36 @@ impl Albero {
         Albero { nodi: fatti }
     }
 
+    /// Rimette insieme un albero salvato. `None` se i nodi non sono nell'ordine in cui li mette [`Albero::costruisci`].
+    pub(crate) fn da_nodi(mut nodi: Vec<Nodo>) -> Option<Albero> {
+        if nodi.first()?.su.is_some() {
+            return None;
+        }
+        let mut ultima = 0;
+        for i in 1..nodi.len() {
+            let su = nodi[i].su?.0 as usize;
+            if su >= i || su < ultima || nodi[su].genere != Genere::Cartella {
+                return None;
+            }
+            ultima = su;
+            if nodi[su].quanti == 0 {
+                nodi[su].primo = i as u32;
+            }
+            nodi[su].quanti += 1;
+        }
+        // Le cartelle vuote e i file indicano il posto dove sarebbero i loro figli, come in un albero nuovo.
+        let mut posto = 1;
+        for n in &mut nodi {
+            n.primo = posto;
+            posto += n.quanti;
+        }
+        Some(Albero { nodi })
+    }
+
+    pub(crate) fn tutti(&self) -> &[Nodo] {
+        &self.nodi
+    }
+
     pub fn radice(&self) -> IdNodo {
         IdNodo(0)
     }

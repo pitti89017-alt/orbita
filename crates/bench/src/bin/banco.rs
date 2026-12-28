@@ -1,12 +1,14 @@
-//! Misura la scansione. Legge soltanto; `genera` scrive solo in una cartella vuota.
+//! Misura la scansione e il salvataggio. Le cartelle indicate le legge soltanto; `genera` scrive solo in una cartella vuota.
 //!
 //!   banco genera <cartella vuota> <quanti file>
 //!   banco misura <cartella> [thread]
 
 use orbita_bench::{Ricetta, genera};
-use orbita_core::{Controllo, Progresso, analizza, lavoratori, lettore_del_sistema, prepara};
+use orbita_core::{
+    Analisi, Controllo, Dettagli, Guasto, Indice, Progresso, analizza, conto, disco_di_sistema, lavoratori, lettore_del_sistema, prepara,
+};
 use orbita_platform::{Lettore, LettoreNormale};
-use std::{path::Path, process::ExitCode};
+use std::{path::Path, process::ExitCode, time::Instant};
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, get_current_pid};
 
 fn main() -> ExitCode {
@@ -54,7 +56,34 @@ fn misura(dove: &Path, thread: usize) -> Result<(), String> {
     prova(veloce, "primo")?;
     prova(veloce, "secondo")?;
     prova(&LettoreNormale, "terzo")?;
-    prova(veloce, "quarto")
+    prova(veloce, "quarto")?;
+    salva_e_rileggi(dove, thread).map_err(|e| format!("{e:?}"))
+}
+
+/// Quanto costa tenere l'ultima analisi: archivio in una cartella temporanea, tolto subito dopo.
+fn salva_e_rileggi(dove: &Path, thread: usize) -> Result<(), Guasto> {
+    let e = analizza(dove, lettore_del_sistema(), thread, &Controllo::default(), &Progresso::default())?;
+    let disco = disco_di_sistema()?;
+    let conto = conto(&disco, &disco, &e.totale, Dettagli::default());
+    let analisi = Analisi { quando: 0, disco, conto, albero: e.albero };
+    let d = tempfile::tempdir()?;
+    let archivio = d.path().join("analisi.db");
+    let mut indice = Indice::apri(&archivio)?;
+    let inizio = Instant::now();
+    indice.salva(&analisi, &[])?;
+    let salvata = inizio.elapsed();
+    drop(indice);
+    let inizio = Instant::now();
+    let uguale = Indice::apri(&archivio)?.ultima()?.as_ref() == Some(&analisi);
+    println!(
+        "analisi salvata in {:.0} ms, riletta in {:.0} ms{}, {:.1} MB, {} cartelle",
+        salvata.as_secs_f64() * 1e3,
+        inizio.elapsed().as_secs_f64() * 1e3,
+        if uguale { "" } else { " MA DIVERSA" },
+        archivio.metadata()?.len() as f64 / 1e6,
+        e.totale.cartelle,
+    );
+    Ok(())
 }
 
 fn memoria_mb() -> f64 {

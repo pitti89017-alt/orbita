@@ -17,6 +17,8 @@ libc = "0.2.192"
 windows-sys = "0.101"
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSError", "NSString", "NSURL", "NSValue"] }
 sysinfo = "0.40"
+# SQLite è compilato insieme all'app: stessa versione su ogni sistema.
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "fallible_uint"] }
 tempfile = "3"
 
 [workspace.lints.clippy]

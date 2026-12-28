@@ -6,8 +6,10 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
 [dependencies]
 orbita-platform.workspace = true
+rusqlite.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 orbita-platform-macos.workspace = true

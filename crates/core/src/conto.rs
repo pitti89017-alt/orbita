@@ -26,6 +26,15 @@ pub struct Conto {
 }
 
 impl Conto {
+    pub(crate) fn fai(disco: &Disco, letti: &Totali, cambiato: i64, dettagli: Dettagli) -> Conto {
+        let volumi = |r: Ruolo| disco.volumi().iter().filter(|v| v.ruolo == r).map(|v| v.usati).sum::<u64>();
+        let mut righe = vec![(Riga::File, letti.occupata), (Riga::Sistema, volumi(Ruolo::Sistema)), (Riga::Servizio, volumi(Ruolo::Servizio))];
+        righe.retain(|r| r.0 == Riga::File || r.1 > 0);
+        let usati = disco.usati();
+        let scarto = usati as i64 - righe.iter().map(|r| r.1 as i64).sum::<i64>();
+        Conto { usati, righe, scarto, cambiato, dettagli }
+    }
+
     /// Byte usati che nessuna riga spiega.
     pub fn non_spiegato(&self) -> u64 {
         self.scarto.max(0) as u64
@@ -39,15 +48,5 @@ impl Conto {
 
 /// `prima` e `dopo` sono lo stesso disco, visto all'inizio e alla fine dell'analisi.
 pub fn conto(prima: &Disco, dopo: &Disco, letti: &Totali, dettagli: Dettagli) -> Conto {
-    let volumi = |r: Ruolo| dopo.volumi().iter().filter(|v| v.ruolo == r).map(|v| v.usati).sum::<u64>();
-    let mut righe = vec![(Riga::File, letti.occupata), (Riga::Sistema, volumi(Ruolo::Sistema)), (Riga::Servizio, volumi(Ruolo::Servizio))];
-    righe.retain(|r| r.0 == Riga::File || r.1 > 0);
-    let usati = dopo.usati();
-    Conto {
-        usati,
-        scarto: usati as i64 - righe.iter().map(|r| r.1 as i64).sum::<i64>(),
-        righe,
-        cambiato: usati as i64 - prima.usati() as i64,
-        dettagli,
-    }
+    Conto::fai(dopo, letti, dopo.usati() as i64 - prima.usati() as i64, dettagli)
 }
