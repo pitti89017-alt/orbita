@@ -194,7 +194,6 @@ impl Lettore for ConPermesso {
 }
 
 #[test]
-#[cfg(unix)]
 fn il_permesso_manca_solo_se_e_chiusa_una_cartella_personale() {
     let lette_male = |permesso| {
         let disco = Disco::nuovo(9 * MB, 0, Volume { nome: "Data".into(), punto: RADICE.into(), usati: 0, ruolo: Ruolo::Dati }, vec![]);
@@ -203,6 +202,8 @@ fn il_permesso_manca_solo_se_e_chiusa_una_cartella_personale() {
         let l = Vista::nuova(Analisi { quando: 1, disco, conto, albero: e.albero }, &luoghi()).lette_male();
         (l.protette, l.protette_personali)
     };
-    assert_eq!(lette_male(false), (3, 1));
-    assert_eq!(lette_male(true), (2, 0));
+    // Su Windows quell'errore vuol dire altro, e un permesso simile non c'è.
+    let atteso = |mac| if cfg!(unix) { mac } else { (0, 0) };
+    assert_eq!(lette_male(false), atteso((3, 1)));
+    assert_eq!(lette_male(true), atteso((2, 0)));
 }
