@@ -152,7 +152,8 @@ export function Disco({ stato }: { stato: StatoAnalisi }) {
         </Striscia>
       )}
       <div className={`grid min-h-0 flex-1 max-[719px]:block max-[719px]:overflow-y-auto ${finita || lette.length ? 'grid-cols-[minmax(0,1fr)_332px] max-[1023px]:grid-cols-[minmax(0,1fr)_288px]' : ''}`}>
-        <div className="-mt-[34px] flex min-h-0 flex-col overflow-x-clip overflow-y-auto max-[719px]:mt-0 max-[719px]:overflow-visible">
+        {/* La mappa sale dietro l'intestazione, che lì è vuota. Non dietro un avviso. */}
+        <div className={`${striscia || (manca && !zitto) ? '' : '-mt-[34px]'} flex min-h-0 flex-col overflow-x-clip overflow-y-auto max-[719px]:mt-0 max-[719px]:overflow-visible`}>
           {s ? (
             <Suspense fallback={<div className="tela" />}>
               <Mappa ref={mappa} forma={forma} veduta={veduta} scelta={scelta?.id ?? null} punta={accendi} scegli={dallaMappa} caduta={() => setSenza3D(true)}>
