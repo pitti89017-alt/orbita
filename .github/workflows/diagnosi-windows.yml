@@ -1,0 +1,30 @@
+name: Diagnosi temporanea Windows
+on:
+  push:
+    branches: [tappa-1]
+    paths: ['.github/workflows/diagnosi-windows.yml']
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  salvataggio:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+      - run: cargo build --release --locked -p orbita-bench
+      - run: |
+          b=target/release/banco
+          mis() { echo "== $1"; $b misura "$2" | tail -2; }
+          mis "prima, cartella del progetto" .
+          mis "prima, di nuovo" .
+          $b genera "$RUNNER_TEMP/banco" 200000
+          mis "subito dopo aver creato 200.000 file" "$RUNNER_TEMP/banco"
+          mis "ancora" "$RUNNER_TEMP/banco"
+          sleep 60
+          mis "dopo un minuto" "$RUNNER_TEMP/banco"
+          mis "ancora" "$RUNNER_TEMP/banco"

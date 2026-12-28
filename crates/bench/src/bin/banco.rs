@@ -72,12 +72,16 @@ fn salva_e_rileggi(dove: &Path, thread: usize) -> Result<(), Guasto> {
     let inizio = Instant::now();
     indice.salva(&analisi, &[])?;
     let salvata = inizio.elapsed();
+    let inizio = Instant::now();
+    indice.salva(&analisi, &[])?;
+    let sostituita = inizio.elapsed();
     drop(indice);
     let inizio = Instant::now();
     let uguale = Indice::apri(&archivio)?.ultima()?.as_ref() == Some(&analisi);
     println!(
-        "analisi salvata in {:.0} ms, riletta in {:.0} ms{}, {:.1} MB, {} cartelle",
+        "analisi salvata in {:.0} ms, sostituita in {:.0} ms, riletta in {:.0} ms{}, {:.1} MB, {} cartelle",
         salvata.as_secs_f64() * 1e3,
+        sostituita.as_secs_f64() * 1e3,
         inizio.elapsed().as_secs_f64() * 1e3,
         if uguale { "" } else { " MA DIVERSA" },
         archivio.metadata()?.len() as f64 / 1e6,
