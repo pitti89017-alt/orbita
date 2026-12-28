@@ -6,14 +6,20 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
 [dependencies]
 orbita-platform.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 orbita-platform-macos.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 orbita-platform-windows.workspace = true
+
+[target.'cfg(not(any(target_os = "macos", windows)))'.dependencies]
+libc.workspace = true
 
 [dev-dependencies]
 orbita-bench.workspace = true

@@ -12,6 +12,16 @@
   --luce-testo: #35c98f;
   --liv-y: #e3ae5b;
   --metro: #2b2c2f;
+  --finestra: #08090a;
+  --alto: #1b1c1e;
+  --passa: rgb(255 255 255 / 0.05);
+  --scelta: rgb(255 255 255 / 0.095);
+  --asta: #55585d;
+  --foglio: #1c1d20;
+  --conto-file: #d3d1cb;
+  --conto-sistema: #94979d;
+  --conto-libero: #232427;
+  --filo: inset 0 1px 0 rgb(255 255 255 / 0.13), inset 0 0 0 1px rgb(255 255 255 / 0.055);
   --bot: linear-gradient(180deg, rgb(255 255 255 / 0.15), rgb(255 255 255 / 0.065) 48%, rgb(255 255 255 / 0.09));
   --bot-filo: inset 0 1px 0 rgb(255 255 255 / 0.24), inset 0 0 0 1px rgb(255 255 255 / 0.07), 0 1px 3px rgb(0 0 0 / 0.45);
   color-scheme: dark;
@@ -26,6 +36,16 @@
   --luce-testo: #0a5a3b;
   --liv-y: #875405;
   --metro: #c6c8cb;
+  --finestra: #dcdddf;
+  --alto: #fafafa;
+  --passa: rgb(0 0 0 / 0.04);
+  --scelta: rgb(0 0 0 / 0.075);
+  --asta: #a2a4a9;
+  --foglio: #fbfbfb;
+  --conto-file: #3a3c41;
+  --conto-sistema: #65686e;
+  --conto-libero: #dcdddf;
+  --filo: inset 0 1px 0 #fff, 0 0 0 1px rgb(0 0 0 / 0.07);
   --bot: linear-gradient(180deg, #fff, #f0f0f1);
   --bot-filo: inset 0 1px 0 #fff, 0 0 0 1px rgb(0 0 0 / 0.13), 0 1px 2px rgb(0 0 0 / 0.1);
   color-scheme: light;
@@ -42,18 +62,28 @@
   --color-luce-testo: var(--luce-testo);
   --color-attento: var(--liv-y);
   --color-metro: var(--metro);
+  --color-finestra: var(--finestra);
+  --color-passa: var(--passa);
+  --color-scelta: var(--scelta);
+  --color-asta: var(--asta);
+  --color-conto-file: var(--conto-file);
+  --color-conto-sistema: var(--conto-sistema);
+  --color-conto-libero: var(--conto-libero);
 }
 
 @layer base {
   html, body, #app { height: 100%; }
-  body { background: var(--fondo); color: var(--testo); font-size: 14px; line-height: 1.45; -webkit-font-smoothing: antialiased; cursor: default; }
+  body { overflow: hidden; background: var(--finestra); color: var(--testo); font-size: 14px; line-height: 1.45; -webkit-font-smoothing: antialiased; cursor: default; }
   :focus-visible { outline: 2px solid var(--testo); outline-offset: 2px; }
 }
 
 @utility bottone {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   height: 34px;
   padding: 0 16px;
-  border-radius: 10px;
+  border-radius: 999px;
   background: var(--bot);
   box-shadow: var(--bot-filo);
   font-weight: 500;
@@ -61,4 +91,55 @@
   &:hover { filter: brightness(1.12); }
   &:active { filter: brightness(0.94); }
   &:disabled { opacity: 0.5; filter: none; }
+}
+
+@utility bottone-primo {
+  @apply bottone;
+  color: #fff;
+  background: linear-gradient(180deg, #1d7352, #114a35);
+  box-shadow: inset 0 1px 0 rgb(200 255 230 / 0.42), inset 0 -1px 0 rgb(90 225 165 / 0.26), inset 0 0 0 1px rgb(130 235 190 / 0.1), 0 1px 3px rgb(0 0 0 / 0.35);
+}
+
+/* Il pannello grande dentro la finestra. */
+@utility corpo {
+  border-radius: 20px;
+  background: radial-gradient(90% 70% at 34% 0, var(--alto), transparent), var(--fondo);
+  box-shadow: var(--filo);
+  [data-os='windows'] & { border-radius: 12px; }
+}
+
+@utility foglio {
+  margin: auto;
+  width: min(480px, 100vw - 32px);
+  max-height: min(640px, 100vh - 48px);
+  padding: 24px;
+  border-radius: 20px;
+  background: var(--foglio);
+  color: var(--testo);
+  box-shadow: var(--filo), 0 30px 80px rgb(0 0 0 / 0.6);
+  &[open] { display: grid; gap: 12px; }
+  &::backdrop { background: rgb(4 5 6 / 0.6); }
+}
+
+/* Lo spazio non spiegato si riconosce anche senza vedere i colori. */
+@utility tratteggio {
+  background: repeating-linear-gradient(135deg, var(--conto-sistema) 0 2px, transparent 2px 5px);
+  box-shadow: inset 0 0 0 1px var(--conto-sistema);
+}
+
+@utility sottile {
+  appearance: none;
+  width: 100%;
+  height: 3px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--metro);
+  &::-webkit-progress-bar { background: var(--metro); }
+  &::-webkit-progress-value { background: var(--testo); }
+}
+
+/* Le righe fuori dallo schermo non si disegnano finché non servono. */
+@utility riga-pigra {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 47px;
 }

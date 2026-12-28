@@ -45,6 +45,7 @@ pub fn interpreta(mut dati: &[u8], per_ogni: &mut dyn FnMut(Voce)) -> Option<()>
                 id: Some(IdFile { volume: 0, file: u128::from_le_bytes(pezzo(dati, ID)?) }),
                 nomi: 0,
                 solo_cloud: cloud_windows(attributi),
+                clone: None,
             });
         }
         match u32_a(dati, PROSSIMA)? as usize {

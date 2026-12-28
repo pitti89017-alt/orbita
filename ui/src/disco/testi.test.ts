@@ -1,0 +1,74 @@
+import { expect, test } from 'vitest';
+import { peso } from '../misure';
+import { cause, frase, nomeVisibile, nomeVoce, quando } from './testi';
+import { ANALISI, SITUAZIONE, voce } from './finti';
+
+const ORA = new Date(2026, 11, 28, 16, 0);
+const secondi = (...d: [number, number, number, number, number]) => new Date(...d).getTime() / 1000;
+
+test('la_data_dell_analisi_si_vede', () => {
+  expect(quando(secondi(2026, 11, 28, 14, 32), ORA)).toBe('oggi alle 14:32');
+  expect(quando(secondi(2026, 11, 27, 9, 5), ORA)).toBe('ieri alle 09:05');
+  expect(quando(secondi(2026, 11, 3, 18, 4), ORA)).toBe('il 3 dicembre alle 18:04');
+  expect(quando(secondi(2025, 5, 1, 18, 4), ORA)).toBe('il 1º giugno 2025 alle 18:04');
+  // L'orologio del computer è andato indietro: niente «tra tre giorni», si scrive la data.
+  expect(quando(secondi(2026, 11, 31, 8, 0), ORA)).toBe('il 31 dicembre alle 08:00');
+
+  const f = frase({ situazione: { ...SITUAZIONE, analisi: { ...ANALISI, quando: secondi(2026, 11, 27, 9, 5) } }, corsa: null, esito: null, aperta: null }, ORA);
+  expect([f.forte, f.piano]).toEqual(['186,4 GB liberi.', 'Analisi fatta ieri alle 09:05.']);
+});
+
+test('ogni stato ha la sua frase', () => {
+  const base = { situazione: { ...SITUAZIONE, analisi: null }, corsa: null, esito: null, aperta: null };
+  const dice = (x: object) => Object.values(frase({ ...base, ...x }, ORA)).filter(Boolean).join(' ');
+  expect(dice({})).toBe('Cosa occupa il disco? 308,0 GB ancora da leggere. Orbita legge nomi e dimensioni dei file, non il contenuto. Non elimina niente.');
+  expect(dice({ corsa: { avanza: null, pausa: false } })).toBe('Leggo il disco. Non tocco niente.');
+  expect(dice({ corsa: { avanza: null, pausa: true } })).toBe('In pausa. Riprendi quando vuoi.');
+  expect(dice({ esito: 'annullata' })).toContain('Analisi annullata.');
+  expect(dice({ esito: { errore: 'Permission denied' } })).toBe('L’analisi non è riuscita. Il sistema ha risposto: Permission denied');
+  expect(dice({ situazione: null, esito: { errore: 'Permission denied' } })).toBe('Non riesco a misurare il disco. Il sistema ha risposto: Permission denied');
+  expect(dice({ situazione: SITUAZIONE, aperta: voce({ nome: 'Scaricati', peso: 48.2e9 }) })).toBe('48,2 GB in Scaricati.');
+});
+
+test('annullando resta l’analisi di prima, e si dice', () => {
+  expect(frase({ situazione: SITUAZIONE, corsa: null, esito: 'annullata', aperta: null }, ORA).nota).toBe('Nuova analisi annullata. Questa è quella di prima.');
+});
+
+test('se il disco è cambiato dopo l’analisi si dice di quanto', () => {
+  const dopo = { ...SITUAZIONE, liberi: SITUAZIONE.liberi - 9e9, usati: SITUAZIONE.usati + 9e9 };
+  expect(frase({ situazione: dopo, corsa: null, esito: null, aperta: null }, ORA).nota).toBe('Da allora lo spazio usato è aumentato di 9,0 GB. Analizza di nuovo per vedere dove.');
+});
+
+test('i nomi difficili si vedono e non cambiano il testo intorno', () => {
+  expect(nomeVisibile('a\nb\tc\u007f')).toBe('a␊b␉c␡');
+  // Con questo carattere «fattura‮fdp.exe» sembrerebbe «fatturaexe.pdf».
+  expect(nomeVisibile('fattura\u202efdp.exe')).toBe('fattura[U+202E]fdp.exe');
+  expect(nomeVisibile('\u200bvuoto\u2028')).toBe('[U+200B]vuoto[U+2028]');
+  expect(nomeVisibile('   ')).toBe('␠␠␠');
+  // Le famiglie di emoji, l'arabo e gli accenti restano come sono.
+  for (const n of ['👨‍👩‍👧 foto', 'صور العائلة', 'perché', '<img src=x>.txt']) expect(nomeVisibile(n)).toBe(n);
+});
+
+test('i gruppi hanno il nome che si usa su quel sistema', () => {
+  const g = (chiave: string, sistema: string) => nomeVoce(voce({ genere: 'gruppo', chiave }), sistema);
+  expect(['personale', 'applicazioni', 'altri-utenti', 'sistema', 'altro', 'non-spiegato'].map(c => g(c, 'macos'))).toEqual(['Cartella personale', 'Applicazioni', 'Altri utenti', 'macOS', 'Altro', 'Non spiegato']);
+  expect([g('applicazioni', 'windows'), g('sistema', 'windows')]).toEqual(['Programmi', 'Windows']);
+  expect(nomeVoce(voce({ genere: 'altri-file', elementi: 1234 }), 'macos')).toBe('1.234 file più piccoli');
+  expect(nomeVoce(voce({ genere: 'altri-file', elementi: 1 }), 'macos')).toBe('1 file più piccolo');
+  expect(nomeVoce(voce({ genere: 'altri-elementi', elementi: 3201 }), 'macos')).toBe('Altri 3.201 elementi');
+});
+
+test('le cause dello spazio non spiegato sono solo quelle vere', () => {
+  const conto = { ...ANALISI.conto, scarto: 9e9, istantanee: 2 };
+  const tutte = cause(conto, { chiuse: 3, inParte: 1, protette: 14 }, 'macos').join(' ');
+  expect(tutte).toContain('14 cartelle protette da macOS');
+  expect(tutte).toContain('4 cartelle che il tuo utente non può leggere');
+  expect(tutte).toContain('2 istantanee locali');
+  const nessuna = cause({ ...conto, istantanee: 0 }, { chiuse: 0, inParte: 0, protette: 0 }, 'macos').join(' ');
+  expect(nessuna).not.toMatch(/\d/);
+  expect(nessuna).toContain('dati che il sistema tiene per sé');
+});
+
+test('i dischi grandi si leggono in TB', () => {
+  expect([999.9e9, 1e12, 1.996e12].map(peso)).toEqual(['999,9 GB', '1,00 TB', '2,00 TB']);
+});

@@ -4,6 +4,8 @@ import './stile.css';
 
 performance.mark('Codice letto');
 const chiaro = matchMedia('(prefers-color-scheme: light)');
-document.documentElement.dataset.tema = chiaro.matches ? 'chiaro' : 'scuro';
+const tema = () => (document.documentElement.dataset.tema = chiaro.matches ? 'chiaro' : 'scuro');
+tema();
+chiaro.addEventListener('change', tema);
 
 createRoot(document.getElementById('app')!).render(<App />);

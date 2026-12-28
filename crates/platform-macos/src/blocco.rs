@@ -18,9 +18,15 @@ pub const FILE_LOGICA: u32 = 0x2;
 pub const FILE_OCCUPATA: u32 = 0x4;
 
 pub const COMUNI: u32 = RESTITUITI | ERRORE | NOME | DISCO | TIPO | MODIFICA | BANDIERE | ID;
+/// Attributi estesi: si chiedono con `FSOPT_ATTR_CMN_EXTENDED` e prendono il posto di quelli della «fork».
+pub const CLONE: u32 = 0x100;
+pub const SEGNI: u32 = 0x200;
+pub const ESTESI: u32 = CLONE | SEGNI;
 pub const DI_CARTELLA: u32 = CARTELLA_MONTATA;
 pub const DI_FILE: u32 = FILE_NOMI | FILE_LOGICA | FILE_OCCUPATA;
 
+/// `EF_MAY_SHARE_BLOCKS`, in sys/stat.h.
+const PUO_DIVIDERE_LO_SPAZIO: u64 = 1;
 const T_FILE: u32 = 1;
 const T_CARTELLA: u32 = 2;
 const T_COLLEGAMENTO: u32 = 5;
@@ -43,7 +49,7 @@ pub fn interpreta(mut dati: &[u8], quante: usize, per_ogni: &mut dyn FnMut(Voce)
 /// Una voce e il suo codice d'errore, 0 se si è letta bene.
 fn una(dati: &[u8]) -> Option<(Voce, u32)> {
     let mut c = Cursore(dati, 4);
-    let [comuni, _, cartella, file, _] = [c.u32()?, c.u32()?, c.u32()?, c.u32()?, c.u32()?];
+    let [comuni, _, cartella, file, estesi] = [c.u32()?, c.u32()?, c.u32()?, c.u32()?, c.u32()?];
     // Gli attributi presenti sono sempre in quest'ordine; quelli assenti non occupano spazio.
     let errore = if comuni & ERRORE != 0 { c.u32()? } else { 0 };
     if comuni & NOME == 0 {
@@ -63,6 +69,10 @@ fn una(dati: &[u8]) -> Option<(Voce, u32)> {
     let nomi = if file & FILE_NOMI != 0 { c.u32()? } else { 0 };
     let logica = if file & FILE_LOGICA != 0 { c.u64()? } else { 0 };
     let occupata = if file & FILE_OCCUPATA != 0 { c.u64()? } else { 0 };
+    let codice = if estesi & CLONE != 0 { c.u64()? } else { 0 };
+    let segni = if estesi & SEGNI != 0 { c.u64()? } else { 0 };
+    // Il codice da solo c'è per ogni file: conta solo se il disco dice che lo spazio può essere diviso.
+    let clone = (segni & PUO_DIVIDERE_LO_SPAZIO != 0 && codice != 0).then_some(codice);
 
     let tipo = match tipo {
         T_FILE => Tipo::File,
@@ -71,7 +81,7 @@ fn una(dati: &[u8]) -> Option<(Voce, u32)> {
         T_COLLEGAMENTO => Tipo::Collegamento,
         _ => Tipo::Altro,
     };
-    Some((Voce { nome: come_nome(nome), tipo, logica, occupata, modificata, id, nomi, solo_cloud: bandiere & SF_DATALESS != 0 }, errore))
+    Some((Voce { nome: come_nome(nome), tipo, logica, occupata, modificata, id, nomi, solo_cloud: bandiere & SF_DATALESS != 0, clone }, errore))
 }
 
 /// Su macOS i nomi sono sequenze di byte: si tengono identici, anche se non fossero testo valido.
@@ -138,6 +148,34 @@ mod prove {
         let l = v.len() as u32;
         v[..4].copy_from_slice(&l.to_ne_bytes());
         v
+    }
+
+    /// Un file con gli attributi estesi: codice di clone e segni particolari, dopo quelli da file.
+    fn con_estesi(nome: &str, clone: u64, segni: u64) -> Vec<u8> {
+        let mut v = voce(nome, 1, 0, None, Some((1, 10, 4096)));
+        // Quinto gruppo di attributi restituiti: gli estesi. Il nome si sposta di 16 byte.
+        v[20..24].copy_from_slice(&ESTESI.to_ne_bytes());
+        let distanza = i32::from_ne_bytes(v[24..28].try_into().unwrap()) + 16;
+        v[24..28].copy_from_slice(&distanza.to_ne_bytes());
+        let dove_nome = 24 + distanza as usize - 16;
+        v.splice(dove_nome..dove_nome, [clone.to_ne_bytes(), segni.to_ne_bytes()].concat());
+        let l = v.len() as u32;
+        v[..4].copy_from_slice(&l.to_ne_bytes());
+        v
+    }
+
+    #[test]
+    fn riconosce_le_copie_che_dividono_lo_spazio() {
+        const SENZA_ATTRIBUTI_IN_PIU: u64 = 2;
+        let mut dati = con_estesi("copia.mov", 77, PUO_DIVIDERE_LO_SPAZIO | SENZA_ATTRIBUTI_IN_PIU);
+        dati.extend(con_estesi("unico.mov", 88, SENZA_ATTRIBUTI_IN_PIU));
+        dati.extend(voce("vecchio.mov", 1, 0, None, Some((1, 10, 4096))));
+        let v = tutte(&dati, 3).unwrap();
+        assert_eq!(v.iter().map(|v| (v.nome.to_str().unwrap(), v.clone)).collect::<Vec<_>>(), [("copia.mov", Some(77)), ("unico.mov", None), ("vecchio.mov", None)]);
+        assert_eq!(v[0].occupata, 4096);
+        for taglio in 0..con_estesi("a", 1, 1).len() - 8 {
+            assert!(tutte(&con_estesi("a", 1, 1)[..taglio], 1).is_none(), "taglio {taglio}");
+        }
     }
 
     fn tutte(dati: &[u8], quante: usize) -> Option<Vec<Voce>> {

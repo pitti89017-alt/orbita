@@ -120,7 +120,7 @@ mod prove {
     fn su_mac_prende_solo_i_webkit_nati_dopo_l_app() {
         let tutti = [
             p(5, 1, "com.apple.WebKit.WebContent", 3),
-            p(10, 1, "Orbita Prove", 8),
+            p(10, 1, "Orbita", 8),
             p(11, 1, "com.apple.WebKit.WebContent", 8),
             p(12, 1, "com.apple.WebKit.GPU", 9),
         ];

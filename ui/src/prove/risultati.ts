@@ -1,12 +1,12 @@
-import { durata, type Fluidita, peso } from './misure';
-import type { Computer, Consumi, Passo, Scansione } from './motore';
+import { durata, type Fluidita, peso } from '../misure';
+import type { Computer, Consumi, Passo, Scansione } from '../motore';
 
 export type Risultati = {
   computer: Computer | null;
   /** Nome della scheda grafica: se disegna il processore al suo posto, la fluidità misurata non conta. */
   grafica: string | null;
   avvioMs: number | null;
-  /** Dal lancio alla prima immagine della mappa 3D. */
+  /** Dall'apertura della pagina delle prove alla prima immagine della mappa 3D. */
   mappaMs: number | null;
   passi: Passo[];
   fluidita: Fluidita | null;
@@ -36,7 +36,7 @@ export function righe({ avvioMs, mappaMs, fluidita: f, aperta, riposo, scansioni
   });
   return [
     { nome: 'Avvio', valore: avvioMs == null ? null : durata(avvioMs), nota: 'Dal lancio alla pagina visibile. Limite: 1 secondo', esito: giudizio(avvioMs, 1000) },
-    { nome: 'Comparsa della mappa', valore: mappaMs == null ? null : durata(mappaMs), nota: 'Dal lancio alla prima immagine 3D, dopo la pagina', esito: null },
+    { nome: 'Comparsa della mappa', valore: mappaMs == null ? null : durata(mappaMs), nota: 'Da quando si apre questa pagina alla prima immagine 3D', esito: null },
     {
       nome: 'Mappa 3D',
       valore: f?.alSecondo == null ? null : `${intero(f.alSecondo)} al secondo`,
