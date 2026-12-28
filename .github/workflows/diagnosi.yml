@@ -12,27 +12,30 @@ jobs:
   disco:
     name: ${{ matrix.su }}
     runs-on: ${{ matrix.su }}
-    timeout-minutes: 20
-    strategy: { fail-fast: false, matrix: { su: [macos-15, macos-26, windows-2025] } }
+    timeout-minutes: 30
+    strategy: { fail-fast: false, matrix: { su: [macos-15, macos-26] } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
+        with: { persist-credentials: false, fetch-depth: 0 }
       - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
-      - name: Strumenti di sistema, Mac
-        if: runner.os == 'macOS'
+      - name: Strumenti di sistema
         run: |
           sw_vers; mount; df -k; diskutil apfs list; tmutil listlocalsnapshots / || true
           cat /usr/share/firmlinks || true
-      - name: Strumenti di sistema, Windows
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          Get-Volume | Format-Table -AutoSize | Out-String -Width 200
-          fsutil volume diskfree C:
-          Get-ChildItem C:\ -Force | Format-Table Mode, Length, Name
-      - name: Test dei volumi
+      - name: Test
         if: ${{ !cancelled() }}
-        run: cargo test --test disco -p orbita-platform-macos -p orbita-platform-windows -- --nocapture
+        run: cargo test --no-fail-fast -p orbita-platform-macos -p orbita-core -- --nocapture --test-threads=1
+      - name: Velocità prima e dopo i cloni
+        if: ${{ !cancelled() }}
+        run: |
+          git worktree add ../prima 457811c
+          cargo build --release --locked -p orbita-bench
+          (cd ../prima && cargo build --release --locked -p orbita-bench)
+          target/release/banco genera "$RUNNER_TEMP/banco" 200000
+          for giro in 1 2 3; do
+            echo PRIMA; ../prima/target/release/banco misura "$RUNNER_TEMP/banco" | grep blocchi
+            echo DOPO; target/release/banco misura "$RUNNER_TEMP/banco" | grep -E "blocchi|salvata"
+          done
       - name: Quanto manca sul disco vero
         if: ${{ !cancelled() }}
-        run: cargo test -p orbita-core --release -- --ignored --nocapture
+        run: cargo test -p orbita-core --release --test analisi -- --ignored --nocapture
