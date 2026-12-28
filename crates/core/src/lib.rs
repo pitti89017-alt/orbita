@@ -56,6 +56,8 @@ pub struct Totali {
     pub cartelle: u64,
     pub logica: u64,
     pub occupata: u64,
+    /// Byte di copie che dividono lo spazio con un file già contato: non sono in `occupata`.
+    pub condivisa: u64,
     /// File e cartelle che stanno solo nel cloud: contati, mai aperti.
     pub solo_cloud: u64,
 }
@@ -66,6 +68,7 @@ impl Totali {
         self.cartelle += a.cartelle;
         self.logica += a.logica;
         self.occupata += a.occupata;
+        self.condivisa += a.condivisa;
         self.solo_cloud += a.solo_cloud;
     }
 }
@@ -145,12 +148,14 @@ struct Comune<'a> {
     coda: Mutex<Coda>,
     novita: Condvar,
     gia_visti: Mutex<HashSet<IdFile>>,
+    /// Volume e codice delle copie già contate.
+    cloni: Mutex<HashSet<(u64, u64)>>,
 }
 
 /// Percorre `radice` con `thread` lavoratori. Non segue collegamenti e non apre ciò che sta solo nel cloud.
 pub fn analizza(radice: &Path, lettore: &dyn Lettore, thread: usize, controllo: &Controllo, progresso: &Progresso) -> io::Result<Esito> {
     let inizio = Instant::now();
-    let c = Comune { lettore, controllo, progresso, coda: Mutex::default(), novita: Condvar::new(), gia_visti: Mutex::default() };
+    let c = Comune { lettore, controllo, progresso, coda: Mutex::default(), novita: Condvar::new(), gia_visti: Mutex::default(), cloni: Mutex::default() };
 
     let mut parti = vec![(OsString::new(), Totali::default())];
     let mut primi = Vec::new();
@@ -249,7 +254,8 @@ impl Comune<'_> {
                 if !gia_contato {
                     t.file += 1;
                     t.logica += v.logica;
-                    t.occupata += v.occupata;
+                    let copia = v.clone.is_some_and(|c| !blocca(&self.cloni).insert((v.id.map_or(0, |i| i.volume), c)));
+                    *(if copia { &mut t.condivisa } else { &mut t.occupata }) += v.occupata;
                 }
                 false
             }

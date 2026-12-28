@@ -67,7 +67,7 @@ fn percorsi_molto_lunghi() {
 /// Un disco finto per i casi che un test non può creare in modo affidabile su ogni sistema.
 struct Finto;
 fn voce(nome: &str, tipo: Tipo, solo_cloud: bool) -> Voce {
-    Voce { nome: nome.into(), tipo, logica: 100, occupata: 100, modificata: 0, id: None::<IdFile>, nomi: 1, solo_cloud }
+    Voce { nome: nome.into(), tipo, logica: 100, occupata: 100, modificata: 0, id: None::<IdFile>, nomi: 1, solo_cloud, clone: None }
 }
 impl Lettore for Finto {
     fn nome(&self) -> &'static str { "finto" }
@@ -120,6 +120,25 @@ impl Lettore for ConUnaVoceNegata {
 fn una_voce_negata_nella_radice_non_ferma_la_scansione() {
     let e = analizza(Path::new("/radice"), &ConUnaVoceNegata, 2, &Controllo::default(), &Progresso::default()).unwrap();
     assert_eq!((e.totale.file, e.illeggibili, e.riservate), (2, 1, 0));
+}
+
+/// Due copie fatte dal Finder, una modificata dopo (codice diverso) e una copia su un altro disco.
+struct ConCloni;
+impl Lettore for ConCloni {
+    fn nome(&self) -> &'static str { "con cloni" }
+    fn leggi(&self, _: &Path, f: &mut dyn FnMut(Voce)) -> io::Result<()> {
+        for (nome, volume, clone) in [("a", 1, 7), ("copia di a", 1, 7), ("modificata", 1, 8), ("altro disco", 2, 7)] {
+            let id = Some(IdFile { volume, file: nome.len() as u128 });
+            f(Voce { id, clone: Some(clone), ..voce(nome, Tipo::File, false) });
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn le_copie_che_dividono_lo_spazio_lo_occupano_una_volta() {
+    let t = analizza(Path::new("/radice"), &ConCloni, 2, &Controllo::default(), &Progresso::default()).unwrap().totale;
+    assert_eq!((t.file, t.logica, t.occupata, t.condivisa), (4, 400, 300, 100));
 }
 
 /// Un disco senza fine: serve a provare pausa e annulla.

@@ -36,6 +36,8 @@ pub struct Voce {
     pub nomi: u32,
     /// Il contenuto non è sul computer: aprirlo lo scaricherebbe.
     pub solo_cloud: bool,
+    /// Copie con lo stesso codice, sullo stesso volume, occupano lo spazio una volta sola.
+    pub clone: Option<u64>,
 }
 
 /// Il primo errore incontrato leggendo le voci di una cartella: le altre voci passano lo stesso, e alla fine si dice.
@@ -109,7 +111,7 @@ fn da_metadati(nome: OsString, m: &fs::Metadata) -> Voce {
         Err(prima) => -(prima.duration().as_secs() as i64),
     });
     let (occupata, id, nomi, solo_cloud) = del_sistema(m);
-    Voce { nome, tipo, logica: m.len(), occupata, modificata, id, nomi, solo_cloud }
+    Voce { nome, tipo, logica: m.len(), occupata, modificata, id, nomi, solo_cloud, clone: None }
 }
 
 #[cfg(unix)]

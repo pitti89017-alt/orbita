@@ -45,7 +45,7 @@ mod mac {
                 volattr: 0,
                 dirattr: blocco::DI_CARTELLA,
                 fileattr: blocco::DI_FILE,
-                forkattr: 0,
+                forkattr: blocco::ESTESI,
             };
             SPAZIO.with_borrow_mut(|spazio| {
                 let mut prima = true;
@@ -54,7 +54,7 @@ mod mac {
                     // SAFETY: il descrittore è aperto, `richiesta` è inizializzata e il sistema scrive al massimo
                     // GRANDEZZA byte dentro `spazio`, che è nostro e abbastanza grande.
                     let quante = unsafe {
-                        libc::getattrlistbulk(aperta.as_raw_fd(), (&raw mut richiesta).cast(), spazio.as_mut_ptr().cast(), GRANDEZZA, 0)
+                        libc::getattrlistbulk(aperta.as_raw_fd(), (&raw mut richiesta).cast(), spazio.as_mut_ptr().cast(), GRANDEZZA, libc::FSOPT_ATTR_CMN_EXTENDED.into())
                     };
                     match quante {
                         0 => return negate.esito(),
