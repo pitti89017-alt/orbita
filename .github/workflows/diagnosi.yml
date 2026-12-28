@@ -33,6 +33,7 @@ jobs:
       - name: Cartelle protette
         run: cargo test -p orbita-platform-macos --test confronto -- --nocapture
       - name: Avvio, tre volte
+        if: ${{ !cancelled() }}
         run: |
           (cd ui && npm ci)
           ui/node_modules/.bin/tauri build --bundles app

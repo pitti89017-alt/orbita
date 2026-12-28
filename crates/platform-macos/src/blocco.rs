@@ -1,8 +1,8 @@
 //! Interpreta il blocco di dati che `getattrlistbulk` restituisce per una cartella.
 //! Formato: man 2 getattrlist e getattrlistbulk. Ogni attributo è allineato a 4 byte.
 
-use orbita_platform::{IdFile, SF_DATALESS, Tipo, Voce};
-use std::ffi::OsString;
+use orbita_platform::{IdFile, PrimoErrore, SF_DATALESS, Tipo, Voce};
+use std::{ffi::OsString, io};
 
 pub const RESTITUITI: u32 = 0x8000_0000;
 pub const ERRORE: u32 = 0x2000_0000;
@@ -28,16 +28,20 @@ const T_COLLEGAMENTO: u32 = 5;
 const MONTATA: u32 = 1;
 
 /// Legge `quante` voci da `dati`. `None` se il blocco non ha la forma attesa.
-pub fn interpreta(mut dati: &[u8], quante: usize, per_ogni: &mut dyn FnMut(Voce)) -> Option<()> {
+pub fn interpreta(mut dati: &[u8], quante: usize, per_ogni: &mut dyn FnMut(Voce), errore: &mut PrimoErrore) -> Option<()> {
     for _ in 0..quante {
         let lunga = Cursore(dati, 0).u32()? as usize;
-        per_ogni(una(dati.get(..lunga)?)?);
+        match una(dati.get(..lunga)?)? {
+            (voce, 0) => per_ogni(voce),
+            (_, codice) => errore.segna(io::Error::from_raw_os_error(codice as i32)),
+        }
         dati = &dati[lunga..];
     }
     Some(())
 }
 
-fn una(dati: &[u8]) -> Option<Voce> {
+/// Una voce e il suo codice d'errore, 0 se si è letta bene.
+fn una(dati: &[u8]) -> Option<(Voce, u32)> {
     let mut c = Cursore(dati, 4);
     let [comuni, _, cartella, file, _] = [c.u32()?, c.u32()?, c.u32()?, c.u32()?, c.u32()?];
     // Gli attributi presenti sono sempre in quest'ordine; quelli assenti non occupano spazio.
@@ -61,14 +65,13 @@ fn una(dati: &[u8]) -> Option<Voce> {
     let occupata = if file & FILE_OCCUPATA != 0 { c.u64()? } else { 0 };
 
     let tipo = match tipo {
-        _ if errore != 0 => Tipo::Altro,
         T_FILE => Tipo::File,
         T_CARTELLA if montata => Tipo::Collegamento,
         T_CARTELLA => Tipo::Cartella,
         T_COLLEGAMENTO => Tipo::Collegamento,
         _ => Tipo::Altro,
     };
-    Some(Voce { nome: come_nome(nome), tipo, logica, occupata, modificata, id, nomi, solo_cloud: bandiere & SF_DATALESS != 0 })
+    Some((Voce { nome: come_nome(nome), tipo, logica, occupata, modificata, id, nomi, solo_cloud: bandiere & SF_DATALESS != 0 }, errore))
 }
 
 /// Su macOS i nomi sono sequenze di byte: si tengono identici, anche se non fossero testo valido.
@@ -138,8 +141,11 @@ mod prove {
     }
 
     fn tutte(dati: &[u8], quante: usize) -> Option<Vec<Voce>> {
-        let mut r = Vec::new();
-        interpreta(dati, quante, &mut |v| r.push(v)).map(|()| r)
+        con_errori(dati, quante).map(|(voci, _)| voci)
+    }
+    fn con_errori(dati: &[u8], quante: usize) -> Option<(Vec<Voce>, io::Result<()>)> {
+        let (mut r, mut errore) = (Vec::new(), PrimoErrore::default());
+        interpreta(dati, quante, &mut |v| r.push(v), &mut errore).map(|()| (r, errore.esito()))
     }
 
     #[test]
@@ -170,10 +176,21 @@ mod prove {
     }
 
     #[test]
-    fn una_voce_con_errore_non_ferma_le_altre() {
-        // Con un errore macOS restituisce solo codice d'errore e nome.
+    fn una_voce_con_errore_non_ferma_le_altre_e_si_dice() {
+        const NON_ESISTE: u32 = 2;
+        for (codice, atteso) in [(1, Some(1)), (13, Some(13)), (NON_ESISTE, None)] {
+            let mut dati = rotta(codice);
+            dati.extend(voce("sano", 1, 0, None, Some((1, 1, 4096))));
+            let (v, esito) = con_errori(&dati, 2).unwrap();
+            assert_eq!(v.iter().map(|v| v.nome.to_str().unwrap()).collect::<Vec<_>>(), ["sano"]);
+            assert_eq!(esito.err().and_then(|e| e.raw_os_error()), atteso, "errore {codice}");
+        }
+    }
+
+    /// Con un errore macOS restituisce solo codice d'errore e nome.
+    fn rotta(codice: u32) -> Vec<u8> {
         let mut dati = 0_u32.to_ne_bytes().to_vec();
-        for g in [RESTITUITI | ERRORE | NOME, 0, 0, 0, 0, 13] {
+        for g in [RESTITUITI | ERRORE | NOME, 0, 0, 0, 0, codice] {
             dati.extend(g.to_ne_bytes());
         }
         dati.extend(8_i32.to_ne_bytes());
@@ -184,10 +201,7 @@ mod prove {
         }
         let l = dati.len() as u32;
         dati[..4].copy_from_slice(&l.to_ne_bytes());
-        dati.extend(voce("sano", 1, 0, None, Some((1, 1, 4096))));
-        let v = tutte(&dati, 2).unwrap();
-        assert_eq!((v[0].nome.to_str(), v[0].tipo), (Some("rotto"), Tipo::Altro));
-        assert_eq!((v[1].nome.to_str(), v[1].tipo), (Some("sano"), Tipo::File));
+        dati
     }
 
     #[test]

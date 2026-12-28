@@ -35,10 +35,29 @@ pub struct Voce {
     pub solo_cloud: bool,
 }
 
+/// Il primo errore incontrato leggendo le voci di una cartella: le altre voci passano lo stesso, e alla fine si dice.
+#[derive(Default)]
+pub struct PrimoErrore(Option<io::Error>);
+
+impl PrimoErrore {
+    /// Un file sparito tra l'elenco e la lettura è normale su un computer acceso, e non conta.
+    pub fn segna(&mut self, e: io::Error) {
+        if e.kind() != io::ErrorKind::NotFound {
+            self.0.get_or_insert(e);
+        }
+    }
+
+    pub fn esito(self) -> io::Result<()> {
+        self.0.map_or(Ok(()), Err)
+    }
+}
+
 pub trait Lettore: Send + Sync {
     fn nome(&self) -> &'static str;
 
     /// Passa a `per_ogni` ogni voce di `cartella`, senza entrare nelle sottocartelle.
+    ///
+    /// L'errore dice che la cartella, o anche una sola sua voce, non si è letta: le voci già passate restano buone.
     fn leggi(&self, cartella: &Path, per_ogni: &mut dyn FnMut(Voce)) -> io::Result<()>;
 }
 
@@ -52,6 +71,7 @@ impl Lettore for LettoreNormale {
 
     fn leggi(&self, cartella: &Path, per_ogni: &mut dyn FnMut(Voce)) -> io::Result<()> {
         let disco = volume(&fs::metadata(cartella)?);
+        let mut negate = PrimoErrore::default();
         for voce in fs::read_dir(cartella)? {
             let voce = voce?;
             // `DirEntry::metadata` non segue i collegamenti.
@@ -63,12 +83,10 @@ impl Lettore for LettoreNormale {
                     }
                     per_ogni(v);
                 }
-                // Il file è sparito tra l'elenco e la lettura: normale su un computer acceso.
-                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-                Err(e) => return Err(e),
+                Err(e) => negate.segna(e),
             }
         }
-        Ok(())
+        negate.esito()
     }
 }
 

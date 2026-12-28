@@ -62,6 +62,7 @@ pub struct Esito {
     /// Una riga per ogni cartella di primo livello. La prima, senza nome, raccoglie i file sciolti.
     pub parti: Vec<(OsString, Totali)>,
     /// Cartelle che il sistema non ci ha lasciato leggere.
+    /// Cartelle non lette, del tutto o in parte.
     pub illeggibili: u64,
     /// Tra le illeggibili, quelle che macOS protegge: si aprono solo con il permesso «Accesso completo al disco».
     pub riservate: u64,
@@ -141,7 +142,9 @@ pub fn analizza(radice: &Path, lettore: &dyn Lettore, thread: usize, controllo: 
     let mut parti = vec![(OsString::new(), Totali::default())];
     let mut primi = Vec::new();
     let mut sciolti = Totali::default();
-    lettore.leggi(radice, &mut |v| {
+    let mut vuota = true;
+    let letta = lettore.leggi(radice, &mut |v| {
+        vuota = false;
         if v.tipo == Tipo::Cartella {
             let mut t = Totali::default();
             if c.conta(&v, &mut t) {
@@ -151,7 +154,11 @@ pub fn analizza(radice: &Path, lettore: &dyn Lettore, thread: usize, controllo: 
         } else {
             c.conta(&v, &mut sciolti);
         }
-    })?;
+    });
+    match letta {
+        Err(e) if vuota => return Err(e),
+        letta => c.segna(letta),
+    }
     parti[0].1 = sciolti;
     c.avanza(&parti.iter().fold(Totali::default(), |mut s, p| { s.somma(&p.1); s }));
     blocca(&c.coda).lavori = primi;
@@ -195,17 +202,22 @@ impl Comune<'_> {
                     nuovi.push(Lavoro { cartella: l.cartella.join(&v.nome), parte: l.parte });
                 }
             });
-            if let Err(e) = letta {
-                self.progresso.illeggibili.fetch_add(1, Relaxed);
-                if riservata(&e) {
-                    self.progresso.riservate.fetch_add(1, Relaxed);
-                }
-            }
+            self.segna(letta);
             self.avanza(&qui);
             miei[l.parte].somma(&qui);
             self.finita(&mut nuovi);
         }
         miei
+    }
+
+    /// Una cartella non letta, o letta solo in parte, si conta tra le illeggibili.
+    fn segna(&self, letta: io::Result<()>) {
+        if let Err(e) = letta {
+            self.progresso.illeggibili.fetch_add(1, Relaxed);
+            if riservata(&e) {
+                self.progresso.riservate.fetch_add(1, Relaxed);
+            }
+        }
     }
 
     /// Aggiunge la voce ai totali. Vero se è una cartella in cui entrare.

@@ -105,6 +105,23 @@ fn se_la_radice_non_si_legge_e_un_errore() {
     assert!(analizza(Path::new("/vietata"), &Finto, 2, &c, &Progresso::default()).is_err());
 }
 
+/// Una cartella dove una voce si rifiuta: le altre passano, e alla fine il lettore lo dice.
+struct ConUnaVoceNegata;
+impl Lettore for ConUnaVoceNegata {
+    fn nome(&self) -> &'static str { "con una voce negata" }
+    fn leggi(&self, _: &Path, f: &mut dyn FnMut(Voce)) -> io::Result<()> {
+        f(voce("a.txt", Tipo::File, false));
+        f(voce("b.txt", Tipo::File, false));
+        Err(io::Error::from_raw_os_error(13))
+    }
+}
+
+#[test]
+fn una_voce_negata_nella_radice_non_ferma_la_scansione() {
+    let e = analizza(Path::new("/radice"), &ConUnaVoceNegata, 2, &Controllo::default(), &Progresso::default()).unwrap();
+    assert_eq!((e.totale.file, e.illeggibili, e.riservate), (2, 1, 0));
+}
+
 /// Un disco senza fine: serve a provare pausa e annulla.
 struct Infinito;
 impl Lettore for Infinito {
