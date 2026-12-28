@@ -162,20 +162,46 @@ fn pausa_ferma_e_annulla_termina() {
     });
 }
 
+/// Guarda passare le voci e tiene da parte quelle sospette: file grandi che dicono di non occupare niente.
+#[derive(Default)]
+struct Spia {
+    a_zero: std::sync::Mutex<(u64, u64, Vec<String>)>,
+}
+impl Lettore for Spia {
+    fn nome(&self) -> &'static str { "spia" }
+    fn leggi(&self, c: &Path, f: &mut dyn FnMut(Voce)) -> io::Result<()> {
+        orbita_core::lettore_del_sistema().leggi(c, &mut |v| {
+            if v.tipo == Tipo::File && v.occupata == 0 && v.logica >= 4096 && !v.solo_cloud {
+                let mut z = self.a_zero.lock().unwrap();
+                z.0 += 1;
+                z.1 += v.logica;
+                if z.2.len() < 8 { z.2.push(c.join(&v.nome).display().to_string()); }
+            }
+            f(v)
+        })
+    }
+}
+
 /// Diagnosi: quanto manca, sul disco vero, tra la somma dei file e quello che dichiara il sistema.
 #[test]
 #[ignore = "legge tutto il disco"]
 fn quanto_manca_sul_disco_vero() {
     orbita_core::prepara().unwrap();
-    let prima = orbita_core::disco_di_sistema().unwrap();
-    let e = analizza(prima.da_leggere(), orbita_core::lettore_del_sistema(), orbita_core::lavoratori(), &Controllo::default(), &Progresso::default()).unwrap();
-    let dopo = orbita_core::disco_di_sistema().unwrap();
-    println!("DISCO capienza {} liberi {} usati {}", dopo.capienza, dopo.liberi, dopo.usati());
-    for v in dopo.volumi() {
-        println!("VOLUME {:?} {:?} {} usati {}", v.ruolo, v.punto, v.nome, v.usati);
+    for giro in ["primo", "secondo"] {
+        let spia = Spia::default();
+        let prima = orbita_core::disco_di_sistema().unwrap();
+        let e = analizza(prima.da_leggere(), &spia, orbita_core::lavoratori(), &Controllo::default(), &Progresso::default()).unwrap();
+        let dopo = orbita_core::disco_di_sistema().unwrap();
+        let c = orbita_core::conto(&prima, &dopo, &e.totale, orbita_core::dettagli_del_disco(&dopo));
+        println!("GIRO {giro} in {:?}, {} lavoratori: {:?} illeggibili {} riservate {}", e.durata, orbita_core::lavoratori(), e.totale, e.illeggibili, e.riservate);
+        println!("CONTO {c:?}, non spiegato {:.1}%", c.scarto as f64 / c.usati as f64 * 100.0);
+        println!("A ZERO {:?}", spia.a_zero.lock().unwrap());
+        for v in dopo.volumi() {
+            println!("VOLUME {:?} {:?} {} usati {}", v.ruolo, v.punto, v.nome, v.usati);
+        }
+        for f in e.albero.figli(e.albero.radice()).take(25) {
+            let n = e.albero.nodo(f).unwrap();
+            println!("  {:>14} {:>14} {:?} {:?}", n.totali.occupata, n.totali.logica, n.lettura, n.nome);
+        }
     }
-    println!("DETTAGLI {:?}", orbita_core::dettagli_del_disco(&dopo));
-    println!("LETTI {:?} illeggibili {} riservate {} in {:?}", e.totale, e.illeggibili, e.riservate, e.durata);
-    let dati = dopo.volumi()[0].usati as i64;
-    println!("SCARTO sui dati {} su {dati}, cambiato durante l'analisi {}", dati - e.totale.occupata as i64, dopo.usati() as i64 - prima.usati() as i64);
 }

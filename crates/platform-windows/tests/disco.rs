@@ -10,3 +10,22 @@ fn un_solo_volume_e_numeri_sensati() {
     assert!(d.liberi > 0 && d.liberi < d.capienza, "{d:?}");
     assert!(d.da_leggere().join("Windows").is_dir(), "{d:?}");
 }
+
+/// Windows comprime così molti file di sistema (CompactOS) e alcuni giochi.
+#[test]
+fn un_file_compresso_da_windows_pesa_quanto_occupa() {
+    use orbita_platform::Lettore;
+    const MB: u64 = 1 << 20;
+    let d = tempfile::tempdir().unwrap();
+    // Testo che si comprime bene, ma non fino a sparire.
+    let testo: String = (0..).map(|i: u64| format!("{} riga {i}\n", i.wrapping_mul(0x9E37_79B9_7F4A_7C15))).take(300_000).collect();
+    std::fs::write(d.path().join("programma.exe"), &testo[..8 * MB as usize]).unwrap();
+    let esito = std::process::Command::new("compact.exe").args(["/c", "/a", "/i", "/exe:lzx"]).arg(d.path().join("programma.exe")).output().unwrap();
+    println!("{}", String::from_utf8_lossy(&esito.stdout));
+    let mut trovato = None;
+    orbita_platform_windows::LettoreBlocco.leggi(d.path(), &mut |v| trovato = Some(v)).unwrap();
+    let v = trovato.unwrap();
+    println!("COMPRESSO {v:?}");
+    assert_eq!(v.logica, 8 * MB);
+    assert!(v.occupata > MB / 2 && v.occupata < 7 * MB, "{v:?}");
+}
