@@ -10,6 +10,8 @@ export type Risultati = {
   mappaMs: number | null;
   passi: Passo[];
   fluidita: Fluidita | null;
+  /** La fluidità è misurata sull'analisi del computer, non su un disco inventato. */
+  discoVero: boolean;
   aperta: Consumi | null;
   /** A finestra chiusa, una misura dopo l'altra: conta l'ultima. */
   riposo: Consumi[];
@@ -18,14 +20,14 @@ export type Risultati = {
 
 export type Riga = { nome: string; valore: string | null; nota: string; esito: 'bene' | 'oltre' | null };
 
-export const VUOTI: Risultati = { computer: null, grafica: null, avvioMs: null, mappaMs: null, passi: [], fluidita: null, aperta: null, riposo: [], scansioni: [] };
+export const VUOTI: Risultati = { computer: null, grafica: null, avvioMs: null, mappaMs: null, passi: [], fluidita: null, discoVero: false, aperta: null, riposo: [], scansioni: [] };
 
 const intero = (n: number) => Math.round(n).toLocaleString('it-IT', { useGrouping: 'always' });
 const cifra = (n: number) => n.toLocaleString('it-IT', { maximumFractionDigits: 1 });
 const giudizio = (x: number | null | undefined, limite: number) => (x == null ? null : x <= limite ? 'bene' : 'oltre');
 
 /** I limiti sono quelli della specifica: avvio sotto 1 secondo, a riposo meno di 150 MB e processore quasi fermo, 60 fotogrammi. */
-export function righe({ avvioMs, mappaMs, fluidita: f, aperta, riposo, scansioni }: Risultati): Riga[] {
+export function righe({ avvioMs, mappaMs, fluidita: f, discoVero, aperta, riposo, scansioni }: Risultati): Riga[] {
   const quieta = riposo.at(-1);
   const appena = riposo.length > 1 ? riposo[0] : null;
   const fluida = f?.alSecondo != null && f.lenti != null ? f.alSecondo >= 55 && f.lenti <= 0.05 : null;
@@ -43,7 +45,7 @@ export function righe({ avvioMs, mappaMs, fluidita: f, aperta, riposo, scansioni
     {
       nome: 'Mappa 3D',
       valore: f?.alSecondo == null ? null : `${intero(f.alSecondo)} al secondo`,
-      nota: f?.peggiore == null ? 'Fotogrammi durante gli zoom. Obiettivo: 60' : `Fotogrammi durante gli zoom. Il più lento: ${durata(f.peggiore)}. Obiettivo: 60`,
+      nota: f?.peggiore == null ? 'Fotogrammi durante gli zoom. Obiettivo: 60' : `Fotogrammi durante gli zoom, con ${discoVero ? 'il tuo disco' : 'un disco inventato'}. Il più lento: ${durata(f.peggiore)}. Obiettivo: 60`,
       esito: fluida === null ? null : fluida ? 'bene' : 'oltre',
     },
     scansione('Prima scansione', scansioni[0], 'La tua cartella personale, letta dal disco'),

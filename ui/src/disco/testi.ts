@@ -58,6 +58,10 @@ export function data(secondi: number, ora = new Date()): string {
 const cambio = (byte: number) => `lo spazio usato è ${byte > 0 ? 'aumentato' : 'diminuito'} di ${peso(Math.abs(byte))}`;
 const PROMESSA = 'Orbita legge nomi e dimensioni dei file, non il contenuto. Non elimina niente.';
 
+/** Quanti file e cartelle ci sono dentro. Niente per le parti del disco di cui si conosce solo il peso. */
+export const contiene = (v: Pick<VoceVista, 'file' | 'cartelle'>) =>
+  v.file || v.cartelle ? quanti(v.file, 'file', 'file') + (v.cartelle ? ` in ${quanti(v.cartelle, 'cartella', 'cartelle')}` : '') : '';
+
 export type Frase = { forte: string; piano: string; nota: string };
 type Momento = { situazione: Situazione | null; corsa: Corsa | null; esito: Esito; aperta: VoceVista | null };
 
@@ -68,7 +72,7 @@ export function frase({ situazione: s, corsa, esito, aperta }: Momento, ora = ne
   if (!s) return errore ? dice('Non riesco a misurare il disco.', '', errore) : dice('');
   if (errore) return dice('L’analisi non è riuscita.', '', errore);
   if (!s.analisi) return dice('Cosa occupa il disco?', `${peso(s.usati)} ancora da leggere.`, esito ? `Analisi annullata. ${PROMESSA}` : PROMESSA);
-  if (aperta) return dice(peso(aperta.peso), `in ${nomeVoce(aperta, s.sistema)}.`);
+  if (aperta) return dice(peso(aperta.peso), `in ${nomeVoce(aperta, s.sistema)}.`, [contiene(aperta) && `${contiene(aperta)}.`, lettura(aperta.lettura, s.sistema)].filter(Boolean).join(' '));
   const dopo = s.usati - s.analisi.conto.usati;
   const nota = esito
     ? 'Nuova analisi annullata. Questa è quella di prima.'

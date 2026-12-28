@@ -1,14 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
+import { nomeVoce } from '../disco/testi';
 import { alberoDiProva } from '../mappa/albero-di-prova';
 import { Disco3D } from '../mappa/disco3d';
 import { provaFluidita } from '../mappa/fluidita';
+import { albero, type Nodo } from '../mappa/nodo';
 import { durata, peso } from '../misure';
 import * as motore from '../motore';
 import { righe, testo, type Riga, type Risultati, VUOTI } from './risultati';
 
 type Fase = 'pronto' | 'fluidita' | 'scansione' | 'memoria' | 'chiusura' | 'finito';
 const aspetta = (ms: number) => new Promise(r => setTimeout(r, ms));
-const albero = alberoDiProva();
+
+/** Quale disco mostra la mappa delle prove, e come si apre una sua cartella. */
+type Banco = { radice: Nodo; vero: boolean; apri: (disco: Disco3D, n: Nodo) => Promise<void> };
+/** Il disco dell'ultima analisi, aperto come nella pagina Disco. Se non c'è ancora, uno inventato. */
+async function banco(): Promise<Banco> {
+  const s = await motore.situazione().catch(() => null);
+  const analisi = s?.analisi;
+  const ramo = (id: number) => motore.ramo(id, 5).then(r => albero(r.nodo, v => nomeVoce(v, s!.sistema)));
+  const radice = analisi && (await ramo(analisi.radice).catch(() => null));
+  if (!radice) return { radice: alberoDiProva(), vero: false, apri: async (disco, n) => disco.vai(n) };
+  return { radice, vero: true, apri: async (disco, n) => disco.vai(await ramo(n.id!), n === radice ? Math.max(analisi.capienza, n.peso) : n.peso) };
+}
 
 /** Misura quanto è veloce e quanto pesa Orbita su questo computer. `prima`: quello che si sapeva quando la finestra si è chiusa. */
 export default function Prove({ prima }: { prima: motore.Pronta | null }) {
@@ -19,18 +32,27 @@ export default function Prove({ prima }: { prima: motore.Pronta | null }) {
   const [errore, setErrore] = useState<string | null>(null);
   const cornice = useRef<HTMLDivElement>(null);
   const mappa = useRef<Disco3D | null>(null);
+  const pronto = useRef<Promise<Banco> | null>(null);
+  const [disegnato, setDisegnato] = useState<Banco | null>(null);
 
   useEffect(() => {
     let chiusa = false;
     const inizio = performance.now();
     motore.computer().then(computer => chiusa || setR(r => ({ ...r, computer })), e => chiusa || setErrore(String(e)));
     try {
-      const disco = new Disco3D({ perso: () => setErrore('La scheda grafica ha smesso di rispondere: la mappa 3D non si può misurare.') });
+      const disco = new Disco3D({ nomi: true, perso: () => setErrore('La scheda grafica ha smesso di rispondere: la mappa 3D non si può misurare.') });
       mappa.current = disco;
       disco.attacca(cornice.current!);
-      disco.vai(albero);
-      // La prima immagine è sullo schermo quando arriva il secondo fotogramma.
-      requestAnimationFrame(() => requestAnimationFrame(() => chiusa || setR(r => ({ ...r, mappaMs: r.mappaMs ?? performance.now() - inizio }))));
+      pronto.current = banco().then(async b => {
+        await b.apri(disco, b.radice);
+        return b;
+      });
+      pronto.current.then(b => {
+        if (chiusa) return;
+        setDisegnato(b);
+        // La prima immagine è sullo schermo quando arriva il secondo fotogramma.
+        requestAnimationFrame(() => requestAnimationFrame(() => chiusa || setR(r => ({ ...r, mappaMs: r.mappaMs ?? performance.now() - inizio }))));
+      }, e => chiusa || setErrore(String(e)));
     } catch {
       setErrore('La mappa 3D non parte su questo computer: la sua fluidità resta non misurata.');
     }
@@ -53,7 +75,9 @@ export default function Prove({ prima }: { prima: motore.Pronta | null }) {
     };
     segna({});
     try {
-      if (disco) segna({ grafica: disco.scheda, fluidita: await provaFluidita(disco, albero) });
+      // Chi preme subito aspetta la mappa: altrimenti la fluidità resterebbe non misurata senza dirlo.
+      const b = await pronto.current;
+      if (disco && b) segna({ grafica: disco.scheda, discoVero: b.vero, fluidita: await provaFluidita(disco, b.radice, n => b.apri(disco, n)) });
       setFase('scansione');
       for (let giro = 0; giro < 2; giro++) {
         const inizio = performance.now();
@@ -94,8 +118,8 @@ export default function Prove({ prima }: { prima: motore.Pronta | null }) {
         {fase === 'finito' && <Copia testo={testo(r)} />}
       </section>
       <figure className="flex min-h-[360px] min-w-0 flex-col bg-pannello">
-        <div ref={cornice} role="img" aria-label="Mappa 3D di prova con dati inventati" className="relative min-h-0 flex-1 [&>canvas]:absolute [&>canvas]:inset-0 [&>canvas]:size-full" />
-        <figcaption className="px-8 pb-6 text-center text-tenue">Questa mappa mostra un disco inventato. Serve solo a misurare quanto è fluida.</figcaption>
+        <div ref={cornice} role="img" aria-label={disegnato?.vero ? 'Mappa 3D del tuo disco' : 'Mappa 3D di prova con dati inventati'} className="relative min-h-0 flex-1 [&>canvas]:absolute [&>canvas]:inset-0 [&>canvas]:size-full" />
+        <figcaption className="px-8 pb-6 text-center text-tenue">{!disegnato ? '' : disegnato.vero ? 'Questa è la mappa del tuo disco. Qui serve solo a misurare quanto è fluida.' : 'Questa mappa mostra un disco inventato. Serve solo a misurare quanto è fluida.'}</figcaption>
       </figure>
     </div>
   );

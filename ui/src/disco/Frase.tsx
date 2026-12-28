@@ -6,7 +6,7 @@ import { type Frase as Testo, nomeVisibile, quanti } from './testi';
 /** La frase grande della pagina, con i pulsanti che servono in quel momento. */
 export const Frase = ({ testo, children }: { testo: Testo; children?: ReactNode }) => (
   <div>
-    <p className="max-w-[24ch] text-[32px] leading-[1.14] font-[450] tracking-[-0.03em] [overflow-wrap:anywhere] max-[1279px]:text-[27px]">
+    <p className="max-w-[30ch] text-[32px] leading-[1.14] font-[450] tracking-[-0.03em] [overflow-wrap:anywhere] max-[1279px]:text-[27px]">
       {testo.forte} <span className="line-clamp-3 text-tenue">{testo.piano}</span>
     </p>
     {testo.nota && <p className="mt-3 max-w-[62ch] text-tenue select-text">{testo.nota}</p>}

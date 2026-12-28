@@ -1,28 +1,33 @@
 import {
-  BackSide, BoxGeometry, Color, DirectionalLight, DoubleSide, Group, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  BackSide, BoxGeometry, CanvasTexture, Color, DirectionalLight, DoubleSide, Group, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   NeutralToneMapping, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, PointLight, Raycaster, RepeatWrapping,
   Scene, ShadowMaterial, SRGBColorSpace, Texture, Vector2, Vector3, WebGLRenderer,
 } from 'three';
+import { disponi, type Pezzo, raggio } from './anelli';
+import { calmo, type Disegno, tocca, type Tocchi } from './disegno';
 import type { Nodo } from './nodo';
 import coloreUrl from './pietra.jpg';
 import rilievoUrl from './rilievo.jpg';
 import { GIRO, settore } from './settore';
 
-type Blocco = Mesh & { userData: { nodo?: Nodo; da: number; quota: number; livello: number; alzato: number } };
-type Tocchi = { punta?: (n: Nodo | null, e?: PointerEvent) => void; scegli?: (n: Nodo) => void; perso?: () => void };
+type Blocco = Mesh & { userData: Partial<Pezzo> & { alzato: number } };
+type Pieno = Mesh & { userData: Pezzo & { alzato: number } };
+/** L'analisi in corso: a che parte del giro deve arrivare ogni gruppo, e dov'è adesso. */
+type Lettura = { mete: [Nodo, number][]; ora: Map<string, number>; usati: number };
 
-const STRATI_MASSIMI = 5;
+const pieno = (b: Blocco): b is Pieno => b.userData.nodo !== undefined;
 const lim = (x: number) => Math.min(1, Math.max(0, x));
 const morbido = (x: number) => 1 - (1 - lim(x)) ** 3;
-const calmo = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Punti provati per scrivere un nome su un blocco, prima il centro e poi verso i bordi: [parte dell'arco, parte dello spessore]. */
+const POSTI = Array.from({ length: 19 }, (_, i) => 0.5 + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 0.05).flatMap(k => [0.5, 0.6, 0.4].map(t => [k, t] as const));
+const CONTORNO = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]] as const;
 
 /**
  * Il disco come oggetto: ogni cartella è un blocco di ardesia con i bordi in metallo e i pezzi che si possono togliere
  * sono accesi. Si disegna solo quando qualcosa cambia: da fermo non consuma niente.
  */
-export class Disco3D {
+export class Disco3D implements Disegno {
   luce: 'g' | 'y' = 'g';
-  scelto: Nodo | null = null;
   readonly tela = document.createElement('canvas');
 
   private readonly disegnatore: WebGLRenderer;
@@ -36,10 +41,16 @@ export class Disco3D {
   private readonly stanze: Record<'scuro' | 'chiaro', Texture>;
   private readonly m;
   private readonly osserva = new ResizeObserver(() => this.misura());
+  private readonly ascolta = new AbortController();
+  private readonly tocchi: Tocchi;
   private blocchi: Blocco[] = [];
   private uscenti: Blocco[] = [];
+  private readonly scritte: HTMLElement[] = [];
+  private penna: CanvasRenderingContext2D | null = null;
   private radice: Nodo | null = null;
   private sopra: Nodo | null = null;
+  private lettura: Lettura | null = null;
+  private voluto: Nodo | null = null;
   private strati = 3;
   private largo = 0;
   private alto = 0;
@@ -48,9 +59,10 @@ export class Disco3D {
   private forzaLuce = 0;
   private disegnata = false;
 
-  /** Errore se la scheda grafica non è adatta: chi chiama passa al disegno piatto. */
-  constructor({ punta, scegli, perso }: Tocchi = {}) {
-    const r = (this.disegnatore = new WebGLRenderer({ canvas: this.tela, antialias: true, alpha: true, powerPreference: 'low-power' }));
+  /** Errore se la scheda grafica non c'è. Con `veloce` anche se il 3D lo farebbe il processore: chi chiama passa ai rettangoli. */
+  constructor(tocchi: Tocchi = {}, veloce = false) {
+    this.tocchi = tocchi;
+    const r = (this.disegnatore = new WebGLRenderer({ canvas: this.tela, antialias: true, alpha: true, powerPreference: 'low-power', failIfMajorPerformanceCaveat: veloce }));
     performance.mark('Mappa: scheda grafica pronta');
     r.toneMapping = NeutralToneMapping;
     r.shadowMap.enabled = true;
@@ -73,21 +85,30 @@ export class Disco3D {
     performance.mark('Mappa: riflessi pronti');
     this.m = this.materiali();
 
+    const { signal } = this.ascolta;
     this.tela.addEventListener('pointermove', e => {
       const n = this.sotto(e);
       this.evidenzia(n);
-      this.tela.style.cursor = n ? 'pointer' : '';
-      punta?.(n, e);
-    });
+      this.tela.style.cursor = n?.id != null ? 'pointer' : '';
+      tocchi.punta?.(n, e);
+    }, { signal });
     this.tela.addEventListener('pointerleave', () => {
       this.evidenzia(null);
-      punta?.(null);
-    });
+      tocchi.punta?.(null);
+    }, { signal });
     this.tela.addEventListener('click', e => {
       const n = this.sotto(e);
-      if (n) scegli?.(n);
-    });
-    if (perso) this.tela.addEventListener('webglcontextlost', perso, { once: true });
+      if (n?.id != null) tocchi.scegli?.(n);
+    }, { signal });
+    this.tela.addEventListener('webglcontextlost', () => tocchi.perso?.(), { once: true, signal });
+  }
+
+  get scelto() {
+    return this.voluto;
+  }
+  set scelto(n: Nodo | null) {
+    this.voluto = n;
+    this.chiedi();
   }
 
   /** Il nome della scheda che sta disegnando, se il sistema lo dice. */
@@ -105,11 +126,21 @@ export class Disco3D {
   }
 
   chiudi() {
+    this.ascolta.abort();
     this.osserva.disconnect();
     cancelAnimationFrame(this.giro);
     this.svuota(this.blocchi);
     this.svuota(this.uscenti);
+    for (const m of new Set(Object.values(this.m).flat())) {
+      m.map?.dispose();
+      m.normalMap?.dispose();
+      m.dispose();
+    }
+    Object.values(this.stanze).forEach(t => t.dispose());
     this.disegnatore.dispose();
+    // La memoria della scheda grafica torna libera subito, non quando il browser se ne accorge.
+    this.disegnatore.forceContextLoss();
+    this.sbianca();
     this.tela.remove();
   }
 
@@ -164,6 +195,8 @@ export class Disco3D {
       bordo: metallo(),
       bordoSu: metallo(),
       bordoAcceso: new MeshStandardMaterial({ ...comuni, roughness: 0.4, metalness: 0.3 }),
+      ignoto: new MeshStandardMaterial({ ...comuni, map: righe(), roughness: 0.6, metalness: 0.4 }),
+      ignotoSu: new MeshStandardMaterial({ ...comuni, map: righe(), roughness: 0.6, metalness: 0.4 }),
     };
   }
 
@@ -192,6 +225,8 @@ export class Disco3D {
     m.bordo.color.set(scuro ? '#c4bbb0' : '#d6d2cc');
     m.bordoSu.color.set('#f3ece2');
     m.base.color.set(scuro ? '#55565a' : '#b9babd');
+    m.ignoto.color.set(scuro ? '#8f9299' : '#a9abb0');
+    m.ignotoSu.color.set(scuro ? '#d8dade' : '#d9dbdf');
     this.bagliore.color.copy(luce);
     this.forzaLuce = scuro ? 0.5 : 0.16;
     this.accendi();
@@ -227,64 +262,93 @@ export class Disco3D {
       centro += (((basso + cima) / 2) * mezzo * distanza) / Math.sin(inclinata);
       distanza *= Math.max(lato, (cima - basso) / 2) / 0.965;
     }
+    const [x, y] = this.punto(0, 0, 0.02);
+    const [lato] = this.punto(1, GIRO / 4, 0);
+    this.tocchi.foro?.(x, y, raggio(1, 1) * (lato - this.punto(0, 0, 0)[0]));
     this.fotogramma(performance.now());
+    if (this.partenza === null) this.scrivi();
   }
 
-  /** Raggio interno di ogni livello: gli anelli sono sempre più sottili verso fuori. */
   private raggio(livello: number) {
-    const [calo, foro] = [0.75, 0.3];
-    return foro + ((1 - foro) * (1 - calo ** (livello - 1))) / (1 - calo ** this.strati);
+    return raggio(livello, this.strati);
+  }
+
+  /** Dove cade sullo schermo un punto del disco. */
+  private punto(r: number, giro: number, z: number): [number, number] {
+    const v = new Vector3(r * Math.sin(giro), r * Math.cos(giro), z).project(this.camera);
+    return [((v.x + 1) / 2) * this.largo, ((1 - v.y) / 2) * this.alto];
   }
 
   private altezza(livello: number) {
     return [0.13, 0.13, 0.092, 0.064, 0.046, 0.034][livello] ?? 0.03;
   }
 
-  /** Mostra il contenuto di `radice`. `intero` è il peso che corrisponde al giro completo. */
   vai(radice: Nodo, intero = radice.peso) {
     this.radice = radice;
     this.sopra = null;
-    const fondo = (n: Nodo): number => Math.max(n.profondo, ...n.figli.map(fondo));
-    this.strati = Math.max(2.3, Math.min(STRATI_MASSIMI, fondo(radice) - radice.profondo));
+    this.lettura = null;
+    this.sbianca();
+    const { strati, pezzi } = disponi(radice, intero);
+    this.strati = strati;
     this.svuota(this.uscenti);
     this.uscenti = this.blocchi;
     this.blocchi = [];
-
-    // La piastra sotto è il disco intero: dove non c'è pietra, c'è spazio libero.
-    const piastra = this.aggiungi(settore(0, GIRO - 0.0001, this.raggio(1) - 0.012, this.raggio(2) + 0.004, 0.022), this.m.base, this.m.base);
-    if (piastra) piastra.position.z = -0.03;
-    const metti = (nodo: Nodo, da: number, quota: number, livello: number) => {
-      const g = settore(da * GIRO, (da + quota) * GIRO, this.raggio(livello), this.raggio(livello + 1), this.altezza(livello));
-      const b = this.aggiungi(g, this.m.bordo, this.m.bordo);
-      if (!b) return;
-      b.userData = { nodo, da, quota, livello, alzato: 0 };
-      this.vesti(b);
-    };
-    const giu = (n: Nodo, inizio: number) => {
-      const livello = n.profondo - radice.profondo + 1;
-      if (livello > STRATI_MASSIMI) return;
-      const largo = (quota: number) => quota * GIRO * this.raggio(livello + 1);
-      let [da, resto] = [inizio, 0];
-      for (const f of n.figli.toSorted((a, b) => b.peso - a.peso)) {
-        const quota = f.peso / intero;
-        // I pezzi troppo piccoli per vederli diventano un blocco solo, che appartiene alla cartella.
-        if (largo(quota) < 0.022) {
-          resto += quota;
-          continue;
-        }
-        metti(f, da, quota, livello);
-        giu(f, da);
-        da += quota;
-      }
-      if (largo(resto) > 0.01) metti(n, da, resto, livello);
-    };
-    giu(radice, 0);
+    this.piastra();
+    for (const p of pezzi) this.metti(p, this.raggio(p.livello + 1));
     this.accendi();
     if (calmo()) {
       this.svuota(this.uscenti);
       this.partenza = null;
+      this.scrivi();
     } else this.partenza = performance.now();
     this.chiedi();
+  }
+
+  leggi(letti: Nodo, usati: number, intero: number) {
+    if (!this.lettura) {
+      this.strati = 2.3;
+      this.sopra = null;
+      this.sbianca();
+      this.partenza = null;
+      this.svuota(this.uscenti);
+    }
+    this.radice = letti;
+    this.lettura = { mete: letti.figli.map(f => [f, f.peso / intero]), ora: this.lettura?.ora ?? new Map(), usati: usati / intero };
+    this.accendi();
+    this.chiedi();
+  }
+
+  /** Un passo dell'analisi: i gruppi vanno verso il peso letto davvero e la lastra si accorcia. Vero se manca ancora strada. */
+  private taglia({ mete, ora, usati }: Lettura): boolean {
+    this.svuota(this.blocchi);
+    this.piastra();
+    let [da, muove] = [0, false];
+    mete.forEach(([nodo, meta], i) => {
+      const prima = ora.get(nodo.nome) ?? 0;
+      const quota = calmo() || Math.abs(meta - prima) < 0.0005 ? meta : prima + (meta - prima) * 0.2;
+      ora.set(nodo.nome, quota);
+      muove ||= quota !== meta;
+      this.metti({ nodo, da, quota, livello: 1, tono: i % 2 }, this.raggio(3));
+      da += quota;
+    });
+    // Quello che manca è ancora intero, e più basso: la pietra si alza dove Orbita ha letto.
+    if (usati > da) this.aggiungi(settore(da * GIRO, usati * GIRO, this.raggio(1), this.raggio(3), this.altezza(2)), this.m.toni[3]!, this.m.base);
+    return muove;
+  }
+
+  /** La piastra sotto è il disco intero: dove non c'è pietra, c'è spazio libero. */
+  private piastra() {
+    const p = this.aggiungi(settore(0, GIRO - 0.0001, this.raggio(1) - 0.012, this.raggio(2) + 0.004, 0.022), this.m.base, this.m.base);
+    if (p) p.position.z = -0.03;
+  }
+
+  private metti(p: Pezzo, fuori: number) {
+    // Lo spazio non spiegato è una lastra sottile e rigata: si riconosce anche senza vedere i colori.
+    const alto = this.altezza(p.livello) * (p.nodo.ignoto ? 0.4 : 1);
+    const b = this.aggiungi(settore(p.da * GIRO, (p.da + p.quota) * GIRO, this.raggio(p.livello), fuori, alto), this.m.bordo, this.m.bordo);
+    if (!b) return;
+    b.userData = { ...p, alzato: 0 };
+    if (pieno(b)) this.vesti(b);
   }
 
   /** Vero mentre i blocchi si stanno muovendo. */
@@ -296,6 +360,10 @@ export class Disco3D {
     if (n === this.sopra) return;
     this.sopra = n;
     this.chiedi();
+  }
+
+  private spicca(nodo: Nodo) {
+    return tocca(nodo, this.sopra) || tocca(nodo, this.scelto);
   }
 
   private aggiungi(g: ReturnType<typeof settore>, faccia: Material, bordo: Material) {
@@ -315,20 +383,18 @@ export class Disco3D {
     quali.length = 0;
   }
 
-  private vesti(b: Blocco) {
-    const { nodo } = b.userData;
-    if (!nodo) return;
+  private vesti(b: Pieno) {
+    const { nodo, tono } = b.userData;
     const { m } = this;
-    const su = nodo === this.sopra || nodo === this.scelto;
-    const tono = Math.min(4, nodo.profondo - 1 + ((nodo.su?.figli.indexOf(nodo) ?? 0) % 2));
-    b.material = nodo.accende === this.luce
-      ? [su ? m.accesoSu : m.acceso, m.bordoAcceso]
-      : [su ? m.chiaro : m.toni[Math.max(0, tono)]!, su ? m.bordoSu : m.bordo];
+    const su = this.spicca(nodo);
+    b.material = nodo.ignoto ? [su ? m.ignotoSu : m.ignoto, su ? m.bordoSu : m.bordo]
+      : nodo.accende === this.luce ? [su ? m.accesoSu : m.acceso, m.bordoAcceso]
+      : [su ? m.chiaro : m.toni[tono]!, su ? m.bordoSu : m.bordo];
   }
 
   /** La luce sta sopra il gruppo acceso più grande; sui blocchi grandi è più debole, così i nomi restano leggibili. */
   private accendi() {
-    const accesi = this.blocchi.filter(b => b.userData.nodo?.accende === this.luce);
+    const accesi = this.blocchi.filter(pieno).filter(b => b.userData.nodo.accende === this.luce);
     const b = accesi.sort((x, y) => y.userData.quota - x.userData.quota)[0];
     this.bagliore.intensity = b ? this.forzaLuce * Math.min(1, 0.045 / b.userData.quota) : 0;
     if (!b) return;
@@ -350,7 +416,7 @@ export class Disco3D {
     if (!this.largo || !this.radice || !this.tela.isConnected) return;
     // Il tempo del fotogramma può essere precedente a quello di partenza: mai andare sotto zero.
     const passati = this.partenza === null ? Infinity : Math.max(0, t - this.partenza);
-    let ancora = false;
+    let ancora = this.lettura ? this.taglia(this.lettura) : false;
     if (passati >= 170) this.svuota(this.uscenti);
     for (const b of this.uscenti) {
       const k = morbido(passati / 170);
@@ -359,19 +425,22 @@ export class Disco3D {
       ancora = true;
     }
     for (const b of this.blocchi) {
+      if (!pieno(b)) continue;
       const u = b.userData;
-      if (!u.nodo) continue;
       this.vesti(b);
       const entra = passati === Infinity ? 1 : morbido((passati - 120 - u.da * 150 - u.livello * 45) / 300);
       if (entra < 1) ancora = true;
       b.visible = entra > 0;
       b.scale.z = Math.max(0.001, entra);
-      const arrivo = u.nodo === this.sopra || u.nodo === this.scelto ? 0.035 : 0;
+      const arrivo = this.spicca(u.nodo) ? 0.035 : 0;
       u.alzato = calmo() || Math.abs(arrivo - u.alzato) < 0.001 ? arrivo : u.alzato + (arrivo - u.alzato) * 0.32;
       if (u.alzato !== arrivo) ancora = true;
       b.position.z = u.alzato;
     }
-    if (!ancora) this.partenza = null;
+    if (!ancora && this.partenza !== null) {
+      this.partenza = null;
+      this.scrivi();
+    }
     this.disegnatore.render(this.scena, this.camera);
     if (!this.disegnata) performance.mark('Mappa: prima immagine');
     this.disegnata = true;
@@ -379,10 +448,82 @@ export class Disco3D {
   }
 
   private sotto(e: MouseEvent): Nodo | null {
-    if (!this.largo) return null;
+    if (!this.largo || this.lettura) return null;
     const q = this.tela.getBoundingClientRect();
     this.raggi.setFromCamera(new Vector2(((e.clientX - q.left) / this.largo) * 2 - 1, 1 - ((e.clientY - q.top) / this.alto) * 2), this.camera);
-    const [colpito] = this.raggi.intersectObjects(this.blocchi.filter(b => b.userData.nodo), false);
-    return (colpito?.object as Blocco | undefined)?.userData.nodo ?? null;
+    const [colpito] = this.raggi.intersectObjects(this.blocchi.filter(pieno), false);
+    return (colpito?.object as Pieno | undefined)?.userData.nodo ?? null;
   }
+
+  private sbianca() {
+    this.scritte.forEach(s => s.remove());
+    this.scritte.length = 0;
+  }
+
+  /** Scrive i nomi sui blocchi del primo anello, solo dove ci stanno interi. L'elenco accanto li ha tutti. */
+  private scrivi() {
+    this.sbianca();
+    const dove = this.tela.parentElement;
+    if (!this.tocchi.nomi || !dove || !this.largo || this.lettura) return;
+    const penna = (this.penna ??= document.createElement('canvas').getContext('2d')!);
+    penna.font = `500 13px ${getComputedStyle(document.body).fontFamily}`;
+    const lungo = (righe: string[]) => Math.max(...righe.map(r => penna.measureText(r).width));
+    for (const b of this.blocchi) {
+      if (!pieno(b) || b.userData.livello !== 1 || b.userData.quota < 0.012) continue;
+      const { nodo, da, quota } = b.userData;
+      if (nodo.nome.length > 40) continue;
+      const parole = nodo.nome.split(' ');
+      // Prima su una riga sola, poi su due, spezzando dove vengono più corte.
+      const modi = [[nodo.nome], ...parole.slice(1).map((_, i) => [parole.slice(0, i + 1).join(' '), parole.slice(i + 1).join(' ')]).sort((x, y) => lungo(x) - lungo(y))];
+      for (const righe of modi) {
+        const [mezzo, meta] = [lungo(righe) / 2 + 4, righe.length * 8 - 1];
+        const posto = POSTI.map(([k, t]) => this.punto(this.raggio(1) + (this.raggio(2) - this.raggio(1)) * t, (da + quota * k) * GIRO, this.altezza(1)))
+          .find(([x, y]) => CONTORNO.every(([i, j]) => this.dentro(x + i * mezzo, y + j * meta, b.userData)));
+        if (!posto) continue;
+        const s = document.createElement('span');
+        s.className = 'incisa';
+        s.setAttribute('aria-hidden', 'true');
+        s.textContent = righe.join('\n');
+        s.style.left = `${posto[0]}px`;
+        s.style.top = `${posto[1]}px`;
+        dove.append(s);
+        this.scritte.push(s);
+        break;
+      }
+    }
+  }
+
+  /** Il punto dello schermo cade sulla faccia di questo blocco? */
+  private dentro(x: number, y: number, { da, quota, livello }: Pezzo) {
+    const o = this.camera.position;
+    const v = new Vector3((x / this.largo) * 2 - 1, 1 - (y / this.alto) * 2, 0.5).unproject(this.camera).sub(o);
+    const k = (this.altezza(livello) - o.z) / v.z;
+    const [px, py] = [o.x + v.x * k, o.y + v.y * k];
+    const r = Math.hypot(px, py);
+    const giro = (Math.atan2(px, py) / GIRO + 1) % 1;
+    return r > this.raggio(livello) + 0.01 && r < this.raggio(livello + 1) - 0.01 && giro > da && giro < da + quota;
+  }
+}
+
+/** Righe inclinate, le stesse di «Non spiegato» nell'elenco e nel conto. */
+function righe() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const x = c.getContext('2d')!;
+  x.fillStyle = '#1c1d1f';
+  x.fillRect(0, 0, 64, 64);
+  x.strokeStyle = '#fff';
+  x.lineWidth = 15;
+  for (const da of [-64, 0, 64]) {
+    x.beginPath();
+    x.moveTo(da - 8, 72);
+    x.lineTo(da + 72, -8);
+    x.stroke();
+  }
+  const t = new CanvasTexture(c);
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.repeat.set(24, 24);
+  t.anisotropy = 8;
+  t.colorSpace = SRGBColorSpace;
+  return t;
 }

@@ -2,7 +2,7 @@
 
 App per capire cosa occupa spazio sul computer e fare pulizia senza rischi. Mac con Apple Silicon e Windows 10 e 11. Il nome è provvisorio.
 
-Ora siamo alla **tappa 1, consegna 1a**: l'app legge nomi e dimensioni dei file di tutto il disco di sistema, mostra dove va lo spazio e quanto non si riesce a spiegare, e ricorda l'ultima analisi. Non modifica e non cancella niente. La mappa arriva con la consegna 1b, la pulizia con la tappa 2.
+Ora siamo alla **tappa 1, consegna 1b**: l'app legge nomi e dimensioni dei file di tutto il disco di sistema, mostra dove va lo spazio in una mappa ad anelli o a rettangoli, dice quanto non si riesce a spiegare e ricorda l'ultima analisi. Non modifica e non cancella niente. La pulizia arriva con la tappa 2.
 
 ## Cartelle
 

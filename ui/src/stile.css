@@ -21,6 +21,9 @@
   --conto-file: #d3d1cb;
   --conto-sistema: #94979d;
   --conto-libero: #232427;
+  --pietra: #6d7076;
+  --vuoto: #1e1f22;
+  --campo: rgb(255 255 255 / 0.06);
   --filo: inset 0 1px 0 rgb(255 255 255 / 0.13), inset 0 0 0 1px rgb(255 255 255 / 0.055);
   --bot: linear-gradient(180deg, rgb(255 255 255 / 0.15), rgb(255 255 255 / 0.065) 48%, rgb(255 255 255 / 0.09));
   --bot-filo: inset 0 1px 0 rgb(255 255 255 / 0.24), inset 0 0 0 1px rgb(255 255 255 / 0.07), 0 1px 3px rgb(0 0 0 / 0.45);
@@ -45,6 +48,9 @@
   --conto-file: #3a3c41;
   --conto-sistema: #65686e;
   --conto-libero: #dcdddf;
+  --pietra: #9a9ca1;
+  --vuoto: #e2e3e4;
+  --campo: rgb(0 0 0 / 0.055);
   --filo: inset 0 1px 0 #fff, 0 0 0 1px rgb(0 0 0 / 0.07);
   --bot: linear-gradient(180deg, #fff, #f0f0f1);
   --bot-filo: inset 0 1px 0 #fff, 0 0 0 1px rgb(0 0 0 / 0.13), 0 1px 2px rgb(0 0 0 / 0.1);
@@ -125,6 +131,89 @@
 @utility tratteggio {
   background: repeating-linear-gradient(135deg, var(--conto-sistema) 0 2px, transparent 2px 5px);
   box-shadow: inset 0 0 0 1px var(--conto-sistema);
+}
+
+/* La mappa. Gli anelli passano un po' sotto la barra in alto e sotto la frase, come nella grafica approvata. */
+@utility tela {
+  position: relative;
+  flex: 1;
+  min-height: 200px;
+  & canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  &[data-forma='anelli'] { margin-bottom: -52px; }
+  &[data-forma='anelli'] canvas { mask-image: linear-gradient(#000 93%, transparent); }
+  &[data-forma='rettangoli'] { margin: 34px 18px 6px 24px; }
+  &[data-piccola] .centro { display: none; }
+  @media (max-width: 719px) {
+    flex: none;
+    height: min(80vw, 420px);
+    &[data-forma] { margin: 0 12px; }
+  }
+}
+
+/* Il peso totale, nel foro del disco. Le misure le dà la mappa. */
+@utility centro {
+  position: absolute;
+  left: var(--cx, 50%);
+  top: var(--cy, 50%);
+  translate: -50% -50%;
+  width: calc(var(--foro, 60px) * 1.7);
+  height: calc(var(--foro, 60px) * 1.4);
+  border-radius: 50%;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  & b { font-size: clamp(16px, calc(var(--foro, 60px) * 0.27), 26px); font-weight: 500; letter-spacing: -0.035em; white-space: nowrap; }
+  & span { font-size: 13px; color: var(--tenue); }
+}
+
+/* I nomi scritti sui blocchi. */
+.incisa {
+  position: absolute;
+  translate: -50% -50%;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 16px;
+  text-align: center;
+  white-space: pre;
+  unicode-bidi: isolate;
+  pointer-events: none;
+  color: #f3f2ee;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.75), 0 0 8px rgb(0 0 0 / 0.55);
+  animation: compare 0.2s;
+}
+@keyframes compare { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .incisa { animation: none; } }
+
+@utility fumetto {
+  position: fixed;
+  z-index: 9;
+  left: 0;
+  top: 0;
+  max-width: 360px;
+  padding: 5px 12px;
+  border-radius: 14px;
+  background: var(--foglio);
+  color: var(--testo);
+  box-shadow: var(--filo), 0 6px 20px rgb(0 0 0 / 0.4);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+/* Scelta tra due o tre cose. */
+@utility scelte {
+  display: flex;
+  flex: none;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--campo);
+  box-shadow: inset 0 0 0 1px var(--riga);
+  & button { display: grid; place-items: center; height: 28px; min-width: 36px; border-radius: 999px; color: var(--tenue); }
+  & button:disabled { opacity: 0.45; }
+  & [aria-pressed='true'] { color: var(--testo); background: var(--bot); box-shadow: var(--bot-filo); }
 }
 
 @utility sottile {
