@@ -4,9 +4,13 @@
 mod blocco;
 #[cfg(windows)]
 mod disco;
+#[cfg(windows)]
+mod identita;
 
 #[cfg(windows)]
 pub use disco::{cartelle_note, disco_di_sistema};
+#[cfg(windows)]
+pub use identita::{cartelle_utente, guarda};
 #[cfg(windows)]
 pub use win::LettoreBlocco;
 

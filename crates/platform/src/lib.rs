@@ -1,8 +1,10 @@
 //! Contratto comune ai due sistemi: come si legge una cartella, senza mai modificarla.
 
 mod disco;
+mod identita;
 
 pub use disco::{Dettagli, Disco, Ruolo, Volume};
+pub use identita::{Guardata, guarda_normale};
 use std::{ffi::OsString, fs, io, path::Path, time::{Duration, UNIX_EPOCH}};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

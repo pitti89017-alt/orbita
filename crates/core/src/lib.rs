@@ -3,6 +3,7 @@
 mod albero;
 mod conto;
 mod indice;
+pub mod pulizia;
 mod vista;
 #[cfg(not(any(target_os = "macos", windows)))]
 mod linux;

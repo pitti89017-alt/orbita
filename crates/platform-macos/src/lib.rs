@@ -6,6 +6,8 @@ mod blocco;
 mod consumi;
 mod dettagli;
 mod disco;
+#[cfg(target_os = "macos")]
+mod identita;
 
 #[cfg(target_os = "macos")]
 pub use consumi::{fili, uso};
@@ -13,6 +15,8 @@ pub use consumi::{fili, uso};
 pub use dettagli::{cartelle_delle_app, dettagli};
 #[cfg(target_os = "macos")]
 pub use disco::disco_di_sistema;
+#[cfg(target_os = "macos")]
+pub use identita::{guarda, temporanei};
 #[cfg(target_os = "macos")]
 pub use mac::{LettoreBlocco, mai_scaricare_dal_cloud};
 

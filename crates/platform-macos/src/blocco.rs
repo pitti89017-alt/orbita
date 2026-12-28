@@ -47,7 +47,7 @@ pub fn interpreta(mut dati: &[u8], quante: usize, per_ogni: &mut dyn FnMut(Voce)
 }
 
 /// Una voce e il suo codice d'errore, 0 se si è letta bene.
-fn una(dati: &[u8]) -> Option<(Voce, u32)> {
+pub fn una(dati: &[u8]) -> Option<(Voce, u32)> {
     let mut c = Cursore(dati, 4);
     let [comuni, _, cartella, file, estesi] = [c.u32()?, c.u32()?, c.u32()?, c.u32()?, c.u32()?];
     // Gli attributi presenti sono sempre in quest'ordine; quelli assenti non occupano spazio.

@@ -14,11 +14,11 @@ const ETICHETTA: usize = 68;
 const ID: usize = 72;
 const NOME: usize = 88;
 
-const A_CARTELLA: u32 = 0x10;
-const A_REPARSE: u32 = 0x400;
+pub const A_CARTELLA: u32 = 0x10;
+pub const A_REPARSE: u32 = 0x400;
 /// Bit che Windows mette nelle etichette che rimandano a un altro percorso: junction e collegamenti simbolici.
 /// OneDrive e i file compressi usano etichette senza questo bit, e restano file e cartelle normali.
-const RIMANDA_ALTROVE: u32 = 0x2000_0000;
+pub const RIMANDA_ALTROVE: u32 = 0x2000_0000;
 /// Secondi tra il 1601, da cui conta Windows, e il 1970.
 const DAL_1601: i64 = 11_644_473_600;
 
