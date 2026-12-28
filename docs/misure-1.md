@@ -23,15 +23,22 @@ Le 57 cartelle restano chiuse anche con il permesso: dentro la cartella personal
 
 ### I due numeri oltre il limite
 
-**Memoria.** La 0.1.0 leggeva la memoria residente, che conta anche le librerie di sistema divise tra tutte le app e quella già liberata. Dalla 0.1.1 si legge l'impronta fisica (`ri_phys_footprint`), la stessa dei comandi `footprint` e `vmmap` di Apple. In più, a finestra chiusa l'analisi salvata esce dalla memoria. Un Mac di GitHub, macOS 15, circa 695.000 voci, finestra chiusa, solo il programma:
+**Memoria.** La 0.1.0 leggeva la memoria residente, che conta anche le librerie di sistema divise tra tutte le app. Dalla 0.1.1 si legge l'impronta fisica (`ri_phys_footprint`), la stessa dei comandi `footprint` e `vmmap` di Apple. In più, a finestra chiusa l'analisi salvata esce dalla memoria.
 
-| Caso | Residente | Impronta fisica |
-|---|---|---|
-| Senza nessuna analisi | 183 MB | 15 MB |
-| Analisi tenuta in memoria, com'era | 372 MB | 151 MB |
-| Analisi lasciata sul disco, com'è ora | 334 MB | **32 MB** |
+Mac di GitHub, programma più processi della finestra. Le misure durano 10 secondi e la prima comincia 5 secondi dopo la chiusura:
 
-**Processore.** La causa non è stata trovata: su quel Mac, e su Linux, Orbita a finestra chiusa usa tra lo 0 e lo 0,12%. Dalla 0.1.1 i risultati da copiare dicono quali parti di Orbita lavorano, così la prossima prova sul computer dell'utente lo mostra.
+| Caso | Da 5 a 15 s | Da 15 a 25 s | Da 35 a 45 s |
+|---|---|---|---|
+| macOS 27.0.1, 478.000 voci, analisi tenuta in memoria | 166 MB | 166 MB | 95 MB |
+| macOS 27.0.1, 478.000 voci, analisi lasciata sul disco | **164 MB** | 45 MB | **45 MB** |
+| macOS 15, 699.000 voci, analisi tenuta in memoria | 124 MB | 124 MB | 124 MB |
+| macOS 15, 699.000 voci, analisi lasciata sul disco | 48 MB | 47 MB | **47 MB** |
+
+Su macOS 27 la memoria appena liberata resta contata. Un programma di prova che libera 128 MB e poi non fa niente li ha ancora in conto dopo 25 secondi; su macOS 15 spariscono subito. Dal codice pubblico di Apple (`vm_reclaim.c`), il sistema se la riprende se gli serve, o quando il programma torna a lavorare. La misura fa lavorare il programma, quindi può essere lei a farla calare: quando Orbita resterà aperta senza finestra andrà ricontrollato. `malloc_zone_pressure_relief`, che dovrebbe restituirla subito, su macOS 27 risponde zero e non cambia niente: non si usa.
+
+Per questo dalla 0.1.1 la finestra resta chiusa 45 secondi, vale l'ultima misura e i risultati dicono anche la prima.
+
+**Processore.** La causa non è stata trovata: su quei Mac e su Linux Orbita a finestra chiusa usa tra lo 0 e lo 0,12%, anche appena chiusa. Dalla 0.1.1 i risultati da copiare dicono quante volte si sveglia e quali sue parti lavorano, così la prossima prova sul computer dell'utente lo mostra. Una volta, a finestra già chiusa, sono comparsi altri tre processi di WebKit e il conto è salito al 5,6%, di cui 0,01% di Orbita: macOS non dice di chi sono, forse erano di un altro programma.
 
 I due valori vanno rimisurati su quel computer.
 

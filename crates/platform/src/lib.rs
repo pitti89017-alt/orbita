@@ -157,7 +157,7 @@ pub fn cloud_windows(attributi: u32) -> bool {
 /// Quanto pesa un programma, come lo conta il sistema.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Uso {
-    /// Byte che si libererebbero chiudendolo: senza le librerie divise con gli altri e senza la memoria già restituita.
+    /// Byte che il sistema mette in conto al programma: senza le librerie divise con gli altri.
     pub memoria: u64,
     /// Quante volte si è svegliato da quando è partito.
     pub risvegli: u64,

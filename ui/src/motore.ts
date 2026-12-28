@@ -86,7 +86,7 @@ export type Ramo = { strada: { id: number; chiave: string | null; nome: string }
 export type Scansione = Omit<Avanzamento, 'dove' | 'gruppi'> & { logica: number; soloCloud: number; riservate: number; ms: number; annullata: boolean; lettore: string; thread: number };
 export type Passo = [nome: string, ms: number];
 /** Quello che il motore ha tenuto da parte mentre la finestra era chiusa. */
-export type Pronta = { avvioMs: number | null; passi: Passo[]; riposo: Consumi | null; tenuto: string | null };
+export type Pronta = { avvioMs: number | null; passi: Passo[]; riposo: Consumi[]; tenuto: string | null };
 
 /** I passi segnati con `performance.mark` dall'ultima volta, con l'ora nell'orologio comune a pagina e motore. */
 function segnati(altri: Passo[]): Passo[] {

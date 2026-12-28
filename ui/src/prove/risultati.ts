@@ -11,13 +11,14 @@ export type Risultati = {
   passi: Passo[];
   fluidita: Fluidita | null;
   aperta: Consumi | null;
-  riposo: Consumi | null;
+  /** A finestra chiusa, una misura dopo l'altra: conta l'ultima. */
+  riposo: Consumi[];
   scansioni: Scansione[];
 };
 
 export type Riga = { nome: string; valore: string | null; nota: string; esito: 'bene' | 'oltre' | null };
 
-export const VUOTI: Risultati = { computer: null, grafica: null, avvioMs: null, mappaMs: null, passi: [], fluidita: null, aperta: null, riposo: null, scansioni: [] };
+export const VUOTI: Risultati = { computer: null, grafica: null, avvioMs: null, mappaMs: null, passi: [], fluidita: null, aperta: null, riposo: [], scansioni: [] };
 
 const intero = (n: number) => Math.round(n).toLocaleString('it-IT', { useGrouping: 'always' });
 const cifra = (n: number) => n.toLocaleString('it-IT', { maximumFractionDigits: 1 });
@@ -25,6 +26,8 @@ const giudizio = (x: number | null | undefined, limite: number) => (x == null ? 
 
 /** I limiti sono quelli della specifica: avvio sotto 1 secondo, a riposo meno di 150 MB e processore quasi fermo, 60 fotogrammi. */
 export function righe({ avvioMs, mappaMs, fluidita: f, aperta, riposo, scansioni }: Risultati): Riga[] {
+  const quieta = riposo.at(-1);
+  const appena = riposo.length > 1 ? riposo[0] : null;
   const fluida = f?.alSecondo != null && f.lenti != null ? f.alSecondo >= 55 && f.lenti <= 0.05 : null;
   const scansione = (nome: string, s: Scansione | undefined, nota: string): Riga => ({
     nome,
@@ -46,10 +49,15 @@ export function righe({ avvioMs, mappaMs, fluidita: f, aperta, riposo, scansioni
     scansione('Prima scansione', scansioni[0], 'La tua cartella personale, letta dal disco'),
     scansione('Seconda scansione', scansioni[1], 'La stessa, quando il sistema la ricorda già'),
     { nome: 'Memoria a finestra aperta', valore: aperta && peso(aperta.totale), nota: 'Nessun limite scritto: serve a saperlo', esito: null },
-    { nome: 'Memoria a finestra chiusa', valore: riposo && peso(riposo.totale), nota: 'Limite: 150 MB', esito: giudizio(riposo?.totale, 150e6) },
-    { nome: 'Processore a finestra chiusa', valore: riposo && `${cifra(riposo.cpu)}%`, nota: `Di un solo nucleo${riposo ? `, di cui ${cifra(riposo.cpuProgramma)}% di Orbita e il resto della finestra appena chiusa` : ''}. Limite: 1%`, esito: giudizio(riposo?.cpu, 1) },
+    { nome: 'Memoria a finestra chiusa', valore: quieta ? peso(quieta.totale) : null, nota: `${appena ? `Dopo 45 secondi. Appena chiusa: ${peso(appena.totale)}. ` : ''}Limite: 150 MB`, esito: giudizio(quieta?.totale, 150e6) },
+    { nome: 'Processore a finestra chiusa', valore: quieta ? `${cifra(quieta.cpu)}%` : null, nota: `Di un solo nucleo${quieta ? `, di cui ${cifra(quieta.cpuProgramma)}% di Orbita` : ''}. ${appena ? `Appena chiusa: ${cifra(appena.cpu)}%, di cui ${cifra(appena.cpuProgramma)}% di Orbita. ` : ''}Limite: 1%`, esito: giudizio(quieta?.cpu, 1) },
   ];
 }
+
+const chiLavora = (quando: string, { risvegli, fili }: Consumi) =>
+  risvegli == null
+    ? []
+    : [`${quando}: ${cifra(risvegli)} risvegli al secondo, ${fili.length ? `lavorano ${fili.map(([nome, cpu]) => `${nome} ${cifra(cpu)}%`).join(', ')}` : 'non lavora nessuna parte di Orbita'}`];
 
 /** Il riassunto da incollare. Non contiene nomi di file, cartelle o persone. */
 export function testo(r: Risultati): string {
@@ -62,7 +70,8 @@ export function testo(r: Risultati): string {
     '',
     ...righe(r).map(x => `${x.nome}: ${x.valore ?? 'non misurato'} (${x.nota})`),
     ...(r.passi.length ? [`Passi dell'avvio: ${r.passi.map(([nome, ms]) => `${nome} ${ms} ms`).join(', ')}`] : []),
-    ...(r.riposo?.risvegli != null ? [`A riposo: ${cifra(r.riposo.risvegli)} risvegli al secondo, ${r.riposo.fili.length ? `lavorano ${r.riposo.fili.map(([nome, cpu]) => `${nome} ${cifra(cpu)}%`).join(', ')}` : 'non lavora nessuna parte di Orbita'}`] : []),
+    ...(r.riposo.length > 1 ? chiLavora('Appena chiusa', r.riposo[0]!) : []),
+    ...(r.riposo.length ? chiLavora('A riposo', r.riposo.at(-1)!) : []),
     ...r.scansioni.slice(0, 1).map(s => `Lettura ${s.lettore}, ${s.thread} thread, ${intero(s.soloCloud)} file solo nel cloud`),
     ...(r.aperta?.stima ? ['La memoria della finestra è una stima: macOS non dice a quale app appartengono quei processi'] : []),
   ].join('\n');

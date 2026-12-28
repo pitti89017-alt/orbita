@@ -7,7 +7,8 @@ use std::{ffi::CStr, mem::size_of_val, os::raw::c_int, time::Duration};
 const PROC_PIDLISTTHREADS: c_int = 6;
 
 /// `ri_phys_footprint` è il numero di `footprint` e `vmmap`. La memoria residente invece conta anche
-/// le librerie di sistema divise tra tutte le app e quella già liberata che macOS non si è ancora ripreso.
+/// le librerie di sistema divise tra tutte le app. Su macOS 27 la memoria appena liberata resta contata
+/// finché il sistema non se la riprende: lo fa se gli serve, o quando il programma torna a lavorare.
 pub fn uso(pid: u32) -> Option<Uso> {
     let mut r = libc::rusage_info_v2::default();
     // SAFETY: la versione chiesta è quella della struttura, che è nostra e resta viva per tutta la chiamata.

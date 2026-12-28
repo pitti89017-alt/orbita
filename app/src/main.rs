@@ -23,6 +23,8 @@ const FINESTRA: &str = "orbita";
 /// A finestra chiusa: prima si lascia assestare il sistema, poi si misura.
 const ASSESTA: Duration = Duration::from_secs(5);
 const MISURA: Duration = Duration::from_secs(10);
+/// Appena chiusa la finestra il sistema sta ancora riprendendo la memoria: la prima misura dice com'è, l'ultima vale.
+const GIRI: usize = 4;
 
 struct Stato {
     partenza: Instant,
@@ -33,7 +35,7 @@ struct Stato {
     avvio_ms: Mutex<Option<u64>>,
     /// Quando la pagina ha avuto i numeri del disco e l'ultima analisi.
     disco_ms: Mutex<Option<u64>>,
-    riposo: Mutex<Option<Consumi>>,
+    riposo: Mutex<Vec<Consumi>>,
     /// Risultati della pagina, tenuti qui mentre la finestra è chiusa. Solo in memoria.
     tenuto: Mutex<Option<String>>,
     scansione: Mutex<Option<Arc<Controllo>>>,
@@ -50,7 +52,7 @@ fn apri<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 struct Pronta {
     avvio_ms: Option<u64>,
     passi: Vec<(String, u64)>,
-    riposo: Option<Consumi>,
+    riposo: Vec<Consumi>,
     tenuto: Option<String>,
 }
 
@@ -89,7 +91,7 @@ fn pronta(s: State<'_, Stato>, passi: Vec<(String, f64)>) -> Pronta {
     Pronta {
         avvio_ms: Some(avvio_ms),
         passi: apri(&s.passi).clone(),
-        riposo: apri(&s.riposo).take(),
+        riposo: std::mem::take(&mut *apri(&s.riposo)),
         tenuto: apri(&s.tenuto).take(),
     }
 }
@@ -270,10 +272,10 @@ fn riposa(app: AppHandle) -> Result<(), String> {
     thread::spawn(move || {
         app.state::<Analista>().riposa();
         thread::sleep(ASSESTA);
-        let misura = consumi::misura(MISURA);
-        eprintln!("a riposo: {misura:?}");
+        let misure: Vec<_> = (0..GIRI).filter_map(|_| consumi::misura(MISURA).ok()).collect();
+        eprintln!("a riposo: {misure:?}");
         let stato = app.state::<Stato>();
-        *apri(&stato.riposo) = misura.ok();
+        *apri(&stato.riposo) = misure;
         let riaperta = mostra(&app);
         stato.a_riposo.store(false, Relaxed);
         // Senza finestra non resta niente da vedere: meglio uscire che restare aperti di nascosto.
