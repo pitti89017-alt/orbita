@@ -31,6 +31,7 @@ struct Stato {
     /// Un passo dell'avvio e quanti millisecondi dopo il lancio è finito.
     passi: Mutex<Vec<(String, u64)>>,
     avvio_ms: Mutex<Option<u64>>,
+    mappa_ms: Mutex<Option<u64>>,
     riposo: Mutex<Option<Consumi>>,
     /// Risultati della pagina, tenuti qui mentre la finestra è chiusa. Solo in memoria.
     tenuto: Mutex<Option<String>>,
@@ -47,33 +48,52 @@ fn apri<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 #[serde(rename_all = "camelCase")]
 struct Pronta {
     avvio_ms: Option<u64>,
-    passi: Vec<(String, u64)>,
     riposo: Option<Consumi>,
     tenuto: Option<String>,
 }
 
-/// La pagina è sullo schermo. Conta solo la prima volta: la riapertura dopo il riposo non è un avvio.
-///
-/// `passi`: i passi fatti dalla pagina, con l'ora in millisecondi dal 1970.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MappaPronta {
+    mappa_ms: u64,
+    passi: Vec<(String, u64)>,
+}
+
+impl Stato {
+    /// Quanti millisecondi sono passati dal lancio, la prima volta che si chiede: le riaperture dopo il riposo non contano.
+    ///
+    /// `passi`: quelli fatti dalla pagina, con l'ora in millisecondi dal 1970.
+    fn arrivo(&self, casella: &Mutex<Option<u64>>, cosa: &str, passi: Vec<(String, f64)>) -> u64 {
+        *apri(casella).get_or_insert_with(|| {
+            let ora = self.partenza.elapsed().as_millis() as u64;
+            let mut tutti = apri(&self.passi);
+            let da = if cosa == "pronta" { 0 } else { tutti.len() };
+            tutti.extend(passi.into_iter().map(|(nome, quando)| (nome, (quando - self.partenza_ms).max(0.0) as u64)));
+            for (nome, ms) in &tutti[da..] {
+                eprintln!("{ms:>6} ms  {nome}");
+            }
+            // I controlli automatici aspettano questa riga per sapere che l'app è partita davvero.
+            eprintln!("{cosa} in {ora} ms");
+            ora
+        })
+    }
+}
+
+/// La pagina è sullo schermo.
 #[tauri::command]
 fn pronta(s: State<'_, Stato>, passi: Vec<(String, f64)>) -> Pronta {
-    let ora = s.partenza.elapsed().as_millis() as u64;
-    let avvio_ms = *apri(&s.avvio_ms).get_or_insert_with(|| {
-        let mut tutti = apri(&s.passi);
-        tutti.extend(passi.into_iter().map(|(nome, quando)| (nome, (quando - s.partenza_ms).max(0.0) as u64)));
-        for (nome, ms) in &*tutti {
-            eprintln!("{ms:>6} ms  {nome}");
-        }
-        // I controlli automatici aspettano questa riga per sapere che l'app è partita davvero.
-        eprintln!("pronta in {ora} ms");
-        ora
-    });
     Pronta {
-        avvio_ms: Some(avvio_ms),
-        passi: apri(&s.passi).clone(),
+        avvio_ms: Some(s.arrivo(&s.avvio_ms, "pronta", passi)),
         riposo: apri(&s.riposo).take(),
         tenuto: apri(&s.tenuto).take(),
     }
+}
+
+/// Anche la mappa 3D è sullo schermo.
+#[tauri::command]
+fn mappa_pronta(s: State<'_, Stato>, passi: Vec<(String, f64)>) -> MappaPronta {
+    let mappa_ms = s.arrivo(&s.mappa_ms, "mappa pronta", passi);
+    MappaPronta { mappa_ms, passi: apri(&s.passi).clone() }
 }
 
 #[derive(Serialize)]
@@ -266,12 +286,13 @@ fn main() {
             partenza_ms,
             passi: Mutex::default(),
             avvio_ms: Mutex::default(),
+            mappa_ms: Mutex::default(),
             riposo: Mutex::default(),
             tenuto: Mutex::default(),
             scansione: Mutex::default(),
             a_riposo: AtomicBool::new(false),
         })
-        .invoke_handler(tauri::generate_handler![pronta, computer, consumi, scansiona, pausa, annulla, riposa, tieni])
+        .invoke_handler(tauri::generate_handler![pronta, mappa_pronta, computer, consumi, scansiona, pausa, annulla, riposa, tieni])
         .setup(|app| {
             segna(app.handle(), "Programma partito");
             mostra(app.handle())?;

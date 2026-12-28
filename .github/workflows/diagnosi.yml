@@ -9,7 +9,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   mac:
-    runs-on: macos-26
+    strategy: { fail-fast: false, matrix: { su: [macos-26, macos-15] } }
+    runs-on: ${{ matrix.su }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,7 +37,7 @@ jobs:
           for g in 1 2 3; do
             L="$RUNNER_TEMP/avvio$g.txt"; : > "$L"
             open -n --stderr "$L" "target/release/bundle/macos/Orbita Prove.app"
-            for i in $(seq 60); do grep -q '^pronta in' "$L" && break; sleep 1; done
+            for i in $(seq 60); do grep -q '^mappa pronta in' "$L" && break; sleep 1; done
             echo "== giro $g"; cat "$L"
             if [ $g = 3 ]; then sleep 5; echo "== processi della finestra, ferma"; ps -axo pid,etime,time,%cpu,rss,comm | grep -E "Orbita|WebKit" | grep -v grep; fi
             pkill -x orbita-app; sleep 3

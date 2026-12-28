@@ -1,11 +1,14 @@
 import { durata, type Fluidita, peso } from './misure';
-import type { Computer, Consumi, Scansione } from './motore';
+import type { Computer, Consumi, Passo, Scansione } from './motore';
 
 export type Risultati = {
   computer: Computer | null;
   /** Nome della scheda grafica: se disegna il processore al suo posto, la fluidità misurata non conta. */
   grafica: string | null;
   avvioMs: number | null;
+  /** Dal lancio alla prima immagine della mappa 3D. */
+  mappaMs: number | null;
+  passi: Passo[];
   fluidita: Fluidita | null;
   aperta: Consumi | null;
   riposo: Consumi | null;
@@ -14,14 +17,14 @@ export type Risultati = {
 
 export type Riga = { nome: string; valore: string | null; nota: string; esito: 'bene' | 'oltre' | null };
 
-export const VUOTI: Risultati = { computer: null, grafica: null, avvioMs: null, fluidita: null, aperta: null, riposo: null, scansioni: [] };
+export const VUOTI: Risultati = { computer: null, grafica: null, avvioMs: null, mappaMs: null, passi: [], fluidita: null, aperta: null, riposo: null, scansioni: [] };
 
 const intero = (n: number) => Math.round(n).toLocaleString('it-IT', { useGrouping: 'always' });
 const cifra = (n: number) => n.toLocaleString('it-IT', { maximumFractionDigits: 1 });
 const giudizio = (x: number | null | undefined, limite: number) => (x == null ? null : x <= limite ? 'bene' : 'oltre');
 
 /** I limiti sono quelli della specifica: avvio sotto 1 secondo, a riposo meno di 150 MB e processore quasi fermo, 60 fotogrammi. */
-export function righe({ avvioMs, fluidita: f, aperta, riposo, scansioni }: Risultati): Riga[] {
+export function righe({ avvioMs, mappaMs, fluidita: f, aperta, riposo, scansioni }: Risultati): Riga[] {
   const fluida = f?.alSecondo != null && f.lenti != null ? f.alSecondo >= 55 && f.lenti <= 0.05 : null;
   const scansione = (nome: string, s: Scansione | undefined, nota: string): Riga => ({
     nome,
@@ -32,7 +35,8 @@ export function righe({ avvioMs, fluidita: f, aperta, riposo, scansioni }: Risul
     esito: null,
   });
   return [
-    { nome: 'Avvio', valore: avvioMs == null ? null : durata(avvioMs), nota: 'Dal lancio al primo disegno. Limite: 1 secondo', esito: giudizio(avvioMs, 1000) },
+    { nome: 'Avvio', valore: avvioMs == null ? null : durata(avvioMs), nota: 'Dal lancio alla pagina visibile. Limite: 1 secondo', esito: giudizio(avvioMs, 1000) },
+    { nome: 'Comparsa della mappa', valore: mappaMs == null ? null : durata(mappaMs), nota: 'Dal lancio alla prima immagine 3D, dopo la pagina', esito: null },
     {
       nome: 'Mappa 3D',
       valore: f?.alSecondo == null ? null : `${intero(f.alSecondo)} al secondo`,
@@ -50,15 +54,16 @@ export function righe({ avvioMs, fluidita: f, aperta, riposo, scansioni }: Risul
 /** Il riassunto da incollare. Non contiene nomi di file, cartelle o persone. */
 export function testo(r: Risultati): string {
   const c = r.computer;
-  const permesso = c?.accessoCompleto == null ? [] : [`Accesso completo al disco: ${c.accessoCompleto ? 'sì' : 'no'}`];
+  const permesso = c?.sistema.startsWith('macOS') ? [`Accesso completo al disco: ${c.accessoCompleto == null ? 'non riconosciuto' : c.accessoCompleto ? 'sì' : 'no'}`] : [];
   return [
     `Orbita ${c?.versione ?? ''}, prove tecniche`.trim(),
-    ...(c ? [`${c.sistema}, ${c.processore}, ${c.nuclei} nuclei, ${peso(c.memoria)} di memoria`] : []),
+    ...(c ? [`${c.sistema}, ${c.processore}, ${c.nuclei} nuclei, ${Math.round(c.memoria / 2 ** 30)} GB di memoria`] : []),
     `Scheda grafica: ${r.grafica ?? 'non indicata'}`,
     ...permesso,
     ...(c && !c.ottimizzata ? ['Attenzione: versione di sviluppo, i tempi non valgono'] : []),
     '',
     ...righe(r).map(x => `${x.nome}: ${x.valore ?? 'non misurato'} (${x.nota})`),
+    ...(r.passi.length ? [`Passi dell'avvio: ${r.passi.map(([nome, ms]) => `${nome} ${ms} ms`).join(', ')}`] : []),
     ...r.scansioni.slice(0, 1).map(s => `Lettura ${s.lettore}, ${s.thread} thread, ${intero(s.soloCloud)} file solo nel cloud`),
     ...(r.aperta?.stima ? ['La memoria della finestra è una stima: macOS non dice a quale app appartengono quei processi'] : []),
   ].join('\n');

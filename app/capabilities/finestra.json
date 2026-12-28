@@ -2,5 +2,5 @@
   "identifier": "finestra",
   "description": "La finestra delle prove può usare solo i comandi di Orbita, e nessun potere di Tauri su file, rete o programmi.",
   "windows": ["prove"],
-  "permissions": ["allow-pronta", "allow-computer", "allow-consumi", "allow-scansiona", "allow-pausa", "allow-annulla", "allow-riposa", "allow-tieni"]
+  "permissions": ["allow-pronta", "allow-mappa-pronta", "allow-computer", "allow-consumi", "allow-scansiona", "allow-pausa", "allow-annulla", "allow-riposa", "allow-tieni"]
 }

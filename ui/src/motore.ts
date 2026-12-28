@@ -14,18 +14,25 @@ export type Computer = {
 export type Consumi = { programma: number; totale: number; processi: number; cpu: number; stima: boolean };
 export type Avanzamento = { file: number; cartelle: number; occupata: number; illeggibili: number };
 export type Scansione = Avanzamento & { logica: number; soloCloud: number; ms: number; annullata: boolean; lettore: string; thread: number };
+export type Passo = [nome: string, ms: number];
+export type MappaPronta = { mappaMs: number; passi: Passo[] };
 /** Quello che il motore ha tenuto da parte mentre la finestra era chiusa. */
-export type Pronta = { avvioMs: number | null; passi: [nome: string, ms: number][]; riposo: Consumi | null; tenuto: string | null };
+export type Pronta = { avvioMs: number | null; riposo: Consumi | null; tenuto: string | null };
 
-/** Manda anche i passi segnati con `performance.mark`, così si vede dove va il tempo dell'avvio. */
-export const pronta = () =>
-  invoke<Pronta>('pronta', {
-    passi: [
-      ['Pagina aperta', performance.timeOrigin],
-      ...performance.getEntriesByType('mark').map(p => [p.name, performance.timeOrigin + p.startTime]),
-      ['Primo disegno', performance.timeOrigin + performance.now()],
-    ],
-  });
+/** I passi segnati con `performance.mark` dall'ultima volta, con l'ora nell'orologio comune a pagina e motore. */
+function segnati(altri: Passo[]): Passo[] {
+  const passi = performance.getEntriesByType('mark').map((p): Passo => [p.name, performance.timeOrigin + p.startTime]);
+  performance.clearMarks();
+  return [...passi, ...altri];
+}
+
+/** La pagina è visibile. */
+export const pronta = () => {
+  const adesso = performance.timeOrigin + performance.now();
+  return invoke<Pronta>('pronta', { passi: [['Pagina aperta', performance.timeOrigin], ...segnati([['Primo disegno', adesso]])] });
+};
+/** Anche la mappa è visibile. */
+export const mappaPronta = () => invoke<MappaPronta>('mappa_pronta', { passi: segnati([]) });
 export const computer = () => invoke<Computer>('computer');
 export const consumi = () => invoke<Consumi>('consumi');
 export const pausa = (si: boolean) => invoke<void>('pausa', { si });

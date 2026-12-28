@@ -4,17 +4,21 @@ Solo numeri misurati davvero. Quello che manca resta vuoto.
 
 ## Computer dell'utente
 
+MacBook con Apple M2, 8 nuclei, 8 GB di memoria, macOS 27.2.1. Misure del 28 dicembre 2026, prima versione delle prove.
+
 | Misura | Limite | Mac | Windows |
 |---|---|---|---|
-| Avvio | 1 s | | |
-| Mappa 3D, fotogrammi al secondo | 60 | | |
-| Prima scansione della cartella personale | nessuno | | |
-| Seconda scansione | nessuno | | |
-| Memoria a finestra aperta | nessuno | | |
-| Memoria a finestra chiusa | 150 MB | | |
-| Processore a finestra chiusa | 1% | | |
-| Cartelle non leggibili senza Accesso completo al disco | nessuno | | non esiste |
+| Avvio | 1 s | **3,3 s, oltre** | |
+| Mappa 3D, fotogrammi al secondo | 60 | 60, il più lento 20 ms | |
+| Prima scansione della cartella personale | nessuno | 9,1 s per 498.377 file e 69.663 cartelle | |
+| Seconda scansione | nessuno | 3,0 s, 191.970 voci al secondo | |
+| Memoria a finestra aperta | nessuno | 210 MB, stima | |
+| Memoria a finestra chiusa | 150 MB | 106 MB, stima | |
+| Processore a finestra chiusa | 1% | 0,9% | |
+| Cartelle non leggibili senza Accesso completo al disco | nessuno | 507 | non esiste |
 | Cartelle non leggibili con Accesso completo al disco | nessuno | | non esiste |
+
+224,3 GB occupati e 138 file solo nel cloud, non scaricati. Il permesso Accesso completo al disco non è stato riconosciuto: la riga mancava dai risultati.
 
 ## Come si misura
 
