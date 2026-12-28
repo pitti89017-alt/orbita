@@ -15,6 +15,9 @@ orbita-platform-macos.workspace = true
 [target.'cfg(windows)'.dependencies]
 orbita-platform-windows.workspace = true
 
+[target.'cfg(not(any(target_os = "macos", windows)))'.dependencies]
+libc.workspace = true
+
 [dev-dependencies]
 orbita-bench.workspace = true
 tempfile.workspace = true

@@ -1,0 +1,31 @@
+#![cfg(target_os = "macos")]
+use orbita_bench::{Ricetta, genera};
+use orbita_core::{Controllo, Progresso, analizza};
+use orbita_platform::{Lettore, Ruolo, Tipo};
+use orbita_platform_macos::{LettoreBlocco, disco_di_sistema};
+use std::path::{Path, PathBuf};
+
+#[test]
+fn la_cartella_personale_si_trova_una_volta_sola() {
+    let d = tempfile::Builder::new().prefix("prova").tempdir_in(std::env::home_dir().unwrap()).unwrap();
+    let atteso = genera(d.path(), Ricetta { file: 300, seme: 4 }).unwrap();
+    let disco = disco_di_sistema().unwrap();
+    let dai_dati = disco.da_leggere().join(d.path().strip_prefix("/").unwrap());
+    let conta = |p: &Path| analizza(p, &LettoreBlocco, 4, &Controllo::default(), &Progresso::default()).unwrap().totale;
+    assert_eq!(conta(d.path()), conta(&dai_dati));
+    assert_eq!(conta(&dai_dati).file, atteso.file);
+    // Il volume dei dati, visto dal sistema, è un altro disco montato: non ci si entra una seconda volta.
+    let mut trovato = None;
+    LettoreBlocco.leggi(Path::new("/System/Volumes"), &mut |v| if v.nome == "Data" { trovato = Some(v.tipo) }).unwrap();
+    assert_eq!(trovato, Some(Tipo::Collegamento));
+}
+
+#[test]
+fn i_volumi_non_superano_lo_spazio_usato() {
+    let d = disco_di_sistema().unwrap();
+    println!("DISCO {d:#?}");
+    assert_eq!(d.da_leggere(), PathBuf::from("/System/Volumes/Data"));
+    assert!(d.volumi().iter().map(|v| v.usati).sum::<u64>() <= d.usati(), "{d:#?}");
+    assert_eq!(d.volumi().iter().filter(|v| v.ruolo == Ruolo::Sistema).count(), 1);
+    assert!(d.volumi().iter().all(|v| v.usati > 0), "{d:#?}");
+}

@@ -2015,6 +2015,7 @@ dependencies = [
 name = "orbita-core"
 version = "0.0.2"
 dependencies = [
+ "libc",
  "orbita-bench",
  "orbita-platform",
  "orbita-platform-macos",

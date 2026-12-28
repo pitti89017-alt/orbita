@@ -2,7 +2,11 @@
 #![cfg_attr(not(windows), allow(dead_code))]
 
 mod blocco;
+#[cfg(windows)]
+mod disco;
 
+#[cfg(windows)]
+pub use disco::disco_di_sistema;
 #[cfg(windows)]
 pub use win::LettoreBlocco;
 

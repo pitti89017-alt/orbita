@@ -1,5 +1,9 @@
 //! Motore di Orbita. In questa tappa sa solo guardare: percorre una cartella e ne somma il peso.
 
+#[cfg(not(any(target_os = "macos", windows)))]
+mod linux;
+
+pub use orbita_platform::{Disco, Ruolo, Volume};
 use orbita_platform::{IdFile, Lettore, Tipo, Voce};
 use std::{
     collections::HashSet,
@@ -22,6 +26,16 @@ pub fn lettore_del_sistema() -> &'static dyn Lettore {
     return &orbita_platform_windows::LettoreBlocco;
     #[cfg(not(any(target_os = "macos", windows)))]
     &orbita_platform::LettoreNormale
+}
+
+/// Il disco su cui sta il sistema, con i suoi volumi.
+pub fn disco_di_sistema() -> io::Result<Disco> {
+    #[cfg(target_os = "macos")]
+    return orbita_platform_macos::disco_di_sistema();
+    #[cfg(windows)]
+    return orbita_platform_windows::disco_di_sistema();
+    #[cfg(not(any(target_os = "macos", windows)))]
+    linux::disco_di_sistema()
 }
 
 /// Da chiamare una volta all'avvio: chiede al sistema di non scaricare mai file dal cloud per conto nostro.

@@ -152,3 +152,20 @@ fn pausa_ferma_e_annulla_termina() {
         assert!(t.join().unwrap().annullata);
     });
 }
+
+/// Diagnosi: quanto manca, sul disco vero, tra la somma dei file e quello che dichiara il sistema.
+#[test]
+#[ignore = "legge tutto il disco"]
+fn quanto_manca_sul_disco_vero() {
+    orbita_core::prepara().unwrap();
+    let prima = orbita_core::disco_di_sistema().unwrap();
+    let e = analizza(prima.da_leggere(), orbita_core::lettore_del_sistema(), orbita_core::lavoratori(), &Controllo::default(), &Progresso::default()).unwrap();
+    let dopo = orbita_core::disco_di_sistema().unwrap();
+    println!("DISCO capienza {} liberi {} usati {}", dopo.capienza, dopo.liberi, dopo.usati());
+    for v in dopo.volumi() {
+        println!("VOLUME {:?} {:?} {} usati {}", v.ruolo, v.punto, v.nome, v.usati);
+    }
+    println!("LETTI {:?} illeggibili {} riservate {} in {:?}", e.totale, e.illeggibili, e.riservate, e.durata);
+    let dati = dopo.volumi()[0].usati as i64;
+    println!("SCARTO sui dati {} su {dati}, cambiato durante l'analisi {}", dati - e.totale.occupata as i64, dopo.usati() as i64 - prima.usati() as i64);
+}

@@ -2,7 +2,10 @@
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
 mod blocco;
+mod disco;
 
+#[cfg(target_os = "macos")]
+pub use disco::disco_di_sistema;
 #[cfg(target_os = "macos")]
 pub use mac::{LettoreBlocco, mai_scaricare_dal_cloud};
 
