@@ -62,6 +62,7 @@ export function testo(r: Risultati): string {
     '',
     ...righe(r).map(x => `${x.nome}: ${x.valore ?? 'non misurato'} (${x.nota})`),
     ...(r.passi.length ? [`Passi dell'avvio: ${r.passi.map(([nome, ms]) => `${nome} ${ms} ms`).join(', ')}`] : []),
+    ...(r.riposo?.risvegli != null ? [`A riposo: ${cifra(r.riposo.risvegli)} risvegli al secondo, ${r.riposo.fili.length ? `lavorano ${r.riposo.fili.map(([nome, cpu]) => `${nome} ${cifra(cpu)}%`).join(', ')}` : 'non lavora nessuna parte di Orbita'}`] : []),
     ...r.scansioni.slice(0, 1).map(s => `Lettura ${s.lettore}, ${s.thread} thread, ${intero(s.soloCloud)} file solo nel cloud`),
     ...(r.aperta?.stima ? ['La memoria della finestra è una stima: macOS non dice a quale app appartengono quei processi'] : []),
   ].join('\n');

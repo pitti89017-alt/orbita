@@ -8,8 +8,8 @@ const pieni: Risultati = {
   mappaMs: 1240,
   passi: [['Programma partito', 35], ['Primo disegno', 640], ['Mappa: prima immagine', 1240]],
   fluidita: { alSecondo: 59.8, peggiore: 21, lenti: 0.01 },
-  aperta: { programma: 40e6, totale: 210e6, processi: 4, cpu: 0.4, cpuProgramma: 0.1, stima: true },
-  riposo: { programma: 38e6, totale: 38e6, processi: 1, cpu: 0.4, cpuProgramma: 0.3, stima: true },
+  aperta: { programma: 40e6, totale: 210e6, processi: 4, cpu: 0.4, cpuProgramma: 0.1, stima: true, risvegli: null, fili: [] },
+  riposo: { programma: 38e6, totale: 38e6, processi: 1, cpu: 0.4, cpuProgramma: 0.3, stima: true, risvegli: 61.4, fili: [['principale', 0.21], ['CVDisplayLink', 0.09]] },
   scansioni: [
     { file: 812_000, cartelle: 96_000, logica: 240e9, occupata: 231e9, soloCloud: 1200, illeggibili: 14, riservate: 11, ms: 9400, annullata: false, lettore: 'a blocchi', thread: 8 },
     { file: 812_000, cartelle: 96_000, logica: 240e9, occupata: 231e9, soloCloud: 1200, illeggibili: 14, riservate: 11, ms: 5000, annullata: false, lettore: 'a blocchi', thread: 8 },
@@ -46,6 +46,12 @@ test('il testo da copiare ha tutte le misure e dice se la prova non è valida', 
   for (const pezzo of ['macOS 26.2', 'Apple M3', '16 GB di memoria', 'Programma partito 35 ms, Primo disegno 640 ms, Mappa: prima immagine 1240 ms', '640 ms', '38 MB', '9,4 s', '96.596 al secondo', '14 cartelle non leggibili', '11 protette da macOS']) expect(t).toContain(pezzo);
   expect(t).not.toContain('versione di sviluppo');
   expect(testo({ ...pieni, computer: { ...pieni.computer!, ottimizzata: false } })).toContain('versione di sviluppo');
+});
+
+test('il testo dice quali parti di Orbita lavorano a riposo', () => {
+  expect(testo(pieni)).toContain('A riposo: 61,4 risvegli al secondo, lavorano principale 0,2%, CVDisplayLink 0,1%');
+  expect(testo({ ...pieni, riposo: { ...pieni.riposo!, fili: [] } })).toContain('A riposo: 61,4 risvegli al secondo, non lavora nessuna parte di Orbita');
+  expect(testo({ ...pieni, riposo: { ...pieni.riposo!, risvegli: null, fili: [] } })).not.toContain('A riposo:');
 });
 
 test('il tempo della mappa è una riga a parte: non si nasconde dentro l’avvio', () => {

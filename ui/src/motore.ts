@@ -9,7 +9,18 @@ export type Computer = {
   versione: string;
   ottimizzata: boolean;
 };
-export type Consumi = { programma: number; totale: number; processi: number; cpu: number; cpuProgramma: number; stima: boolean };
+export type Consumi = {
+  programma: number;
+  totale: number;
+  processi: number;
+  cpu: number;
+  cpuProgramma: number;
+  stima: boolean;
+  /** Quante volte al secondo il programma si è svegliato, dove il sistema lo dice. */
+  risvegli: number | null;
+  /** Le parti del programma che hanno lavorato, dalla più occupata, in percentuale di un nucleo. */
+  fili: [nome: string, cpu: number][];
+};
 export type Avanzamento = { file: number; cartelle: number; occupata: number; illeggibili: number; dove: string; gruppi: [chiave: string, peso: number][] };
 
 export type Conto = {

@@ -10,7 +10,7 @@ mod linux;
 pub use albero::{Albero, FILE_DA_SOLO, Genere, IdNodo, Lettura, Nodo};
 pub use conto::{Conto, Dettagli, Riga, conto};
 pub use indice::{Analisi, Guasto, Indice, Punto};
-pub use orbita_platform::{Disco, Ruolo, Volume};
+pub use orbita_platform::{Disco, Filo, Ruolo, Uso, Volume};
 pub use vista::{ContoVista, Gruppo, LetteMale, Luoghi, Passo, Ramo, Vista, VoceVista};
 use orbita_platform::{IdFile, Lettore, Tipo, Voce};
 use std::{
@@ -55,6 +55,25 @@ pub fn dettagli_del_disco(disco: &Disco) -> Dettagli {
         let _ = disco;
         Dettagli::default()
     }
+}
+
+/// La memoria di un programma dello stesso utente. Solo dove il sistema ha una misura migliore di quella comune.
+pub fn uso(pid: u32) -> Option<Uso> {
+    #[cfg(target_os = "macos")]
+    return orbita_platform_macos::uso(pid);
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = pid;
+        None
+    }
+}
+
+/// I thread di questo programma, dove il sistema li racconta.
+pub fn fili() -> Vec<Filo> {
+    #[cfg(target_os = "macos")]
+    return orbita_platform_macos::fili();
+    #[cfg(not(target_os = "macos"))]
+    Vec::new()
 }
 
 /// Da chiamare una volta all'avvio: chiede al sistema di non scaricare mai file dal cloud per conto nostro.

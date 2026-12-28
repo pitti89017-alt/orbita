@@ -3,7 +3,7 @@
 mod disco;
 
 pub use disco::{Dettagli, Disco, Ruolo, Volume};
-use std::{ffi::OsString, fs, io, path::Path, time::UNIX_EPOCH};
+use std::{ffi::OsString, fs, io, path::Path, time::{Duration, UNIX_EPOCH}};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tipo {
@@ -153,3 +153,21 @@ fn del_sistema(m: &fs::Metadata) -> (u64, Option<IdFile>, u32, bool) {
 pub fn cloud_windows(attributi: u32) -> bool {
     attributi & (0x1000 | 0x0004_0000 | 0x0040_0000) != 0
 }
+/// Quanto pesa un programma, come lo conta il sistema.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Uso {
+    /// Byte che si libererebbero chiudendolo: senza le librerie divise con gli altri e senza la memoria già restituita.
+    pub memoria: u64,
+    /// Quante volte si è svegliato da quando è partito.
+    pub risvegli: u64,
+}
+
+/// Un thread di questo programma.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Filo {
+    pub id: u64,
+    pub nome: String,
+    /// Tempo di processore usato finora.
+    pub usato: Duration,
+}
+
