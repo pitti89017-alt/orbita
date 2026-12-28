@@ -10,7 +10,7 @@ use std::{
     fs::{File, OpenOptions},
     io,
     os::windows::{
-        ffi::OsStringExt,
+        ffi::{OsStrExt, OsStringExt},
         fs::{MetadataExt, OpenOptionsExt},
         io::AsRawHandle,
     },
@@ -18,9 +18,11 @@ use std::{
     time::UNIX_EPOCH,
 };
 use windows_sys::Win32::{
+    Foundation::ERROR_CLOUD_FILE_NOT_UNDER_SYNC_ROOT,
+    Storage::CloudFilters::{CF_SYNC_ROOT_BASIC_INFO, CF_SYNC_ROOT_INFO_BASIC, CfGetSyncRootInfoByPath},
     Storage::FileSystem::{
-        FILE_ATTRIBUTE_TAG_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_ID_INFO, FILE_INFO_BY_HANDLE_CLASS, FILE_NAME_NORMALIZED, FILE_READ_ATTRIBUTES,
-        FileAttributeTagInfo, FileIdInfo, GetFileInformationByHandleEx, GetFinalPathNameByHandleW, VOLUME_NAME_DOS,
+        FILE_ATTRIBUTE_TAG_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_ID_INFO, FILE_INFO_BY_HANDLE_CLASS, FILE_NAME_NORMALIZED, FILE_READ_ATTRIBUTES, FILE_STANDARD_INFO,
+        FileAttributeTagInfo, FileIdInfo, FileStandardInfo, GetFileInformationByHandleEx, GetFinalPathNameByHandleW, VOLUME_NAME_DOS,
     },
     UI::Shell::{FOLDERID_LocalAppData, FOLDERID_Profile},
 };
@@ -37,17 +39,19 @@ pub fn guarda(via: &Path) -> io::Result<Option<Guardata>> {
         return Ok(None);
     }
     let id: FILE_ID_INFO = chiedi(&aperto, FileIdInfo)?;
+    let spazio: FILE_STANDARD_INFO = chiedi(&aperto, FileStandardInfo)?;
     let m = aperto.metadata()?;
     let voce = Voce {
         nome: vera.file_name().unwrap_or_default().into(),
         tipo: if tag.FileAttributes & A_CARTELLA != 0 { Tipo::Cartella } else { Tipo::File },
         logica: m.file_size(),
-        occupata: m.file_size(),
+        occupata: spazio.AllocationSize.max(0) as u64,
         modificata: m.modified()?.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64),
         id: Some(IdFile { volume: id.VolumeSerialNumber, file: u128::from_le_bytes(id.FileId.Identifier) }),
-        nomi: 0,
+        nomi: spazio.NumberOfLinks,
         solo_cloud: cloud_windows(tag.FileAttributes),
         clone: None,
+        privata: None,
     };
     Ok(Some(Guardata { voce, via: vera }))
 }
@@ -58,6 +62,27 @@ fn chiedi<T: Default>(aperto: &File, quale: FILE_INFO_BY_HANDLE_CLASS) -> io::Re
     match unsafe { GetFileInformationByHandleEx(aperto.as_raw_handle(), quale, (&raw mut risposta).cast(), size_of::<T>() as u32) } {
         0 => Err(io::Error::last_os_error()),
         _ => Ok(risposta),
+    }
+}
+
+/// Quanti nomi ha un file. Si leggono solo gli attributi.
+pub fn nomi(file: &Path) -> io::Result<u32> {
+    let aperto = OpenOptions::new().access_mode(FILE_READ_ATTRIBUTES).custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT).open(file)?;
+    chiedi(&aperto, FileStandardInfo).map(|s: FILE_STANDARD_INFO| s.NumberOfLinks)
+}
+
+/// Sta in una cartella che OneDrive, iCloud o un altro programma tiene uguale su più computer?
+pub fn sincronizzato(via: &Path) -> io::Result<bool> {
+    let testo: Vec<u16> = via.as_os_str().encode_wide().chain([0]).collect();
+    let (mut info, mut scritti) = (CF_SYNC_ROOT_BASIC_INFO::default(), 0);
+    // SAFETY: il percorso finisce con zero e il sistema scrive al massimo la grandezza di `info`, che è la struttura di quella domanda.
+    let esito = unsafe { CfGetSyncRootInfoByPath(testo.as_ptr(), CF_SYNC_ROOT_INFO_BASIC, (&raw mut info).cast(), size_of_val(&info) as u32, &mut scritti) };
+    // Un errore di Windows dentro un HRESULT: 0x8007 e poi il suo numero.
+    const FUORI: i32 = (0x8007_0000 | ERROR_CLOUD_FILE_NOT_UNDER_SYNC_ROOT) as i32;
+    match esito {
+        0 => Ok(true),
+        FUORI => Ok(false),
+        _ => Err(io::Error::from_raw_os_error(esito)),
     }
 }
 

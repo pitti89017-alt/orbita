@@ -3,7 +3,7 @@
 //! Ogni percorso si guarda due volte: per nome, partendo da quello che scrive il sistema e non da chi chiede,
 //! e per identità sul disco, che resta la stessa qualunque nome si usi.
 
-use super::{Livello, Posti, guarda, posti::Base};
+use super::{Livello, Posti, guarda, posti::Base, sincronizzato};
 use orbita_platform::{Guardata, IdFile, Tipo, Voce};
 use std::{
     collections::HashSet,
@@ -216,9 +216,13 @@ impl Protetti {
             (Zona::Libera { nascosta: false }, Motivo::Scelta) if g.voce.tipo == Tipo::File => Ok(()),
             _ => Err(Divieto::NonPermesso),
         }?;
+        match sincronizzato(&g.via) {
+            Ok(false) => {}
+            Ok(true) => return Err(Divieto::Sincronizzato),
+            Err(e) => return Err(Divieto::NonSiLegge(e.kind())),
+        }
         Ok(Identita { id, tipo: g.voce.tipo, logica: g.voce.logica, modificata: g.voce.modificata })
     }
-
 }
 
 impl Nomi {

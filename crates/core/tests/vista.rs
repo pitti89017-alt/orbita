@@ -14,7 +14,7 @@ struct Mac;
 impl Lettore for Mac {
     fn nome(&self) -> &'static str { "mac" }
     fn leggi(&self, c: &Path, f: &mut dyn FnMut(Voce)) -> io::Result<()> {
-        let voce = |nome: &str, tipo, peso| Voce { nome: nome.into(), tipo, logica: peso, occupata: peso, modificata: 5, id: None, nomi: 1, solo_cloud: false, clone: None };
+        let voce = |nome: &str, tipo, peso| Voce { nome: nome.into(), tipo, logica: peso, occupata: peso, modificata: 5, id: None, nomi: 1, solo_cloud: false, clone: None, privata: None };
         let mut cartelle = |nomi: &[&str]| nomi.iter().for_each(|n| f(voce(n, Tipo::Cartella, 0)));
         let dove = c.strip_prefix(RADICE).unwrap().components().map(|c| c.as_os_str().to_str().unwrap()).collect::<Vec<_>>();
         match dove[..] {
@@ -187,7 +187,7 @@ impl Lettore for ConPermesso {
             _ => &[],
         };
         for n in nomi {
-            f(Voce { nome: (*n).into(), tipo: Tipo::Cartella, logica: 0, occupata: 0, modificata: 5, id: None, nomi: 1, solo_cloud: false, clone: None });
+            f(Voce { nome: (*n).into(), tipo: Tipo::Cartella, logica: 0, occupata: 0, modificata: 5, id: None, nomi: 1, solo_cloud: false, clone: None, privata: None });
         }
         Ok(())
     }

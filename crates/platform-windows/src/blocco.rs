@@ -46,6 +46,7 @@ pub fn interpreta(mut dati: &[u8], per_ogni: &mut dyn FnMut(Voce)) -> Option<()>
                 nomi: 0,
                 solo_cloud: cloud_windows(attributi),
                 clone: None,
+                privata: None,
             });
         }
         match u32_a(dati, PROSSIMA)? as usize {

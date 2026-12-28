@@ -2,7 +2,7 @@
 #![allow(dead_code)]
 
 use orbita_core::{
-    Albero, Controllo, Disco, Progresso, Ruolo, Volume, analizza, lettore_del_sistema,
+    Albero, Analisi, Controllo, Dettagli, Disco, Luoghi, Progresso, Ruolo, Vista, Volume, analizza, conto, lettore_del_sistema,
     pulizia::{Candidato, Posti, Regola, Sistema, candidati, percorso_vero, tutte_le_regole},
 };
 use std::{
@@ -27,6 +27,22 @@ pub fn adesso() -> i64 {
 
 pub fn di_sistema(s: Sistema) -> Vec<Regola> {
     tutte_le_regole().regole.iter().filter(|r| r.sistema == s || r.sistema == Sistema::Tutti).cloned().collect()
+}
+
+/// Una volta sola: la vista vuole un elenco che resta.
+pub fn regole_mac() -> &'static [Regola] {
+    static R: std::sync::OnceLock<Vec<Regola>> = std::sync::OnceLock::new();
+    R.get_or_init(|| di_sistema(Sistema::Macos))
+}
+
+/// L'analisi del computer di prova, come se fosse fatta tra `tra_giorni` giorni.
+pub fn vista(b: &Banco, tra_giorni: i64) -> Vista {
+    let disco = Banco::disco();
+    let albero = b.analizza();
+    let totale = albero.nodo(albero.radice()).unwrap().totali;
+    let conto = conto(&disco, &disco, &totale, Dettagli::default());
+    let luoghi = Luoghi { personale: Some(b.posti.personale.clone()), posti: b.posti.clone(), ..Default::default() };
+    Vista::con_regole(Analisi { quando: adesso() + tra_giorni * GIORNO, disco, conto, albero }, &luoghi, regole_mac())
 }
 
 impl Banco {

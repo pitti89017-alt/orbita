@@ -1,9 +1,9 @@
 //! Dalle regole all'elenco di cosa si può togliere.
 mod comune;
 
-use comune::{Banco, MB, adesso, di_sistema};
+use comune::{Banco, MB, adesso, di_sistema, regole_mac, vista};
 use orbita_core::{
-    Albero, Analisi, Dettagli, Genere, IdNodo, Luoghi, VoceVista, Vista, conto,
+    Albero, Genere, IdNodo, VoceVista,
     pulizia::{Candidato, Livello, Regola, Sistema, leggi_regole, tutte_le_regole},
 };
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -209,7 +209,7 @@ fn quello_che_non_si_sa_non_si_propone() {
             "finto"
         }
         fn leggi(&self, c: &Path, f: &mut dyn FnMut(Voce)) -> io::Result<()> {
-            let voce = |nome: &str, tipo, peso, modificata| Voce { nome: nome.into(), tipo, logica: peso, occupata: peso, modificata, id: None, nomi: 1, solo_cloud: false, clone: None };
+            let voce = |nome: &str, tipo, peso, modificata| Voce { nome: nome.into(), tipo, logica: peso, occupata: peso, modificata, id: None, nomi: 1, solo_cloud: false, clone: None, privata: None };
             match c.file_name().unwrap().to_str().unwrap() {
                 "T" => {
                     ["buona", "senza data", "chiusa", "a meta"].into_iter().for_each(|n| f(voce(n, Tipo::Cartella, 0, 5)));
@@ -250,21 +250,6 @@ fn i_temporanei_ancora_usati_restano() {
     b.toccato_tra("{temporanei}/vivo/a/b/blocco", 5);
     let a = b.analizza();
     assert_eq!(b.nomi(&a, &b.trova(&a, &di_sistema(Sistema::Macos), 8)), insieme(&["T/fermo"]));
-}
-
-fn vista(b: &Banco, tra_giorni: i64) -> Vista {
-    let disco = Banco::disco();
-    let albero = b.analizza();
-    let totale = albero.nodo(albero.radice()).unwrap().totali;
-    let conto = conto(&disco, &disco, &totale, Dettagli::default());
-    let luoghi = Luoghi { personale: Some(b.posti.personale.clone()), posti: b.posti.clone(), ..Default::default() };
-    Vista::con_regole(Analisi { quando: adesso() + tra_giorni * comune::GIORNO, disco, conto, albero }, &luoghi, regole_mac())
-}
-
-/// Una volta sola: la vista vuole un elenco che resta.
-fn regole_mac() -> &'static [Regola] {
-    static R: std::sync::OnceLock<Vec<Regola>> = std::sync::OnceLock::new();
-    R.get_or_init(|| di_sistema(Sistema::Macos))
 }
 
 fn pieno() -> Banco {
@@ -383,7 +368,7 @@ fn mezzo_milione_di_voci() {
             "tanti"
         }
         fn leggi(&self, c: &Path, f: &mut dyn FnMut(Voce)) -> io::Result<()> {
-            let mut voce = |nome: &str, tipo, peso| f(Voce { nome: nome.into(), tipo, logica: peso, occupata: peso, modificata: 5, id: None, nomi: 1, solo_cloud: false, clone: None });
+            let mut voce = |nome: &str, tipo, peso| f(Voce { nome: nome.into(), tipo, logica: peso, occupata: peso, modificata: 5, id: None, nomi: 1, solo_cloud: false, clone: None, privata: None });
             match c.components().count() {
                 2 => (0..700).for_each(|i| voce(&format!("progetto {i}"), Tipo::Cartella, 0)),
                 3 => ["src", "node_modules", "dist", "target"].iter().for_each(|n| voce(n, Tipo::Cartella, 0)),

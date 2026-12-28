@@ -57,7 +57,7 @@ fn percorsi_molto_lunghi() {
 /// Un disco finto per i casi che un test non può creare in modo affidabile su ogni sistema.
 struct Finto;
 fn voce(nome: &str, tipo: Tipo, solo_cloud: bool) -> Voce {
-    Voce { nome: nome.into(), tipo, logica: 100, occupata: 100, modificata: 0, id: None::<IdFile>, nomi: 1, solo_cloud, clone: None }
+    Voce { nome: nome.into(), tipo, logica: 100, occupata: 100, modificata: 0, id: None::<IdFile>, nomi: 1, solo_cloud, clone: None, privata: None }
 }
 impl Lettore for Finto {
     fn nome(&self) -> &'static str { "finto" }

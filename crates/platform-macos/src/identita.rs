@@ -1,6 +1,7 @@
 //! Guardare un file senza seguire nessun collegamento, in nessun punto del percorso.
 
 use crate::blocco::{self, una};
+use objc2_foundation::{NSNumber, NSString, NSURL, NSURLIsUbiquitousItemKey};
 use orbita_platform::{Guardata, Tipo};
 use std::{
     ffi::{CString, OsString},
@@ -36,7 +37,7 @@ pub fn guarda(via: &Path) -> io::Result<Option<Guardata>> {
         volattr: 0,
         dirattr: blocco::DI_CARTELLA,
         fileattr: blocco::DI_FILE,
-        forkattr: blocco::ESTESI,
+        forkattr: blocco::ESTESI | blocco::PRIVATA,
     };
     // Numeri da 64 bit perché la risposta è allineata. Un nome arriva a 255 caratteri, cioè meno di 1 KB.
     let mut spazio = [0_u64; 256];
@@ -57,6 +58,16 @@ pub fn guarda(via: &Path) -> io::Result<Option<Guardata>> {
     }
     let via = PathBuf::from(OsString::from_vec(vera[..lunga].to_vec())).join(&voce.nome);
     Ok(Some(Guardata { voce, via }))
+}
+
+/// Sta in iCloud? Vale anche per Scrivania e Documenti, che si chiamano come sempre anche quando macOS li sincronizza.
+pub fn sincronizzato(via: &Path) -> io::Result<bool> {
+    let testo = via.to_str().ok_or(io::ErrorKind::InvalidInput)?;
+    let url = NSURL::fileURLWithPath(&NSString::from_str(testo));
+    let mut valore = None;
+    // SAFETY: la chiave è una costante di sistema, e la sua documentazione dice che il valore è un NSNumber: si controlla comunque.
+    unsafe { url.getResourceValue_forKey_error(&mut valore, NSURLIsUbiquitousItemKey) }.map_err(|e| io::Error::other(e.localizedDescription().to_string()))?;
+    Ok(valore.and_then(|v| v.downcast::<NSNumber>().ok()).is_some_and(|n| n.boolValue()))
 }
 
 /// La cartella dei file temporanei che macOS dà a questo utente, dentro «/var/folders».

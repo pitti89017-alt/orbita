@@ -4,6 +4,7 @@ use super::{
     Livello, Posti, Regola,
     protetti::Nomi,
     regole::posto,
+    sincronizzato,
 };
 use crate::{Albero, Disco, FILE_DA_SOLO, Genere, IdNodo, Lettura};
 use std::{
@@ -13,7 +14,7 @@ use std::{
     path::Path,
 };
 
-const GIORNO: i64 = 86_400;
+pub(super) const GIORNO: i64 = 86_400;
 /// Questa cartella non si apre mai: quelle che contiene sono pacchetti, non progetti, e nessuno le tocca nemmeno mentre ci si lavora.
 const PACCHETTI: &str = "node_modules";
 
@@ -63,10 +64,10 @@ pub fn candidati(a: &Albero, disco: &Disco, posti: &Posti, regole: &[Regola], ad
     candidati
 }
 
-const NON_SI_SA: i64 = i64::MAX;
+pub(super) const NON_SI_SA: i64 = i64::MAX;
 
 /// Per ogni nodo, l'ultima modifica di tutto quello che contiene. Dove l'analisi non ha potuto guardare non si sa.
-fn recenti(a: &Albero) -> Vec<i64> {
+pub(super) fn recenti(a: &Albero) -> Vec<i64> {
     let mut r: Vec<i64> = a
         .tutti()
         .iter()
@@ -152,11 +153,9 @@ impl Cerca<'_> {
         }
     }
 
-    /// Il nome da solo non basta: serve il file che prova da dove viene. È piccolo, quindi non è nell'analisi e si guarda sul disco.
+    /// Un progetto di chi usa il computer, e solo su questo computer.
     fn e_un_progetto(&self, id: IdNodo, r: &Regola) -> bool {
-        let Some(via) = self.a.via(id).map(|v| self.disco.da_fuori(&v)) else { return false };
-        let c_e = |f: &Path| fs::symlink_metadata(f).is_ok_and(|m| m.is_file());
-        r.accanto.as_ref().is_none_or(|f| via.parent().is_some_and(|su| c_e(&su.join(f)))) && r.dentro.as_ref().is_none_or(|f| c_e(&via.join(f)))
+        self.a.via(id).map(|v| self.disco.da_fuori(&v)).is_some_and(|via| ha_la_prova(&via, r) && !sincronizzato(&via).unwrap_or(false))
     }
 
     /// Le altre condizioni della regola, e il motore deve essere d'accordo.
@@ -170,4 +169,10 @@ impl Cerca<'_> {
             && !r.lascia(&n.nome.to_string_lossy())
             && self.a.via(id).is_some_and(|via| self.nomi.una_regola_puo(&self.disco.da_fuori(&via)))
     }
+}
+
+/// Il nome da solo non basta: serve il file che prova da dove viene. È piccolo, quindi non è nell'analisi e si guarda sul disco.
+pub(super) fn ha_la_prova(via: &Path, r: &Regola) -> bool {
+    let c_e = |f: &Path| fs::symlink_metadata(f).is_ok_and(|m| m.is_file());
+    r.accanto.as_ref().is_none_or(|f| via.parent().is_some_and(|su| c_e(&su.join(f)))) && r.dentro.as_ref().is_none_or(|f| c_e(&via.join(f)))
 }

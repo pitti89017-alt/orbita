@@ -1,6 +1,8 @@
 //! Lettura veloce delle cartelle su Windows: una richiesta per centinaia di file.
 #![cfg_attr(not(windows), allow(dead_code))]
 
+#[cfg(windows)]
+mod aperte;
 mod blocco;
 #[cfg(windows)]
 mod disco;
@@ -8,15 +10,17 @@ mod disco;
 mod identita;
 
 #[cfg(windows)]
+pub use aperte::aperte;
+#[cfg(windows)]
 pub use disco::{cartelle_note, disco_di_sistema};
 #[cfg(windows)]
-pub use identita::{cartelle_utente, guarda};
+pub use identita::{cartelle_utente, guarda, sincronizzato};
 #[cfg(windows)]
-pub use win::LettoreBlocco;
+pub use win::{LettoreBlocco, LettorePreciso};
 
 #[cfg(windows)]
 mod win {
-    use crate::blocco::interpreta;
+    use crate::{blocco::interpreta, identita::nomi};
     use orbita_platform::{Lettore, LettoreNormale, Tipo, Voce};
     use std::{
         cell::RefCell,
@@ -34,6 +38,26 @@ mod win {
 
     /// Usa `FileIdExtdDirectoryInfo`. Se il disco non la supporta (per esempio alcune chiavette) passa alla lettura normale.
     pub struct LettoreBlocco;
+
+    /// Come [`LettoreBlocco`], ma chiede anche quanti nomi ha ogni file: con un altro nome altrove, toglierlo non libera niente.
+    /// Windows non lo dice nell'elenco, e serve una domanda per file.
+    pub struct LettorePreciso;
+
+    impl Lettore for LettorePreciso {
+        fn nome(&self) -> &'static str {
+            "a blocchi, con il numero di nomi"
+        }
+
+        fn leggi(&self, cartella: &Path, per_ogni: &mut dyn FnMut(Voce)) -> io::Result<()> {
+            LettoreBlocco.leggi(cartella, &mut |mut v| {
+                if v.tipo == Tipo::File && !v.solo_cloud {
+                    // Se non risponde resta zero, cioè non si sa.
+                    v.nomi = nomi(&cartella.join(&v.nome)).unwrap_or(0);
+                }
+                per_ogni(v);
+            })
+        }
+    }
 
     const GRANDEZZA: usize = 128 * 1024;
     thread_local! {
