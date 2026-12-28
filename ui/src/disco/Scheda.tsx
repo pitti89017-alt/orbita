@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { peso } from '../misure';
 import * as motore from '../motore';
-import { data, lettura, nomeVisibile, nonSpiegato, quanti } from './testi';
+import { contiene, data, lettura, nomeVisibile, nonSpiegato, quanti } from './testi';
 
 /** Tutto quello che si sa di una voce. `stretta`: ogni nome sta sopra il suo valore. */
 export function Scheda({ voce: v, analisi, sistema, stretta }: { voce: motore.VoceVista; analisi: motore.Analisi; sistema: string; stretta?: boolean }) {
@@ -21,7 +21,7 @@ export function Scheda({ voce: v, analisi, sistema, stretta }: { voce: motore.Vo
     ? 'Occupa di più perché il disco assegna lo spazio a blocchi interi.'
     : v.condivisa || v.soloCloud ? '' : 'Occupa di meno perché una parte è compressa o vuota.';
   const righe: [nome: string, valore: string, nota?: string][] = [];
-  if (v.haFigli || v.genere === 'cartella') righe.push(['Contiene', quanti(v.file, 'file', 'file') + (v.cartelle ? ` in ${quanti(v.cartelle, 'cartella', 'cartelle')}` : '')]);
+  if (v.haFigli || v.genere === 'cartella') righe.push(['Contiene', contiene(v) || 'Niente']);
   if (diverse) righe.push([v.genere === 'file' ? 'Dimensione' : 'Dimensione dei file', peso(v.logica), perche]);
   if (v.condivisa) righe.push(['Copie', peso(v.condivisa), 'Non occupano altro spazio: lo dividono con l’originale.']);
   if (v.soloCloud) righe.push(['Solo nel cloud', quanti(v.soloCloud, 'file', 'file'), 'Orbita non li scarica.']);

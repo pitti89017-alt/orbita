@@ -5,7 +5,7 @@ import type { Nodo } from './nodo';
 const tutti = (n: Nodo): Nodo[] => [n, ...n.figli.flatMap(tutti)];
 
 test('ogni cartella pesa quanto il suo contenuto', () => {
-  for (const n of tutti(alberoDiProva())) if (n.figli.length) expect(n.figli.reduce((s, f) => s + f.peso, 0)).toBeCloseTo(n.peso, 6);
+  for (const n of tutti(alberoDiProva())) if (n.figli.length) expect(n.figli.reduce((s, f) => s + f.peso, 0) / n.peso).toBeCloseTo(1, 9);
 });
 
 test('è sempre uguale, così due misure si possono confrontare', () => {

@@ -1,0 +1,39 @@
+import type { Ramo } from '../motore';
+
+/** Cosa fare quando il ramo arriva: dove mettere il fuoco della tastiera (una voce o la prima) e quale voce scegliere. */
+export type Poi = { fuoco?: number | 'prima'; scegli?: number };
+
+/**
+ * Chiede al motore una cartella alla volta. Un ramo serve sia alla mappa sia all'elenco: due clic sulla stessa cartella
+ * sono una richiesta sola, e la risposta a una richiesta superata non vale più.
+ */
+export function aperture(chiedi: (id: number) => Promise<Ramo>, arriva: (r: Ramo, poi: Poi) => void, guasto: (e: string) => void) {
+  let attesa: number | null = null;
+  let ultima = 0;
+  return (id: number, poi: Poi = {}) => {
+    if (id === attesa) return;
+    attesa = id;
+    const mia = ++ultima;
+    const mentre = (fai: () => void) => {
+      if (mia !== ultima) return;
+      attesa = null;
+      fai();
+    };
+    chiedi(id).then(r => mentre(() => arriva(r, poi)), e => mentre(() => guasto(String(e))));
+  };
+}
+
+/**
+ * Riconosce i clic in più di un doppio clic. Il primo ha già aperto la cartella: il secondo cadrebbe su quello che
+ * nel frattempo è comparso sotto il puntatore, e si finirebbe due livelli più giù.
+ */
+export function clicRipetuto(ora = () => performance.now()) {
+  let ultimo = { x: 0, y: 0, quando: -Infinity };
+  return ({ clientX: x, clientY: y, detail }: Pick<MouseEvent, 'clientX' | 'clientY' | 'detail'>): boolean => {
+    if (detail === 0) return false;
+    const adesso = ora();
+    const ripetuto = adesso - ultimo.quando < 500 && Math.hypot(x - ultimo.x, y - ultimo.y) < 6;
+    ultimo = { x, y, quando: adesso };
+    return ripetuto;
+  };
+}

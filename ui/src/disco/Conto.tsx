@@ -15,8 +15,7 @@ export function Conto({ analisi, sistema, permesso }: { analisi: Analisi; sistem
   // Se le righe pesano più dello spazio usato la barra si adatta: non esce dal bordo e non ha pezzi negativi.
   const intera = Math.max(capienza, liberi + righe.reduce((s, r) => s + r.peso, 0));
   return (
-    <section aria-labelledby="conto" className="flex max-w-[620px] flex-col gap-5">
-      <h2 id="conto" className="sr-only">Dove va lo spazio</h2>
+    <div className="flex flex-col gap-3">
       <div aria-hidden="true" className="flex h-[22px] gap-[2px] overflow-hidden rounded-[6px]">
         {righe.map(r => <i key={r.nome} className={`min-w-[3px] ${r.colore}`} style={{ width: `${(r.peso / intera) * 100}%` }} />)}
         <i className="flex-1 bg-conto-libero" />
@@ -33,7 +32,7 @@ export function Conto({ analisi, sistema, permesso }: { analisi: Analisi; sistem
         <Totale nome="Spazio usato" valore={c.usati} nota={c.scarto < 0 ? diTroppo(c) : ''} />
         <Totale nome="Spazio libero" valore={liberi} nota={c.liberabili ? `Se serve, macOS può liberarne altri ${peso(c.liberabili)} da solo.` : ''} />
       </dl>
-    </section>
+    </div>
   );
 }
 

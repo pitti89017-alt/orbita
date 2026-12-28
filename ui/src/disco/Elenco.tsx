@@ -34,7 +34,7 @@ export function Elenco({ nodo, sistema, scelto, scegli, liberi, ref }: Props) {
               <span className="tabular-nums">{peso(v.peso)}</span>
               {v.haFigli ? <Icona nome="avanti" className="size-[14px] text-tenue" /> : <i />}
               <span aria-hidden="true" className={`mt-[7px] h-[3px] ${icona ? 'col-start-2' : 'col-start-1'} -col-end-2`}>
-                <i className="block h-full min-w-[3px] rounded-[2px] bg-asta" style={{ width: `${(v.peso / massimo) * 100}%` }} />
+                <i className={`block h-full min-w-[3px] rounded-[2px] ${v.genere === 'non-spiegato' ? 'tratteggio' : 'bg-asta'}`} style={{ width: `${(v.peso / massimo) * 100}%` }} />
               </span>
             </>
           );
@@ -43,7 +43,7 @@ export function Elenco({ nodo, sistema, scelto, scegli, liberi, ref }: Props) {
             <li key={v.id ?? v.chiave ?? v.genere} className="riga-pigra">
               {v.id == null
                 ? <div className={forma}>{dentro}</div>
-                : <button type="button" data-voce={v.id} aria-current={scelto === v.id || undefined} onClick={() => scegli(v)} className={`${forma} hover:bg-passa aria-[current]:bg-scelta`}>{dentro}</button>}
+                : <button type="button" data-voce={v.id} aria-current={scelto === v.id || undefined} onClick={() => scegli(v)} className={`${forma} hover:bg-passa data-[sopra]:bg-passa aria-[current]:bg-scelta`}>{dentro}</button>}
             </li>
           );
         })}

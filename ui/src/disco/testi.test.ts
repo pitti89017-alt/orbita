@@ -27,7 +27,15 @@ test('ogni stato ha la sua frase', () => {
   expect(dice({ esito: 'annullata' })).toContain('Analisi annullata.');
   expect(dice({ esito: { errore: 'Permission denied' } })).toBe('L’analisi non è riuscita. Il sistema ha risposto: Permission denied');
   expect(dice({ situazione: null, esito: { errore: 'Permission denied' } })).toBe('Non riesco a misurare il disco. Il sistema ha risposto: Permission denied');
-  expect(dice({ situazione: SITUAZIONE, aperta: voce({ nome: 'Scaricati', peso: 48.2e9 }) })).toBe('48,2 GB in Scaricati.');
+  expect(dice({ situazione: SITUAZIONE, aperta: voce({ nome: 'Scaricati', peso: 48.2e9, file: 1234, cartelle: 1 }) })).toBe('48,2 GB in Scaricati. 1.234 file in 1 cartella.');
+});
+
+test('di una cartella letta a metà si dice che pesa più di così', () => {
+  const nota = (x: object) => frase({ situazione: SITUAZIONE, corsa: null, esito: null, aperta: voce({ file: 3, cartelle: 0, ...x }) }, ORA).nota;
+  expect(nota({})).toBe('3 file.');
+  expect(nota({ lettura: 'in-parte' })).toBe('3 file. Letta solo in parte: pesa più di così.');
+  // Di una parte protetta del disco si sa solo il peso: niente «0 file».
+  expect(nota({ genere: 'volume', file: 0 })).toBe('');
 });
 
 test('annullando resta l’analisi di prima, e si dice', () => {

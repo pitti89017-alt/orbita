@@ -1,14 +1,23 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type FocusEvent, lazy, type MouseEvent as Clic, type PointerEvent, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Icona } from '../icone';
+import { albero, inElenco, type Nodo } from '../mappa/nodo';
+import { peso } from '../misure';
 import * as motore from '../motore';
 import type { StatoAnalisi } from './analisi';
-import { Conto } from './Conto';
+import { aperture, clicRipetuto, type Poi } from './aperture';
+import { Dettagli } from './Dettagli';
 import { Elenco } from './Elenco';
 import { Avanza, Frase } from './Frase';
+import type { Forma, Maniglia, Veduta } from './Mappa';
 import { Percorso } from './Percorso';
 import { Permesso } from './Permesso';
 import { Scheda } from './Scheda';
 import { avviso, frase, intero, mancaPermesso, nomeVoce } from './testi';
+
+// Il 3D pesa più di tutto il resto: arriva subito dopo la prima immagine, così l'avvio resta veloce.
+const Mappa = lazy(() => import('./Mappa'));
+/** Quanti livelli di cartelle servono alla mappa. */
+const STRATI = 5;
 
 export function Disco({ stato }: { stato: StatoAnalisi }) {
   const { situazione: s, corsa, esito, rileggi, analizza, pausa, annulla } = stato;
@@ -17,49 +26,50 @@ export function Disco({ stato }: { stato: StatoAnalisi }) {
   const [ramo, setRamo] = useState<motore.Ramo | null>(null);
   const [scelta, setScelta] = useState<motore.VoceVista | null>(null);
   const [guasto, setGuasto] = useState<string | null>(null);
-  const [spiega, setSpiega] = useState(false);
+  const [foglio, setFoglio] = useState<'dettagli' | 'permesso' | null>(null);
   const [zitto, setZitto] = useState(false);
+  const [voluta, setVoluta] = useState<Forma>(formaRicordata);
+  const [senza3D, setSenza3D] = useState(false);
+  const forma = senza3D ? 'rettangoli' : voluta;
   const elenco = useRef<HTMLUListElement>(null);
-  /** Conta le richieste: se ne parte un'altra, la risposta vecchia non vale più. */
-  const richiesta = useRef(0);
+  const mappa = useRef<Maniglia>(null);
   /** Dove rimettere il fuoco della tastiera quando arriva il nuovo elenco: su una voce, o sulla prima. */
-  const fuoco = useRef<number | 'prima' | null>(null);
+  const fuoco = useRef<Poi['fuoco']>(undefined);
 
-  const vai = useCallback((id: number, poi: number | 'prima' | null = null) => {
-    const mia = ++richiesta.current;
-    fuoco.current = poi;
-    motore.ramo(id, 1).then(
-      r => {
-        if (mia !== richiesta.current) return;
-        setRamo(r);
-        setScelta(null);
-        setGuasto(null);
-      },
-      e => mia === richiesta.current && setGuasto(String(e)),
-    );
-  }, []);
+  const [chiedi] = useState(() => aperture(
+    id => motore.ramo(id, STRATI),
+    (r, poi) => {
+      fuoco.current = poi.fuoco;
+      setRamo(r);
+      setScelta(r.nodo.figli.find(f => f.id !== null && f.id === poi.scegli) ?? null);
+      setGuasto(null);
+    },
+    setGuasto,
+  ));
+  const [ripetuto] = useState(clicRipetuto);
+  const vai = (id: number, poi?: Poi) => (ramo?.nodo.id === id ? setScelta(null) : chiedi(id, poi));
 
   // Ogni analisi ha i suoi numeri: quando ne arriva un'altra si riparte dal disco.
   useEffect(() => {
     setRamo(null);
     setScelta(null);
-    if (analisi) vai(analisi.radice);
-  }, [analisi?.quando, analisi?.radice, vai]);
+    if (analisi) chiedi(analisi.radice);
+  }, [analisi?.quando, analisi?.radice, chiedi]);
 
   useEffect(() => {
     const dove = fuoco.current;
-    fuoco.current = null;
-    if (dove === null) return;
+    fuoco.current = undefined;
+    if (dove === undefined) return;
     const riga = dove === 'prima' ? null : elenco.current?.querySelector<HTMLElement>(`[data-voce="${dove}"]`);
     (riga ?? elenco.current?.querySelector('button'))?.focus();
   }, [ramo]);
 
+  const sopra = corsa ? undefined : ramo?.strada.at(-2);
   const su = useCallback(() => {
     if (corsa || !ramo) return;
-    const sopra = ramo.strada.at(-2);
     if (scelta) setScelta(null);
-    else if (sopra) vai(sopra.id, ramo.nodo.id);
-  }, [corsa, ramo, scelta, vai]);
+    else if (sopra) chiedi(sopra.id, { fuoco: ramo.nodo.id ?? undefined });
+  }, [corsa, ramo, scelta, sopra, chiedi]);
 
   useEffect(() => {
     const tasto = (e: KeyboardEvent) => {
@@ -72,8 +82,26 @@ export function Disco({ stato }: { stato: StatoAnalisi }) {
   }, [su]);
 
   const scegli = (v: motore.VoceVista) => {
-    if (v.haFigli) vai(v.id!, 'prima');
+    if (v.haFigli) vai(v.id!, { fuoco: 'prima' });
     else setScelta(scelta?.id === v.id ? null : v);
+  };
+  /** Un blocco della mappa può stare più in fondo dell'elenco: un file si mostra nella sua cartella. */
+  const dallaMappa = (n: Nodo) => {
+    if (n.haFigli) return vai(n.id!);
+    const riga = ramo?.nodo.figli.find(f => f.id === n.id);
+    if (riga) scegli(riga);
+    else if (n.su?.id != null) vai(n.su.id, { scegli: n.id! });
+  };
+  // Le righe possono essere cinquecento: accenderne una non deve ridisegnarle tutte.
+  const accendi = (n: Nodo | null) => {
+    elenco.current?.querySelector('[data-sopra]')?.removeAttribute('data-sopra');
+    const id = inElenco(n)?.id;
+    if (id != null) elenco.current?.querySelector(`[data-voce="${id}"]`)?.setAttribute('data-sopra', '');
+  };
+  const indica = (e: PointerEvent | FocusEvent) => {
+    const riga = (e.target as Element).closest('[data-voce]');
+    if (e.type === 'focus' && !riga?.matches(':focus-visible')) return;
+    mappa.current?.evidenzia(riga ? Number(riga.getAttribute('data-voce')) : null);
   };
 
   const finita = corsa ? null : analisi;
@@ -83,42 +111,70 @@ export function Disco({ stato }: { stato: StatoAnalisi }) {
   const striscia = corsa ? null : avviso(s?.avviso ?? null);
   const manca = !!finita && mancaPermesso(finita.letteMale, sistema);
   const protette = finita?.letteMale.protette ?? 0;
-  const lette = corsa?.avanza?.gruppi.filter(g => g[1] > 0).sort((a, b) => b[1] - a[1]).map(gruppoInLettura) ?? [];
+  const gruppi = corsa?.avanza?.gruppi;
+  const lette = useMemo(() => gruppi?.filter(g => g[1] > 0).map(gruppoInLettura) ?? [], [gruppi]);
+
+  const veduta = useMemo((): Veduta | null => {
+    const radice = (nodo: motore.VoceVista) => albero(nodo, v => nomeVoce(v, sistema));
+    if (!s) return null;
+    // L'analisi salvata si sta aprendo: la mappa aspetta i suoi numeri.
+    if (!corsa && analisi) return ramo && { radice: radice(ramo.nodo), intero: ramo.nodo.genere === 'disco' ? Math.max(analisi.capienza, analisi.liberi + ramo.nodo.peso) : ramo.nodo.peso };
+    return { radice: radice(discoInLettura(lette)), intero: s.capienza, usati: s.usati };
+  }, [s, corsa === null, analisi, ramo, lette, sistema]);
+  const scrivi = (b: number, sotto: string) => <><b>{peso(b)}</b><span>{sotto}</span></>;
+  const cambia = (f: Forma) => {
+    setVoluta(f);
+    ricorda(f);
+  };
 
   return (
-    <>
+    <div className="contents" onClickCapture={(e: Clic) => ripetuto(e) && e.stopPropagation()}>
       <h1 className="sr-only">{aperta ? nomeVoce(aperta, sistema) : 'Disco'}</h1>
       <p role="status" className="sr-only">{`${testo.forte} ${testo.piano}`}</p>
-      <header className="flex min-h-[66px] flex-none items-center justify-end gap-2.5 px-6 pt-3.5 pb-2 pr-[18px]">
+      <header className="relative z-2 flex min-h-[66px] flex-none items-center justify-end gap-2.5 px-6 pt-3.5 pb-2 pr-[18px] max-[559px]:flex-wrap">
         {pronta && <Percorso strada={pronta.strada} sistema={sistema} vai={id => vai(id)} />}
+        {s && (
+          <div role="group" aria-label="Tipo di mappa" className="scelte">
+            <button type="button" aria-label="Anelli" title={senza3D ? 'La scheda grafica di questo computer non regge gli anelli' : 'Anelli'} disabled={senza3D} aria-pressed={forma === 'anelli'} onClick={() => cambia('anelli')}><Icona nome="anelli" /></button>
+            <button type="button" aria-label="Rettangoli" title="Rettangoli" aria-pressed={forma === 'rettangoli'} onClick={() => cambia('rettangoli')}><Icona nome="rettangoli" /></button>
+          </div>
+        )}
         {finita && !(esito && esito !== 'annullata') && <button type="button" className="bottone" onClick={analizza}><Icona nome="aggiorna" />Analizza di nuovo</button>}
       </header>
       {striscia && <Striscia testo={striscia} />}
       {manca && !zitto && (
         <Striscia testo={`macOS non ha lasciato leggere ${protette === 1 ? 'una cartella protetta' : `${intero(protette)} cartelle protette`}. Il loro peso è dentro “Non spiegato”.`}>
-          <button type="button" className="bottone" onClick={() => setSpiega(true)}>Come dare il permesso</button>
+          <button type="button" className="bottone" onClick={() => setFoglio('permesso')}>Come dare il permesso</button>
           <button type="button" aria-label="Nascondi avviso" onClick={() => setZitto(true)} className="grid size-[34px] flex-none place-items-center rounded-full hover:bg-passa"><Icona nome="chiudi" /></button>
         </Striscia>
       )}
-      <div className={`grid min-h-0 flex-1 max-[719px]:block ${finita || lette.length ? 'grid-cols-[minmax(0,1fr)_332px] max-[1279px]:grid-cols-[minmax(0,1fr)_288px]' : ''}`}>
-        <div role="group" aria-label="Riepilogo" tabIndex={0} className="flex min-h-0 flex-col gap-7 overflow-y-auto rounded-[10px] px-6 pt-1.5 pb-6 -outline-offset-2">
-          <Frase testo={testo}>
-            {corsa ? (
-              <>
-                <button type="button" className="bottone" onClick={pausa}>{corsa.pausa ? 'Riprendi' : 'Pausa'}</button>
-                <button type="button" className="bottone" onClick={annulla}>Annulla</button>
-              </>
-            ) : !s ? esito && <button type="button" className="bottone" onClick={rileggi}>Riprova</button>
-              : (!analisi || (esito && esito !== 'annullata')) && <button type="button" className="bottone-primo" onClick={analizza}>{esito && esito !== 'annullata' ? 'Riprova' : 'Analizza il disco'}</button>}
-          </Frase>
-          {corsa && s && <Avanza a={corsa.avanza} usati={s.usati} />}
-          {guasto && <p role="alert" className="text-attento">{guasto}</p>}
-          {finita && (aperta
-            ? <Scheda voce={aperta} analisi={finita} sistema={sistema} />
-            : <Conto analisi={finita} sistema={sistema} permesso={manca && zitto ? () => setSpiega(true) : null} />)}
+      <div className={`grid min-h-0 flex-1 max-[719px]:block max-[719px]:overflow-y-auto ${finita || lette.length ? 'grid-cols-[minmax(0,1fr)_332px] max-[1023px]:grid-cols-[minmax(0,1fr)_288px]' : ''}`}>
+        <div className="-mt-[34px] flex min-h-0 flex-col overflow-x-clip overflow-y-auto max-[719px]:mt-0 max-[719px]:overflow-visible">
+          {s ? (
+            <Suspense fallback={<div className="tela" />}>
+              <Mappa ref={mappa} forma={forma} veduta={veduta} scelta={scelta?.id ?? null} punta={accendi} scegli={dallaMappa} caduta={() => setSenza3D(true)}>
+                {sopra && pronta ? <button type="button" onClick={su} className="centro">{scrivi(pronta.nodo.peso, 'Torna su')}</button>
+                  : (corsa || !analisi || pronta) && <p className="centro">{corsa ? scrivi(corsa.avanza?.occupata ?? 0, 'letti') : scrivi(pronta ? pronta.nodo.peso : s.usati, 'usati')}</p>}
+              </Mappa>
+            </Suspense>
+          ) : <div className="tela" />}
+          <div className="pointer-events-none relative z-1 flex min-h-[124px] flex-none flex-col justify-end gap-4 px-6 pt-1.5 pb-6 [&>*>*]:pointer-events-auto">
+            <Frase testo={testo}>
+              {corsa ? (
+                <>
+                  <button type="button" className="bottone" onClick={pausa}>{corsa.pausa ? 'Riprendi' : 'Pausa'}</button>
+                  <button type="button" className="bottone" onClick={annulla}>Annulla</button>
+                </>
+              ) : !s ? esito && <button type="button" className="bottone" onClick={rileggi}>Riprova</button>
+                : !analisi || (esito && esito !== 'annullata') ? <button type="button" className="bottone-primo" onClick={analizza}>{esito && esito !== 'annullata' ? 'Riprova' : 'Analizza il disco'}</button>
+                : pronta && <button type="button" className="bottone" onClick={() => setFoglio('dettagli')}>Dettagli</button>}
+            </Frase>
+            {corsa && s && <Avanza a={corsa.avanza} usati={s.usati} />}
+            {guasto && <p role="alert" className="text-attento">{guasto}</p>}
+          </div>
         </div>
         {pronta && (
-          <div className="mb-[18px] flex min-h-0 flex-col border-l border-riga max-[719px]:border-t max-[719px]:border-l-0">
+          <div onPointerOver={indica} onPointerLeave={() => mappa.current?.evidenzia(null)} onFocus={indica} className="mb-[18px] flex min-h-0 flex-col border-l border-riga max-[719px]:border-t max-[719px]:border-l-0">
             <div className="min-h-0 flex-1 overflow-y-auto pt-1 pr-3.5 pb-2.5 pl-3" key={pronta.nodo.id}>
               <Elenco ref={elenco} nodo={pronta.nodo} sistema={sistema} scelto={scelta?.id ?? null} scegli={scegli} liberi={aperta ? null : finita.liberi} />
             </div>
@@ -133,13 +189,31 @@ export function Disco({ stato }: { stato: StatoAnalisi }) {
         {lette.length > 0 && (
           <div className="mb-[18px] border-l border-riga pt-1 pr-3.5 pl-3 max-[719px]:border-l-0">
             <h2 className="px-3 pb-1 text-[13px] text-tenue">Letto finora</h2>
-            <Elenco nodo={{ genere: 'disco', chiave: 'disco', nome: '', figli: lette }} sistema={sistema} scelto={null} scegli={() => {}} liberi={null} />
+            <Elenco nodo={{ genere: 'disco', chiave: 'disco', nome: '', figli: lette.toSorted((a, b) => b.peso - a.peso) }} sistema={sistema} scelto={null} scegli={() => {}} liberi={null} />
           </div>
         )}
       </div>
-      {spiega && <Permesso chiudi={() => setSpiega(false)} />}
-    </>
+      {foglio === 'dettagli' && finita && <Dettagli voce={aperta} analisi={finita} sistema={sistema} permesso={manca ? () => setFoglio('permesso') : null} chiudi={() => setFoglio(f => (f === 'dettagli' ? null : f))} />}
+      {foglio === 'permesso' && <Permesso chiudi={() => setFoglio(null)} />}
+    </div>
   );
+}
+
+/** La scelta tra anelli e rettangoli resta sul computer, nella memoria della finestra. */
+const RICORDO = 'forma-della-mappa';
+function formaRicordata(): Forma {
+  try {
+    return localStorage.getItem(RICORDO) === 'rettangoli' ? 'rettangoli' : 'anelli';
+  } catch {
+    return 'anelli';
+  }
+}
+function ricorda(f: Forma) {
+  try {
+    localStorage.setItem(RICORDO, f);
+  } catch {
+    // Senza memoria la scelta vale finché la finestra è aperta.
+  }
 }
 
 /** Durante l'analisi di un gruppo si sa solo il peso: non si può ancora aprire. */
@@ -147,8 +221,11 @@ const gruppoInLettura = ([chiave, peso]: [string, number]): motore.VoceVista => 
   id: null, genere: 'gruppo', chiave, nome: '', peso, logica: 0, condivisa: 0, file: 0, cartelle: 0, soloCloud: 0, modificata: null, lettura: null, elementi: 0, haFigli: false, figli: [],
 });
 
+/** I gruppi letti finora, nell'ordine del motore: se cambiassero posto mentre crescono, la mappa salterebbe. */
+const discoInLettura = (figli: motore.VoceVista[]): motore.VoceVista => ({ ...gruppoInLettura(['disco', figli.reduce((s, f) => s + f.peso, 0)]), genere: 'disco', figli });
+
 const Striscia = ({ testo, children }: { testo: string; children?: ReactNode }) => (
-  <div className="mx-[18px] mb-2 flex flex-none flex-wrap items-center gap-3 rounded-xl bg-passa py-2.5 pr-2.5 pl-4 inset-ring inset-ring-riga">
+  <div className="relative z-2 mx-[18px] mb-2 flex flex-none flex-wrap items-center gap-3 rounded-xl bg-passa py-2.5 pr-2.5 pl-4 inset-ring inset-ring-riga">
     <Icona nome="avviso" className="size-[18px] text-attento" />
     <p className="min-w-[200px] flex-1">{testo}</p>
     {children}

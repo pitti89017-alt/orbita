@@ -5,7 +5,7 @@ import { Icona } from './icone';
 import { peso } from './misure';
 import * as motore from './motore';
 
-// La mappa 3D pesa più di tutto il resto: si carica solo se si aprono le prove, così l'avvio resta veloce.
+// Le prove servono di rado: si caricano solo quando si aprono.
 const Prove = lazy(() => import('./prove/Prove'));
 type Pagina = 'disco' | 'prove';
 
