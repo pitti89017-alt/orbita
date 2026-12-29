@@ -67,7 +67,8 @@ pub fn sincronizzato(via: &Path) -> io::Result<bool> {
     let mut valore = None;
     // SAFETY: la chiave è una costante di sistema, e la sua documentazione dice che il valore è un NSNumber: si controlla comunque.
     unsafe { url.getResourceValue_forKey_error(&mut valore, NSURLIsUbiquitousItemKey) }.map_err(|e| io::Error::other(e.localizedDescription().to_string()))?;
-    Ok(valore.and_then(|v| v.downcast::<NSNumber>().ok()).is_some_and(|n| n.boolValue()))
+    // Senza un valore non è un no: per un file che non c'è macOS non dà né l'uno né l'altro.
+    valore.and_then(|v| v.downcast::<NSNumber>().ok()).map(|n| n.boolValue()).ok_or_else(|| io::ErrorKind::Unsupported.into())
 }
 
 /// La cartella dei file temporanei che macOS dà a questo utente, dentro «/var/folders».
