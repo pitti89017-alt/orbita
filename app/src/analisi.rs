@@ -258,7 +258,7 @@ mod prove {
         }
         fn leggi(&self, c: &Path, f: &mut dyn FnMut(Voce)) -> io::Result<()> {
             let peso = self.pesa.load(Relaxed) * MB;
-            let voce = |nome: &str, tipo, peso| Voce { nome: nome.into(), tipo, logica: peso, occupata: peso, modificata: 0, id: None, nomi: 1, solo_cloud: false, clone: None };
+            let voce = |nome: &str, tipo, peso| Voce { nome: nome.into(), tipo, logica: peso, occupata: peso, modificata: 0, id: None, nomi: 1, solo_cloud: false, clone: None, privata: None };
             if c.components().count() < 4 {
                 f(voce("dentro", Tipo::Cartella, 0));
             }

@@ -30,6 +30,7 @@ export default function Prove({ prima }: { prima: motore.Pronta | null }) {
   const [r, setR] = useState<Risultati>(() => ({ ...(tenuto ? JSON.parse(tenuto) : VUOTI), avvioMs: prima?.avvioMs ?? null, passi: prima?.passi ?? [], riposo: prima?.riposo ?? [] }));
   const [avanza, setAvanza] = useState<(motore.Avanzamento & { ms: number }) | null>(null);
   const [errore, setErrore] = useState<string | null>(null);
+  const [pulizia, setPulizia] = useState<motore.Pulizia | null>();
   const cornice = useRef<HTMLDivElement>(null);
   const mappa = useRef<Disco3D | null>(null);
   const pronto = useRef<Promise<Banco> | null>(null);
@@ -39,6 +40,7 @@ export default function Prove({ prima }: { prima: motore.Pronta | null }) {
     let chiusa = false;
     const inizio = performance.now();
     motore.computer().then(computer => chiusa || setR(r => ({ ...r, computer })), e => chiusa || setErrore(String(e)));
+    motore.pulizia().then(p => chiusa || setPulizia(p), () => {});
     try {
       const disco = new Disco3D({ nomi: true, perso: () => setErrore('La scheda grafica ha smesso di rispondere: la mappa 3D non si può misurare.') });
       mappa.current = disco;
@@ -115,7 +117,7 @@ export default function Prove({ prima }: { prima: motore.Pronta | null }) {
             macOS protegge alcune cartelle e Orbita non le ha contate. Per farle contare: Impostazioni di Sistema, Privacy e sicurezza, Accesso completo al disco, attiva Orbita, riaprila e ripeti le prove. Qualcuna può restare protetta anche così.
           </p>
         )}
-        {fase === 'finito' && <Copia testo={testo(r)} />}
+        {fase === 'finito' && <Copia testo={testo(r, pulizia)} />}
       </section>
       <figure className="flex min-h-[360px] min-w-0 flex-col bg-pannello">
         <div ref={cornice} role="img" aria-label={disegnato?.vero ? 'Mappa 3D del tuo disco' : 'Mappa 3D di prova con dati inventati'} className="relative min-h-0 flex-1 [&>canvas]:absolute [&>canvas]:inset-0 [&>canvas]:size-full" />

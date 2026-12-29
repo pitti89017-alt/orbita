@@ -1,0 +1,70 @@
+[[regola]]
+id = "chrome-windows"
+versione = 1
+sistema = "windows"
+livello = "verde"
+nome = "Cache di Chrome"
+chi = "Google Chrome"
+# Su Windows le cache stanno nella stessa cartella di password e cookie: si prendono solo loro.
+dove = ["{locale}/Google/Chrome/User Data/*/Cache", "{locale}/Google/Chrome/User Data/*/Code Cache"]
+se_tolgo = "Le pagine già viste si ricaricano dalla rete. Password, cookie e cronologia restano."
+app = ["chrome.exe"]
+fonte = "https://github.com/chromium/chromium/blob/main/docs/user_data_dir.md"
+
+[[regola]]
+id = "firefox-windows"
+versione = 1
+sistema = "windows"
+livello = "verde"
+nome = "Cache di Firefox"
+chi = "Firefox"
+dove = ["{locale}/Mozilla/Firefox/Profiles/*/cache2"]
+se_tolgo = "Le pagine già viste si ricaricano dalla rete. Password, cookie e cronologia restano."
+app = ["firefox.exe"]
+fonte = "https://github.com/mozilla-firefox/firefox/blob/main/netwerk/cache2/CacheFileIOManager.cpp"
+
+[[regola]]
+id = "npm-windows"
+versione = 1
+sistema = "windows"
+livello = "verde"
+nome = "Cache di npm"
+chi = "npm"
+dove = ["{locale}/npm-cache/_cacache"]
+se_tolgo = "I pacchetti si scaricano di nuovo quando servono."
+fonte = "https://github.com/npm/cli/blob/latest/docs/lib/content/commands/npm-cache.md"
+
+[[regola]]
+id = "pip-windows"
+versione = 1
+sistema = "windows"
+livello = "verde"
+nome = "Cache di pip"
+chi = "pip"
+dove = ["{locale}/pip/Cache"]
+se_tolgo = "I pacchetti si scaricano di nuovo quando servono."
+fonte = "https://github.com/pypa/pip/blob/main/docs/html/topics/caching.md"
+
+[[regola]]
+id = "temporanei-windows"
+versione = 1
+sistema = "windows"
+livello = "verde"
+nome = "File temporanei"
+chi = "Windows e app"
+dove = ["{temporanei}/*"]
+fermo_da_giorni = 7
+se_tolgo = "Le app li ricreano se servono. Qui ci sono solo quelli fermi da almeno una settimana."
+fonte = "https://github.com/MicrosoftDocs/sdk-api/blob/docs/sdk-api-src/content/fileapi/nf-fileapi-gettemppath2w.md"
+
+[[regola]]
+id = "crash-windows"
+versione = 1
+sistema = "windows"
+livello = "verde"
+nome = "Rapporti di crash"
+chi = "Varie app"
+dove = ["{locale}/CrashDumps/*"]
+fermo_da_giorni = 30
+se_tolgo = "Perdi i dettagli di errori passati."
+fonte = "https://github.com/MicrosoftDocs/win32/blob/docs/desktop-src/wer/collecting-user-mode-dumps.md"

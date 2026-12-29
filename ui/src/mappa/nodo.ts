@@ -11,17 +11,21 @@ export type Nodo = {
   ignoto: boolean;
   /** Dentro c'è altro, anche se il motore non l'ha mandato perché è troppo piccolo per vederlo. */
   haFigli: boolean;
-  /** Livello che la mappa può accendere: `g` si ricrea da solo, `y` da controllare. Le voci vere lo avranno con la pulizia. */
+  /** Livello che la mappa può accendere: `g` si ricrea da solo, `y` da controllare. */
   accende: 'g' | 'y' | null;
   figli: Nodo[];
   su: Nodo | null;
   profondo: number;
 };
 
+/** Una cartella si accende se quello che contiene è tutto dello stesso colore, a parte qualche briciola. */
+const accende = ({ livello, verdi, gialli, peso }: VoceVista) =>
+  livello === 'verde' ? 'g' : livello === 'giallo' ? 'y' : !peso ? null : verdi >= peso * 0.995 ? 'g' : gialli >= peso * 0.995 ? 'y' : null;
+
 /** Il ramo mandato dal motore, pronto per la mappa. Restano le stesse voci e lo stesso ordine dell'elenco. */
 export function albero(v: VoceVista, nome: (v: VoceVista) => string, su: Nodo | null = null): Nodo {
   const n: Nodo = {
-    id: v.id, nome: nome(v), peso: v.peso, ignoto: v.genere === 'non-spiegato', haFigli: v.haFigli, accende: null, figli: [], su, profondo: su ? su.profondo + 1 : 0,
+    id: v.id, nome: nome(v), peso: v.peso, ignoto: v.genere === 'non-spiegato', haFigli: v.haFigli, accende: accende(v), figli: [], su, profondo: su ? su.profondo + 1 : 0,
   };
   n.figli = v.figli.map(f => albero(f, nome, n));
   return n;

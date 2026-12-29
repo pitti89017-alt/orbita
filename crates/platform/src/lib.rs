@@ -1,8 +1,10 @@
 //! Contratto comune ai due sistemi: come si legge una cartella, senza mai modificarla.
 
 mod disco;
+mod identita;
 
 pub use disco::{Dettagli, Disco, Ruolo, Volume};
+pub use identita::{Guardata, guarda_normale};
 use std::{ffi::OsString, fs, io, path::Path, time::{Duration, UNIX_EPOCH}};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,6 +40,18 @@ pub struct Voce {
     pub solo_cloud: bool,
     /// Copie con lo stesso codice, sullo stesso volume, occupano lo spazio una volta sola.
     pub clone: Option<u64>,
+    /// Byte che tornano davvero se il file si elimina: quelli divisi con copie e istantanee restano occupati.
+    /// Manca se il sistema non lo dice, o se chi legge non l'ha chiesto.
+    pub privata: Option<u64>,
+}
+
+/// Un programma aperto.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Aperta {
+    /// Come lo chiama chi lo usa.
+    pub nome: String,
+    /// Su Mac il nome interno, su Windows quello del file.
+    pub chi: String,
 }
 
 /// Il primo errore incontrato leggendo le voci di una cartella: le altre voci passano lo stesso, e alla fine si dice.
@@ -111,7 +125,7 @@ fn da_metadati(nome: OsString, m: &fs::Metadata) -> Voce {
         Err(prima) => -(prima.duration().as_secs() as i64),
     });
     let (occupata, id, nomi, solo_cloud) = del_sistema(m);
-    Voce { nome, tipo, logica: m.len(), occupata, modificata, id, nomi, solo_cloud, clone: None }
+    Voce { nome, tipo, logica: m.len(), occupata, modificata, id, nomi, solo_cloud, clone: None, privata: None }
 }
 
 #[cfg(unix)]

@@ -1,19 +1,32 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useAnalisi } from './disco/analisi';
 import { Disco } from './disco/Disco';
-import { Icona } from './icone';
+import { Icona, type NomeIcona } from './icone';
 import { peso } from './misure';
 import * as motore from './motore';
+import { Pulizia } from './pulizia/Pulizia';
+import { usePulizia } from './pulizia/stato';
 
 // Le prove servono di rado: si caricano solo quando si aprono.
 const Prove = lazy(() => import('./prove/Prove'));
-type Pagina = 'disco' | 'prove';
+type Pagina = 'disco' | 'pulizia' | 'prove';
 
 export function App() {
   const [pagina, setPagina] = useState<Pagina>('disco');
   const [prima, setPrima] = useState<motore.Pronta | null>(null);
   const stato = useAnalisi();
   const s = stato.situazione;
+  const pulizia = usePulizia(s?.analisi ?? null);
+  /** Si cambia pagina con un pulsante che sta dentro la pagina: sparisce con lei, e il fuoco passa al nuovo titolo. */
+  const daDentro = useRef(false);
+  const porta = (p: Pagina) => () => {
+    daDentro.current = true;
+    setPagina(p);
+  };
+  useEffect(() => {
+    if (daDentro.current) document.querySelector<HTMLElement>('main h1')?.focus();
+    daDentro.current = false;
+  }, [pagina]);
 
   useEffect(() => {
     // Il primo fotogramma è sullo schermo quando arriva il secondo.
@@ -32,6 +45,7 @@ export function App() {
     <div className="grid h-full grid-cols-[186px_minmax(0,1fr)] max-[999px]:grid-cols-[62px_minmax(0,1fr)]">
       <nav aria-label="Sezioni" className="flex min-w-0 flex-col px-2.5 pt-3 pb-[18px]">
         <Sezione nome="Disco" icona="disco" piena="discoPieno" qui={pagina === 'disco'} vai={() => setPagina('disco')} />
+        <Sezione nome="Pulizia" icona="pulizia" piena="puliziaPiena" qui={pagina === 'pulizia'} vai={() => setPagina('pulizia')} accanto={!stato.corsa && pulizia.verdi ? peso(pulizia.verdi) : ''} />
         <Sezione nome="Prove tecniche" icona="prove" piena="provePieno" qui={pagina === 'prove'} vai={() => setPagina('prove')} ferma={!!stato.corsa} />
         {s && (
           <div className="mt-auto grid gap-px px-2.5 tabular-nums max-[999px]:sr-only">
@@ -44,14 +58,16 @@ export function App() {
         )}
       </nav>
       <main className="corpo mt-2.5 mr-2.5 mb-2.5 flex min-h-0 min-w-0 flex-col overflow-hidden">
-        {pagina === 'disco' ? <Disco stato={stato} /> : <Suspense><Prove prima={prima} /></Suspense>}
+        {pagina === 'disco' ? <Disco stato={stato} pulizia={pulizia} inPulizia={porta('pulizia')} />
+          : pagina === 'pulizia' ? <Pulizia stato={stato} pulizia={pulizia} alDisco={porta('disco')} />
+          : <Suspense><Prove prima={prima} /></Suspense>}
       </main>
     </div>
   );
 }
 
-type Voce = { nome: string; icona: 'disco' | 'prove'; piena: 'discoPieno' | 'provePieno'; qui: boolean; vai: () => void; ferma?: boolean };
-const Sezione = ({ nome, icona, piena, qui, vai, ferma }: Voce) => (
+type Voce = { nome: string; icona: NomeIcona; piena: NomeIcona; qui: boolean; vai: () => void; ferma?: boolean; /** I byte che si ricreano da soli, già scritti. */ accanto?: string };
+const Sezione = ({ nome, icona, piena, qui, vai, ferma, accanto }: Voce) => (
   <button
     type="button"
     title={ferma ? 'Disponibile quando l’analisi è finita' : nome}
@@ -61,5 +77,6 @@ const Sezione = ({ nome, icona, piena, qui, vai, ferma }: Voce) => (
     className="flex h-[38px] w-full items-center gap-[11px] rounded-[10px] px-2.5 text-tenue enabled:hover:text-testo disabled:opacity-50 aria-[current]:bg-scelta aria-[current]:text-testo max-[999px]:justify-center max-[999px]:px-0"
   >
     <Icona nome={qui ? piena : icona} /><span className="whitespace-nowrap max-[999px]:sr-only">{nome}</span>
+    {accanto && <span className="ml-auto text-[13px] whitespace-nowrap text-luce-testo tabular-nums max-[999px]:sr-only">{accanto}<span className="sr-only"> si ricreano da soli</span></span>}
   </button>
 );

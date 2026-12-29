@@ -63,21 +63,29 @@ export const contiene = (v: Pick<VoceVista, 'file' | 'cartelle'>) =>
   v.file || v.cartelle ? quanti(v.file, 'file', 'file') + (v.cartelle ? ` in ${quanti(v.cartelle, 'cartella', 'cartelle')}` : '') : '';
 
 export type Frase = { forte: string; piano: string; nota: string };
-type Momento = { situazione: Situazione | null; corsa: Corsa | null; esito: Esito; aperta: VoceVista | null };
+/** Cosa si accende nella mappa: `g` quello che si ricrea da solo, `y` quello da controllare. */
+export type Luce = 'g' | 'y';
+type Momento = { situazione: Situazione | null; corsa: Corsa | null; esito: Esito; qui: VoceVista | null; luce: Luce };
 
-export function frase({ situazione: s, corsa, esito, aperta }: Momento, ora = new Date()): Frase {
+export function frase({ situazione: s, corsa, esito, qui, luce }: Momento, ora = new Date()): Frase {
   const dice = (forte: string, piano = '', nota = '') => ({ forte, piano, nota });
   const errore = esito && esito !== 'annullata' ? `Il sistema ha risposto: ${esito.errore}` : '';
   if (corsa) return corsa.pausa ? dice('In pausa.', 'Riprendi quando vuoi.') : dice('Leggo il disco.', 'Non tocco niente.');
   if (!s) return errore ? dice('Non riesco a misurare il disco.', '', errore) : dice('');
   if (errore) return dice('L’analisi non è riuscita.', '', errore);
   if (!s.analisi) return dice('Cosa occupa il disco?', `${peso(s.usati)} ancora da leggere.`, esito ? `Analisi annullata. ${PROMESSA}` : PROMESSA);
-  if (aperta) return dice(peso(aperta.peso), `in ${nomeVoce(aperta, s.sistema)}.`, [contiene(aperta) && `${contiene(aperta)}.`, lettura(aperta.lettura, s.sistema)].filter(Boolean).join(' '));
+
   const dopo = s.usati - s.analisi.conto.usati;
-  const nota = esito
-    ? 'Nuova analisi annullata. Questa è quella di prima.'
-    : Math.abs(dopo) >= 1e9 ? `Da allora ${cambio(dopo)}. Analizza di nuovo per vedere dove.` : '';
-  return dice(`${peso(s.liberi)} liberi.`, `Analisi fatta ${quando(s.analisi.quando, ora)}.`, nota);
+  const cartella = qui && qui.genere !== 'disco' ? qui : null;
+  const fatta = `Analisi fatta ${quando(s.analisi.quando, ora)}.`;
+  const nota = cartella ? [contiene(cartella) && `${contiene(cartella)}.`, lettura(cartella.lettura, s.sistema)]
+    : [esito ? 'Nuova analisi annullata. Questa è quella di prima.' : Math.abs(dopo) >= 1e9 ? `Da allora ${cambio(dopo)}. Analizza di nuovo per vedere dove.` : ''];
+  // La data dell'analisi c'è sempre: se il posto grande serve per altro, sta qui sotto.
+  const sotto = (cartella ? nota : [fatta, ...nota]).filter(Boolean).join(' ');
+  if (qui && luce === 'y') return qui.gialli ? dice(`${peso(qui.gialli)} da controllare.`, 'Decidi tu, uno per uno.', sotto) : dice('Qui non c’è niente da controllare.', '', sotto);
+  if (qui?.verdi) return dice(`${peso(qui.verdi)} da liberare.`, qui.verdi > qui.peso * 0.995 ? 'Le app li ricreano da sole.' : 'Il resto resta dov’è.', sotto);
+  if (cartella) return dice(peso(cartella.peso), `in ${nomeVoce(cartella, s.sistema)}.`, sotto);
+  return dice(`${peso(s.liberi)} liberi.`, fatta, nota.join(''));
 }
 
 /** Con l'Accesso completo al disco la cartella personale si legge tutta: quelle che restano chiuse altrove non le apre nessun permesso. */

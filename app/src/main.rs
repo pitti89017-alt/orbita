@@ -1,12 +1,17 @@
-//! Orbita. In questa tappa legge il disco e mostra dove va lo spazio: non cancella e non modifica niente.
+//! Orbita. In questa versione legge il disco e mostra dove va lo spazio e cosa si potrebbe togliere: non sposta, non cancella e non modifica niente.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod analisi;
 mod consumi;
+mod pulizia;
 
 use analisi::{Analista, AnalisiVista, Avanzamento, Situazione, con_avanzamento};
 use consumi::Consumi;
-use orbita_core::{Controllo, Luoghi, Progresso, Ramo, analizza, disco_di_sistema, lavoratori, lettore_del_sistema, prepara};
+use orbita_core::{
+    Controllo, Luoghi, Progresso, Ramo, analizza, disco_di_sistema, lavoratori, lettore_del_sistema, prepara,
+    pulizia::{Adesso, Posti, Protetti},
+};
+use pulizia::{Pulizia, VoceAnteprima};
 use serde::Serialize;
 use std::{
     sync::{
@@ -243,6 +248,23 @@ fn via(a: State<'_, Analista>, id: u32) -> Option<String> {
     a.vista()?.via(id)
 }
 
+/// Cosa si può togliere, secondo l'ultima analisi. Vuoto se non ce n'è una.
+#[tauri::command]
+async fn pulizia(app: AppHandle) -> Result<Option<Pulizia>, String> {
+    in_disparte(move || Ok(app.state::<Analista>().vista().map(|v| pulizia::elenco(&v)))).await
+}
+
+/// Riguarda sul disco le voci scelte e dice cosa succederebbe togliendole. Non tocca niente. Risponde vuoto se è stata annullata.
+#[tauri::command]
+async fn anteprima(app: AppHandle, analisi: i64, scelti: Vec<u32>) -> Result<Option<Vec<VoceAnteprima>>, String> {
+    let a = app.clone();
+    una_alla_volta(&app, move |controllo| {
+        let posti = Posti::del_sistema().map_err(|e| e.to_string())?;
+        pulizia::anteprima(a.state::<Analista>().vista().as_deref(), analisi, &scelti, &Protetti::del_sistema(&posti), &Adesso::del_sistema(), controllo)
+    })
+    .await
+}
+
 #[tauri::command]
 fn pausa(s: State<'_, Stato>, si: bool) {
     if let Some(c) = &*apri(&s.scansione) {
@@ -318,7 +340,8 @@ fn main() {
             a_riposo: AtomicBool::new(false),
         })
         .invoke_handler(tauri::generate_handler![
-            pronta, situazione, analizza_disco, ramo, via, pausa, annulla, computer, consumi, scansiona, riposa, tieni
+            pronta, situazione, analizza_disco, ramo, via, pausa, annulla, computer, consumi, scansiona, riposa, tieni, pulizia,
+            anteprima
         ])
         .setup(|app| {
             segna(app.handle(), "Programma partito");

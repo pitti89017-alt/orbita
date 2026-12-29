@@ -14,6 +14,8 @@
     "allow-consumi",
     "allow-scansiona",
     "allow-riposa",
-    "allow-tieni"
+    "allow-tieni",
+    "allow-pulizia",
+    "allow-anteprima"
   ]
 }

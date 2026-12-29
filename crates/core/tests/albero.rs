@@ -3,7 +3,7 @@ use orbita_platform::{Lettore, Tipo, Voce};
 use std::{ffi::OsStr, io, path::Path};
 
 fn voce(nome: &str, tipo: Tipo, peso: u64) -> Voce {
-    Voce { nome: nome.into(), tipo, logica: peso, occupata: peso, modificata: 5, id: None, nomi: 1, solo_cloud: false, clone: None }
+    Voce { nome: nome.into(), tipo, logica: peso, occupata: peso, modificata: 5, id: None, nomi: 1, solo_cloud: false, clone: None, privata: None }
 }
 
 fn leggi(l: &dyn Lettore, thread: usize) -> (Albero, Totali) {

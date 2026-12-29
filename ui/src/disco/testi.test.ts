@@ -1,10 +1,13 @@
 import { expect, test } from 'vitest';
 import { peso } from '../misure';
 import { cause, frase, mancaPermesso, nomeVisibile, nomeVoce, quando } from './testi';
+import type { VoceVista } from '../motore';
 import { ANALISI, SITUAZIONE, voce } from './finti';
 
 const ORA = new Date(2026, 11, 28, 16, 0);
 const secondi = (...d: [number, number, number, number, number]) => new Date(...d).getTime() / 1000;
+
+const DISCO = voce({ genere: 'disco', chiave: 'disco', peso: 308e9 });
 
 test('la_data_dell_analisi_si_vede', () => {
   expect(quando(secondi(2026, 11, 28, 14, 32), ORA)).toBe('oggi alle 14:32');
@@ -14,12 +17,12 @@ test('la_data_dell_analisi_si_vede', () => {
   // L'orologio del computer è andato indietro: niente «tra tre giorni», si scrive la data.
   expect(quando(secondi(2026, 11, 31, 8, 0), ORA)).toBe('il 31 dicembre alle 08:00');
 
-  const f = frase({ situazione: { ...SITUAZIONE, analisi: { ...ANALISI, quando: secondi(2026, 11, 27, 9, 5) } }, corsa: null, esito: null, aperta: null }, ORA);
+  const f = frase({ situazione: { ...SITUAZIONE, analisi: { ...ANALISI, quando: secondi(2026, 11, 27, 9, 5) } }, corsa: null, esito: null, qui: DISCO, luce: 'g' }, ORA);
   expect([f.forte, f.piano]).toEqual(['186,4 GB liberi.', 'Analisi fatta ieri alle 09:05.']);
 });
 
 test('ogni stato ha la sua frase', () => {
-  const base = { situazione: { ...SITUAZIONE, analisi: null }, corsa: null, esito: null, aperta: null };
+  const base = { situazione: { ...SITUAZIONE, analisi: null }, corsa: null, esito: null, qui: null, luce: 'g' as const };
   const dice = (x: object) => Object.values(frase({ ...base, ...x }, ORA)).filter(Boolean).join(' ');
   expect(dice({})).toBe('Cosa occupa il disco? 308,0 GB ancora da leggere. Orbita legge nomi e dimensioni dei file, non il contenuto. Non elimina niente.');
   expect(dice({ corsa: { avanza: null, pausa: false } })).toBe('Leggo il disco. Non tocco niente.');
@@ -27,11 +30,28 @@ test('ogni stato ha la sua frase', () => {
   expect(dice({ esito: 'annullata' })).toContain('Analisi annullata.');
   expect(dice({ esito: { errore: 'Permission denied' } })).toBe('L’analisi non è riuscita. Il sistema ha risposto: Permission denied');
   expect(dice({ situazione: null, esito: { errore: 'Permission denied' } })).toBe('Non riesco a misurare il disco. Il sistema ha risposto: Permission denied');
-  expect(dice({ situazione: SITUAZIONE, aperta: voce({ nome: 'Scaricati', peso: 48.2e9, file: 1234, cartelle: 1 }) })).toBe('48,2 GB in Scaricati. 1.234 file in 1 cartella.');
+  expect(dice({ situazione: SITUAZIONE, qui: voce({ nome: 'Scaricati', peso: 48.2e9, file: 1234, cartelle: 1 }) })).toBe('48,2 GB in Scaricati. 1.234 file in 1 cartella.');
+});
+
+test('la frase dice quanto si può liberare, con i numeri veri', () => {
+  const dice = (qui: Partial<VoceVista>, luce: 'g' | 'y' = 'g') => {
+    const f = frase({ situazione: { ...SITUAZIONE, analisi: { ...ANALISI, quando: secondi(2026, 11, 27, 9, 5) } }, corsa: null, esito: null, luce, qui: voce({ ...DISCO, ...qui }) }, ORA);
+    return [f.forte, f.piano, f.nota];
+  };
+  const cartella = { genere: 'cartella', chiave: null, nome: 'Caches', peso: 5e9, file: 9, cartelle: 0 } as const;
+  // La data dell'analisi non sparisce: si sposta sotto.
+  expect(dice({ verdi: 32.7e9, gialli: 4e9 })).toEqual(['32,7 GB da liberare.', 'Il resto resta dov’è.', 'Analisi fatta ieri alle 09:05.']);
+  expect(dice({ ...cartella, verdi: 2e9 })).toEqual(['2,0 GB da liberare.', 'Il resto resta dov’è.', '9 file.']);
+  expect(dice({ ...cartella, verdi: 5e9 })).toEqual(['5,0 GB da liberare.', 'Le app li ricreano da sole.', '9 file.']);
+  expect(dice({ verdi: 32.7e9, gialli: 4e9 }, 'y')).toEqual(['4,0 GB da controllare.', 'Decidi tu, uno per uno.', 'Analisi fatta ieri alle 09:05.']);
+  expect(dice({ verdi: 32.7e9 }, 'y')).toEqual(['Qui non c’è niente da controllare.', '', 'Analisi fatta ieri alle 09:05.']);
+  // Dove non c'è niente da liberare resta la frase di sempre.
+  expect(dice({ gialli: 4e9 })).toEqual(['186,4 GB liberi.', 'Analisi fatta ieri alle 09:05.', '']);
+  expect(dice({ ...cartella, gialli: 5e9 })[0]).toBe('5,0 GB');
 });
 
 test('di una cartella letta a metà si dice che pesa più di così', () => {
-  const nota = (x: object) => frase({ situazione: SITUAZIONE, corsa: null, esito: null, aperta: voce({ file: 3, cartelle: 0, ...x }) }, ORA).nota;
+  const nota = (x: object) => frase({ situazione: SITUAZIONE, corsa: null, esito: null, luce: 'g', qui: voce({ file: 3, cartelle: 0, ...x }) }, ORA).nota;
   expect(nota({})).toBe('3 file.');
   expect(nota({ lettura: 'in-parte' })).toBe('3 file. Letta solo in parte: pesa più di così.');
   // Di una parte protetta del disco si sa solo il peso: niente «0 file».
@@ -39,12 +59,12 @@ test('di una cartella letta a metà si dice che pesa più di così', () => {
 });
 
 test('annullando resta l’analisi di prima, e si dice', () => {
-  expect(frase({ situazione: SITUAZIONE, corsa: null, esito: 'annullata', aperta: null }, ORA).nota).toBe('Nuova analisi annullata. Questa è quella di prima.');
+  expect(frase({ situazione: SITUAZIONE, corsa: null, esito: 'annullata', qui: DISCO, luce: 'g' }, ORA).nota).toBe('Nuova analisi annullata. Questa è quella di prima.');
 });
 
 test('se il disco è cambiato dopo l’analisi si dice di quanto', () => {
   const dopo = { ...SITUAZIONE, liberi: SITUAZIONE.liberi - 9e9, usati: SITUAZIONE.usati + 9e9 };
-  expect(frase({ situazione: dopo, corsa: null, esito: null, aperta: null }, ORA).nota).toBe('Da allora lo spazio usato è aumentato di 9,0 GB. Analizza di nuovo per vedere dove.');
+  expect(frase({ situazione: dopo, corsa: null, esito: null, qui: DISCO, luce: 'g' }, ORA).nota).toBe('Da allora lo spazio usato è aumentato di 9,0 GB. Analizza di nuovo per vedere dove.');
 });
 
 test('i nomi difficili si vedono e non cambiano il testo intorno', () => {

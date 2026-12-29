@@ -1,8 +1,10 @@
-import { type FocusEvent, lazy, type MouseEvent as Clic, type PointerEvent, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type FocusEvent, lazy, type MouseEvent as Clic, type PointerEvent, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Icona } from '../icone';
 import { albero, inElenco, type Nodo } from '../mappa/nodo';
 import { peso } from '../misure';
 import * as motore from '../motore';
+import type { StatoPulizia } from '../pulizia/stato';
+import { LIVELLI } from '../pulizia/testi';
 import type { StatoAnalisi } from './analisi';
 import { aperture, clicRipetuto, type Poi } from './aperture';
 import { Dettagli } from './Dettagli';
@@ -12,7 +14,8 @@ import type { Forma, Maniglia, Veduta } from './Mappa';
 import { Percorso } from './Percorso';
 import { Permesso } from './Permesso';
 import { Scheda } from './Scheda';
-import { avviso, frase, intero, mancaPermesso, nomeVoce } from './testi';
+import { Striscia } from './Striscia';
+import { avviso, frase, intero, type Luce, mancaPermesso, nomeVoce } from './testi';
 
 // Il 3D pesa più di tutto il resto e, mentre si prepara, ferma la pagina: parte quando la prima immagine è già sullo schermo.
 const Mappa = lazy(async () => {
@@ -22,7 +25,7 @@ const Mappa = lazy(async () => {
 /** Quanti livelli di cartelle servono alla mappa. */
 const STRATI = 5;
 
-export function Disco({ stato }: { stato: StatoAnalisi }) {
+export function Disco({ stato, pulizia, inPulizia }: { stato: StatoAnalisi; pulizia: StatoPulizia; inPulizia: () => void }) {
   const { situazione: s, corsa, esito, rileggi, analizza, pausa, annulla } = stato;
   const analisi = s?.analisi ?? null;
   const sistema = s?.sistema ?? '';
@@ -33,6 +36,7 @@ export function Disco({ stato }: { stato: StatoAnalisi }) {
   const [zitto, setZitto] = useState(false);
   const [voluta, setVoluta] = useState<Forma>(formaRicordata);
   const [senza3D, setSenza3D] = useState(false);
+  const [luce, setLuce] = useState<Luce>('g');
   const forma = senza3D ? 'rettangoli' : voluta;
   const elenco = useRef<HTMLUListElement>(null);
   const mappa = useRef<Maniglia>(null);
@@ -110,7 +114,8 @@ export function Disco({ stato }: { stato: StatoAnalisi }) {
   const finita = corsa ? null : analisi;
   const pronta = finita && ramo;
   const aperta = pronta && pronta.nodo.genere !== 'disco' ? pronta.nodo : null;
-  const testo = useMemo(() => frase({ situazione: s, corsa, esito, aperta }), [s, corsa, esito, aperta]);
+  const testo = useMemo(() => frase({ situazione: s, corsa, esito, qui: pronta ? pronta.nodo : null, luce }), [s, corsa, esito, pronta, luce]);
+  const accese = pronta ? pronta.nodo[luce === 'g' ? 'verdi' : 'gialli'] : 0;
   const striscia = corsa ? null : avviso(s?.avviso ?? null);
   const manca = !!finita && mancaPermesso(finita.letteMale, sistema);
   const protette = finita?.letteMale.protette ?? 0;
@@ -132,7 +137,7 @@ export function Disco({ stato }: { stato: StatoAnalisi }) {
 
   return (
     <div className="contents" onClickCapture={(e: Clic) => ripetuto(e) && e.stopPropagation()}>
-      <h1 className="sr-only">{aperta ? nomeVoce(aperta, sistema) : 'Disco'}</h1>
+      <h1 tabIndex={-1} className="sr-only">{aperta ? nomeVoce(aperta, sistema) : 'Disco'}</h1>
       <p role="status" className="sr-only">{`${testo.forte} ${testo.piano}`}</p>
       <header className="relative z-2 flex min-h-[66px] flex-none items-center justify-end gap-2.5 px-6 pt-3.5 pb-2 pr-[18px] max-[559px]:flex-wrap">
         {pronta && <Percorso strada={pronta.strada} sistema={sistema} vai={id => vai(id)} />}
@@ -156,13 +161,14 @@ export function Disco({ stato }: { stato: StatoAnalisi }) {
         <div className={`${striscia || (manca && !zitto) ? '' : '-mt-[34px]'} flex min-h-0 flex-col overflow-x-clip overflow-y-auto max-[719px]:mt-0 max-[719px]:overflow-visible`}>
           {s ? (
             <Suspense fallback={<div className="tela" />}>
-              <Mappa ref={mappa} forma={forma} veduta={veduta} scelta={scelta?.id ?? null} punta={accendi} scegli={dallaMappa} caduta={() => setSenza3D(true)}>
+              <Mappa ref={mappa} forma={forma} veduta={veduta} luce={luce} scelta={scelta?.id ?? null} punta={accendi} scegli={dallaMappa} caduta={() => setSenza3D(true)}>
                 {sopra && pronta ? <button type="button" onClick={su} className="centro">{scrivi(pronta.nodo.peso, 'Torna su')}</button>
                   : (corsa || !analisi || pronta) && <p className="centro">{corsa ? scrivi(corsa.avanza?.occupata ?? 0, 'letti') : scrivi(pronta ? pronta.nodo.peso : s.usati, 'usati')}</p>}
               </Mappa>
             </Suspense>
           ) : <div className="tela" />}
-          <div className="pointer-events-none relative z-1 flex min-h-[124px] flex-none flex-col justify-end gap-4 px-6 pt-1.5 pb-6 [&>*>*]:pointer-events-auto">
+          <div className="pointer-events-none relative z-1 flex min-h-[124px] flex-none flex-col justify-end gap-4 px-6 pt-1.5 pb-6">
+            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
             <Frase testo={testo}>
               {corsa ? (
                 <>
@@ -171,21 +177,35 @@ export function Disco({ stato }: { stato: StatoAnalisi }) {
                 </>
               ) : !s ? esito && <button type="button" className="bottone" onClick={rileggi}>Riprova</button>
                 : !analisi || (esito && esito !== 'annullata') ? <button type="button" className="bottone-primo" onClick={analizza}>{esito && esito !== 'annullata' ? 'Riprova' : 'Analizza il disco'}</button>
-                : pronta && <button type="button" className="bottone" onClick={() => setFoglio('dettagli')}>Dettagli</button>}
+                : pronta && (
+                  <>
+                    {accese > 0 && <button type="button" className={luce === 'g' ? 'bottone-primo' : 'bottone'} onClick={inPulizia}>Guardali in Pulizia</button>}
+                    <button type="button" className="bottone" onClick={() => setFoglio('dettagli')}>Dettagli</button>
+                  </>
+                )}
             </Frase>
+            {pronta && !!pulizia.letto?.voci.length && (
+              <div className="pointer-events-auto flex items-center gap-2.5 text-tenue">
+                <span aria-hidden="true">Accendi</span>
+                <div role="group" aria-label="Cosa accendere nella mappa" className="scelte">
+                  {(['g', 'y'] as const).map(l => <button key={l} type="button" className="px-[13px] whitespace-nowrap" aria-pressed={luce === l} onClick={() => setLuce(l)}>{LIVELLI[l === 'g' ? 'verde' : 'giallo'].nome}</button>)}
+                </div>
+              </div>
+            )}
+            </div>
             {corsa && s && <Avanza a={corsa.avanza} usati={s.usati} />}
-            {guasto && <p role="alert" className="text-attento">{guasto}</p>}
+            {guasto && <p role="alert" className="pointer-events-auto text-attento">{guasto}</p>}
           </div>
         </div>
         {pronta && (
           <div onPointerOver={indica} onPointerLeave={() => mappa.current?.evidenzia(null)} onFocus={indica} className="mb-[18px] flex min-h-0 flex-col border-l border-riga max-[719px]:border-t max-[719px]:border-l-0">
             <div className="min-h-0 flex-1 overflow-y-auto pt-1 pr-3.5 pb-2.5 pl-3" key={pronta.nodo.id}>
-              <Elenco ref={elenco} nodo={pronta.nodo} sistema={sistema} scelto={scelta?.id ?? null} scegli={scegli} liberi={aperta ? null : finita.liberi} />
+              <Elenco ref={elenco} nodo={pronta.nodo} sistema={sistema} scelto={scelta?.id ?? null} scegli={scegli} liberi={aperta ? null : finita.liberi} luce={luce} />
             </div>
             {scelta && (
               <section aria-label="Voce scelta" className="mr-4 ml-3.5 max-h-[62%] flex-none overflow-y-auto border-t border-riga px-2 pt-4">
                 <h3 className="mb-2.5 text-base leading-tight font-medium tracking-[-0.015em] [overflow-wrap:anywhere] select-text"><bdi>{nomeVoce(scelta, sistema)}</bdi></h3>
-                <Scheda voce={scelta} analisi={finita} sistema={sistema} stretta />
+                <Scheda voce={scelta} analisi={finita} sistema={sistema} pulizia={pulizia.trova.get(scelta.id!)} stretta />
               </section>
             )}
           </div>
@@ -197,7 +217,7 @@ export function Disco({ stato }: { stato: StatoAnalisi }) {
           </div>
         )}
       </div>
-      {foglio === 'dettagli' && finita && <Dettagli voce={aperta} analisi={finita} sistema={sistema} permesso={manca ? () => setFoglio('permesso') : null} chiudi={() => setFoglio(f => (f === 'dettagli' ? null : f))} />}
+      {foglio === 'dettagli' && finita && <Dettagli voce={aperta} pulizia={pulizia.trova.get(aperta?.id ?? -1)} analisi={finita} sistema={sistema} permesso={manca ? () => setFoglio('permesso') : null} chiudi={() => setFoglio(f => (f === 'dettagli' ? null : f))} />}
       {foglio === 'permesso' && <Permesso chiudi={() => setFoglio(null)} />}
     </div>
   );
@@ -222,16 +242,8 @@ function ricorda(f: Forma) {
 
 /** Durante l'analisi di un gruppo si sa solo il peso: non si può ancora aprire. */
 const gruppoInLettura = ([chiave, peso]: [string, number]): motore.VoceVista => ({
-  id: null, genere: 'gruppo', chiave, nome: '', peso, logica: 0, condivisa: 0, file: 0, cartelle: 0, soloCloud: 0, modificata: null, lettura: null, elementi: 0, haFigli: false, figli: [],
+  id: null, genere: 'gruppo', chiave, nome: '', peso, logica: 0, condivisa: 0, file: 0, cartelle: 0, soloCloud: 0, modificata: null, lettura: null, livello: null, verdi: 0, gialli: 0, elementi: 0, haFigli: false, figli: [],
 });
 
 /** I gruppi letti finora, nell'ordine del motore: se cambiassero posto mentre crescono, la mappa salterebbe. */
 const discoInLettura = (figli: motore.VoceVista[]): motore.VoceVista => ({ ...gruppoInLettura(['disco', figli.reduce((s, f) => s + f.peso, 0)]), genere: 'disco', figli });
-
-const Striscia = ({ testo, children }: { testo: string; children?: ReactNode }) => (
-  <div className="relative z-2 mx-[18px] mb-2 flex flex-none flex-wrap items-center gap-3 rounded-xl bg-passa py-2.5 pr-2.5 pl-4 inset-ring inset-ring-riga">
-    <Icona nome="avviso" className="size-[18px] text-attento" />
-    <p className="min-w-[200px] flex-1">{testo}</p>
-    {children}
-  </div>
-);

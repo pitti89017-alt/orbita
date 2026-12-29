@@ -5,7 +5,7 @@ import { nomeVoce } from './testi';
 
 export const Percorso = ({ strada, sistema, vai }: { strada: Ramo['strada']; sistema: string; vai: (id: number) => void }) => (
   <nav aria-label="Percorso" className="-ml-[7px] min-w-0 flex-1 overflow-x-auto">
-    <ol className="flex items-center">
+    <ol role="list" className="flex items-center">
       {strada.map((p, i) => {
         const nome = nomeVoce(p, sistema);
         const qui = i === strada.length - 1;

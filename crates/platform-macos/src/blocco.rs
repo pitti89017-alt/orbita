@@ -22,6 +22,8 @@ pub const COMUNI: u32 = RESTITUITI | ERRORE | NOME | DISCO | TIPO | MODIFICA | B
 pub const CLONE: u32 = 0x100;
 pub const SEGNI: u32 = 0x200;
 pub const ESTESI: u32 = CLONE | SEGNI;
+/// Quanto tornerebbe libero. Costa di più, quindi si chiede solo per quello che si sta per togliere.
+pub const PRIVATA: u32 = 0x8;
 pub const DI_CARTELLA: u32 = CARTELLA_MONTATA;
 pub const DI_FILE: u32 = FILE_NOMI | FILE_LOGICA | FILE_OCCUPATA;
 
@@ -47,7 +49,7 @@ pub fn interpreta(mut dati: &[u8], quante: usize, per_ogni: &mut dyn FnMut(Voce)
 }
 
 /// Una voce e il suo codice d'errore, 0 se si è letta bene.
-fn una(dati: &[u8]) -> Option<(Voce, u32)> {
+pub fn una(dati: &[u8]) -> Option<(Voce, u32)> {
     let mut c = Cursore(dati, 4);
     let [comuni, _, cartella, file, estesi] = [c.u32()?, c.u32()?, c.u32()?, c.u32()?, c.u32()?];
     // Gli attributi presenti sono sempre in quest'ordine; quelli assenti non occupano spazio.
@@ -69,6 +71,7 @@ fn una(dati: &[u8]) -> Option<(Voce, u32)> {
     let nomi = if file & FILE_NOMI != 0 { c.u32()? } else { 0 };
     let logica = if file & FILE_LOGICA != 0 { c.u64()? } else { 0 };
     let occupata = if file & FILE_OCCUPATA != 0 { c.u64()? } else { 0 };
+    let privata = if estesi & PRIVATA != 0 { Some(c.u64()?) } else { None };
     let codice = if estesi & CLONE != 0 { c.u64()? } else { 0 };
     let segni = if estesi & SEGNI != 0 { c.u64()? } else { 0 };
     // Il codice da solo c'è per ogni file: conta solo se il disco dice che lo spazio può essere diviso.
@@ -81,7 +84,7 @@ fn una(dati: &[u8]) -> Option<(Voce, u32)> {
         T_COLLEGAMENTO => Tipo::Collegamento,
         _ => Tipo::Altro,
     };
-    Some((Voce { nome: come_nome(nome), tipo, logica, occupata, modificata, id, nomi, solo_cloud: bandiere & SF_DATALESS != 0, clone }, errore))
+    Some((Voce { nome: come_nome(nome), tipo, logica, occupata, modificata, id, nomi, solo_cloud: bandiere & SF_DATALESS != 0, clone, privata }, errore))
 }
 
 /// Su macOS i nomi sono sequenze di byte: si tengono identici, anche se non fossero testo valido.
@@ -176,6 +179,22 @@ mod prove {
         for taglio in 0..con_estesi("a", 1, 1).len() - 8 {
             assert!(tutte(&con_estesi("a", 1, 1)[..taglio], 1).is_none(), "taglio {taglio}");
         }
+    }
+
+    #[test]
+    fn quanto_torna_libero_viene_prima_del_codice_di_copia() {
+        let mut dati = con_estesi("copia.mov", 77, PUO_DIVIDERE_LO_SPAZIO);
+        dati[20..24].copy_from_slice(&(ESTESI | PRIVATA).to_ne_bytes());
+        let distanza = i32::from_ne_bytes(dati[24..28].try_into().unwrap());
+        dati[24..28].copy_from_slice(&(distanza + 8).to_ne_bytes());
+        // Gli attributi vanno in ordine di numero: questo sta prima degli altri due.
+        let qui = 24 + distanza as usize - 16;
+        dati.splice(qui..qui, 1234_u64.to_ne_bytes());
+        let l = dati.len() as u32;
+        dati[..4].copy_from_slice(&l.to_ne_bytes());
+        let v = &tutte(&dati, 1).unwrap()[0];
+        assert_eq!((v.nome.to_str(), v.privata, v.clone), (Some("copia.mov"), Some(1234), Some(77)));
+        assert_eq!(tutte(&con_estesi("a", 1, 1), 1).unwrap()[0].privata, None);
     }
 
     fn tutte(dati: &[u8], quante: usize) -> Option<Vec<Voce>> {

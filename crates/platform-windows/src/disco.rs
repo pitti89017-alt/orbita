@@ -29,7 +29,7 @@ pub fn cartelle_note() -> io::Result<(Vec<PathBuf>, Vec<PathBuf>)> {
     Ok((programmi, vec![OsString::from_wide(&windows()?).into()]))
 }
 
-fn nota(quale: &GUID) -> Option<PathBuf> {
+pub fn nota(quale: &GUID) -> Option<PathBuf> {
     let mut via = null_mut();
     // SAFETY: `via` è nostra. Se la chiamata riesce punta a un testo che finisce con zero.
     let esito = unsafe { SHGetKnownFolderPath(quale, 0, null_mut(), &mut via) };

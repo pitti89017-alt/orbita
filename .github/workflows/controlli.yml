@@ -52,7 +52,7 @@ jobs:
         working-directory: ui
         run: npm ci && npm test && npm run build
       - name: Test del motore e dell'app
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
       - name: Avvisi
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 

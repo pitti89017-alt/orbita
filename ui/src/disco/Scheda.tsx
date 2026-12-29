@@ -1,10 +1,16 @@
 import { useEffect, useState } from 'react';
 import { peso } from '../misure';
 import * as motore from '../motore';
+import type { Voce } from '../pulizia/elenco';
+import { Livello } from '../pulizia/Livello';
+import { seSiToglie } from '../pulizia/testi';
+import { type Riga, Righe } from './Righe';
 import { contiene, data, lettura, nomeVisibile, nonSpiegato, quanti } from './testi';
 
+type Props = { voce: motore.VoceVista; analisi: motore.Analisi; sistema: string; stretta?: boolean; /** Cosa ne dice la pulizia, se si può togliere. */ pulizia?: Voce };
+
 /** Tutto quello che si sa di una voce. `stretta`: ogni nome sta sopra il suo valore. */
-export function Scheda({ voce: v, analisi, sistema, stretta }: { voce: motore.VoceVista; analisi: motore.Analisi; sistema: string; stretta?: boolean }) {
+export function Scheda({ voce: v, analisi, sistema, stretta, pulizia }: Props) {
   const [via, setVia] = useState<string | null>(null);
   useEffect(() => {
     let vale = true;
@@ -20,25 +26,20 @@ export function Scheda({ voce: v, analisi, sistema, stretta }: { voce: motore.Vo
   const perche = v.logica < v.peso
     ? 'Occupa di più perché il disco assegna lo spazio a blocchi interi.'
     : v.condivisa || v.soloCloud ? '' : 'Occupa di meno perché una parte è compressa o vuota.';
-  const righe: [nome: string, valore: string, nota?: string][] = [];
+  const righe: Riga[] = pulizia ? [['Cos’è', pulizia.cosa ?? pulizia.nome], ['Creato da', pulizia.chi]] : [];
   if (v.haFigli || v.genere === 'cartella') righe.push(['Contiene', contiene(v) || 'Niente']);
   if (diverse) righe.push([v.genere === 'file' ? 'Dimensione' : 'Dimensione dei file', peso(v.logica), perche]);
   if (v.condivisa) righe.push(['Copie', peso(v.condivisa), 'Non occupano altro spazio: lo dividono con l’originale.']);
   if (v.soloCloud) righe.push(['Solo nel cloud', quanti(v.soloCloud, 'file', 'file'), 'Orbita non li scarica.']);
   if (v.modificata) righe.push([v.genere === 'file' ? 'Modificato' : 'Modificata', data(v.modificata)]);
   if (via) righe.push(['Dove si trova', nomeVisibile(via)]);
+  if (pulizia) righe.push(...seSiToglie(pulizia));
   const avviso = lettura(v.lettura, sistema);
   return (
     <div className="grid gap-3">
+      {v.livello && <Livello quale={v.livello} />}
       {avviso && <p>{avviso}</p>}
-      <dl className={`grid gap-x-4 ${stretta ? 'gap-y-2.5 pb-1' : 'grid-cols-[auto_minmax(0,1fr)] gap-y-1.5'}`}>
-        {righe.map(([nome, valore, nota]) => (
-          <div key={nome} className={stretta ? '' : 'col-span-2 grid grid-cols-subgrid'}>
-            <dt className="text-tenue">{nome}</dt>
-            <dd className="tabular-nums [overflow-wrap:anywhere] select-text"><bdi>{valore}</bdi>{nota && <span className="block text-[13px] text-tenue">{nota}</span>}</dd>
-          </div>
-        ))}
-      </dl>
+      <Righe righe={righe} stretta={stretta} />
     </div>
   );
 }

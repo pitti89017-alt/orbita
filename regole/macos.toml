@@ -1,0 +1,109 @@
+[[regola]]
+id = "chrome-mac"
+versione = 1
+sistema = "macos"
+livello = "verde"
+nome = "Cache di Chrome"
+chi = "Google Chrome"
+dove = ["{cache}/Google/Chrome/*/Cache", "{cache}/Google/Chrome/*/Code Cache"]
+se_tolgo = "Le pagine già viste si ricaricano dalla rete. Password, cookie e cronologia restano."
+app = ["com.google.Chrome"]
+fonte = "https://github.com/chromium/chromium/blob/main/docs/user_data_dir.md"
+
+[[regola]]
+id = "firefox-mac"
+versione = 1
+sistema = "macos"
+livello = "verde"
+nome = "Cache di Firefox"
+chi = "Firefox"
+dove = ["{cache}/Firefox/Profiles/*/cache2"]
+se_tolgo = "Le pagine già viste si ricaricano dalla rete. Password, cookie e cronologia restano."
+app = ["org.mozilla.firefox"]
+fonte = "https://github.com/mozilla-firefox/firefox/blob/main/netwerk/cache2/CacheFileIOManager.cpp"
+
+[[regola]]
+id = "npm-mac"
+versione = 1
+sistema = "macos"
+livello = "verde"
+nome = "Cache di npm"
+chi = "npm"
+dove = ["{personale}/.npm/_cacache"]
+se_tolgo = "I pacchetti si scaricano di nuovo quando servono."
+fonte = "https://github.com/npm/cli/blob/latest/docs/lib/content/commands/npm-cache.md"
+
+[[regola]]
+id = "pip-mac"
+versione = 1
+sistema = "macos"
+livello = "verde"
+nome = "Cache di pip"
+chi = "pip"
+dove = ["{cache}/pip"]
+se_tolgo = "I pacchetti si scaricano di nuovo quando servono."
+fonte = "https://github.com/pypa/pip/blob/main/docs/html/topics/caching.md"
+
+[[regola]]
+id = "homebrew"
+versione = 1
+sistema = "macos"
+livello = "verde"
+nome = "Cache di Homebrew"
+chi = "Homebrew"
+dove = ["{cache}/Homebrew"]
+se_tolgo = "I programmi installati restano. Se ne reinstalli uno, si scarica di nuovo."
+fonte = "https://github.com/Homebrew/brew/blob/main/docs/Manpage.md"
+
+[[regola]]
+id = "temporanei-mac"
+versione = 1
+sistema = "macos"
+livello = "verde"
+nome = "File temporanei"
+chi = "macOS e app"
+dove = ["{temporanei}/*"]
+tranne = ["com.apple.*", "TemporaryItems"]
+fermo_da_giorni = 7
+se_tolgo = "Le app li ricreano se servono. Qui ci sono solo quelli fermi da almeno una settimana."
+fonte = "https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/MacOSXDirectories/MacOSXDirectories.html"
+
+[[regola]]
+id = "log-mac"
+versione = 1
+sistema = "macos"
+livello = "verde"
+nome = "Log e rapporti di crash"
+chi = "Varie app"
+dove = ["{log}/*", "{log}/DiagnosticReports/*"]
+tranne = ["DiagnosticReports"]
+fermo_da_giorni = 30
+se_tolgo = "Perdi i dettagli di errori passati."
+fonte = "https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/MacOSXDirectories/MacOSXDirectories.html"
+
+[[regola]]
+id = "altre-cache-mac"
+versione = 1
+sistema = "macos"
+livello = "giallo"
+nome = "Cache di un’altra app"
+chi = "L’app con questo nome"
+dove = ["{cache}/*"]
+tranne = ["com.apple.*", "com.orbita.desktop"]
+generica = true
+se_tolgo = "L’app la ricrea alla prossima apertura, che può essere un po’ più lenta."
+fonte = "https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/MacOSXDirectories/MacOSXDirectories.html"
+
+# Gialla: una pagina di Apple che lo dica non si è trovata, solo discussioni nei forum. Questa si conosce
+# dal titolo e dal riassunto di una ricerca, perché il sito non si è lasciato leggere.
+[[regola]]
+id = "xcode-derived-data"
+versione = 1
+sistema = "macos"
+livello = "giallo"
+nome = "Compilazioni di Xcode"
+chi = "Xcode"
+dove = ["{personale}/Library/Developer/Xcode/DerivedData"]
+se_tolgo = "Xcode ricompila i progetti alla prossima apertura."
+app = ["com.apple.dt.Xcode"]
+fonte = "https://developer.apple.com/forums/thread/81265"

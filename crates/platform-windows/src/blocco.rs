@@ -14,11 +14,15 @@ const ETICHETTA: usize = 68;
 const ID: usize = 72;
 const NOME: usize = 88;
 
-const A_CARTELLA: u32 = 0x10;
-const A_REPARSE: u32 = 0x400;
+pub const A_CARTELLA: u32 = 0x10;
+pub const A_REPARSE: u32 = 0x400;
 /// Bit che Windows mette nelle etichette che rimandano a un altro percorso: junction e collegamenti simbolici.
 /// OneDrive e i file compressi usano etichette senza questo bit, e restano file e cartelle normali.
-const RIMANDA_ALTROVE: u32 = 0x2000_0000;
+pub const RIMANDA_ALTROVE: u32 = 0x2000_0000;
+/// Le cartelle sincronizzate e quello che contengono: da `IO_REPARSE_TAG_CLOUD` a `IO_REPARSE_TAG_CLOUD_F`, dove cambia una sola cifra.
+pub const fn della_nuvola(etichetta: u32) -> bool {
+    etichetta & !0xF000 == 0x9000_001A
+}
 /// Secondi tra il 1601, da cui conta Windows, e il 1970.
 const DAL_1601: i64 = 11_644_473_600;
 
@@ -46,6 +50,7 @@ pub fn interpreta(mut dati: &[u8], per_ogni: &mut dyn FnMut(Voce)) -> Option<()>
                 nomi: 0,
                 solo_cloud: cloud_windows(attributi),
                 clone: None,
+                privata: None,
             });
         }
         match u32_a(dati, PROSSIMA)? as usize {
@@ -133,6 +138,18 @@ mod prove {
         ]))
         .unwrap();
         assert_eq!(v.iter().map(|v| v.tipo).collect::<Vec<_>>(), [Tipo::Collegamento, Tipo::Collegamento, Tipo::Cartella]);
+    }
+
+    #[test]
+    fn le_etichette_della_nuvola_sono_sedici() {
+        // La seconda è quella che Windows ha messo davvero su una cartella sincronizzata di prova.
+        for si in [0x9000_001A, 0x9000_301A, 0x9000_601A, 0x9000_F01A] {
+            assert!(della_nuvola(si), "{si:x}");
+        }
+        // Nessuna etichetta, junction, collegamento, file compresso, doppioni di Windows Server, app dello Store.
+        for no in [0, 0xA000_0003, 0xA000_000C, 0x8000_0017, 0x8000_0013, 0x8000_001B] {
+            assert!(!della_nuvola(no), "{no:x}");
+        }
     }
 
     #[test]

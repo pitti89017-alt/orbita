@@ -3,6 +3,7 @@
 mod albero;
 mod conto;
 mod indice;
+pub mod pulizia;
 mod vista;
 #[cfg(not(any(target_os = "macos", windows)))]
 mod linux;
@@ -304,6 +305,7 @@ impl Comune<'_> {
         }
         let mut qui = Totali::default();
         let mut piccoli = Totali::default();
+        let mut piccoli_modificati = 0;
         let mut vuota = true;
         let aggiungi = |nodi: &mut Vec<_>, nome, genere, lettura, totali, modificata| {
             let id = IdNodo(self.prossimo.fetch_add(1, Relaxed));
@@ -327,10 +329,11 @@ impl Comune<'_> {
                 aggiungi(&mut mia.nodi, v.nome.into(), Genere::File, lettura, t, v.modificata);
             } else {
                 piccoli.somma(&t);
+                piccoli_modificati = v.modificata.max(piccoli_modificati);
             }
         });
         if piccoli != Totali::default() {
-            aggiungi(&mut mia.nodi, OsString::new().into(), Genere::AltriFile, Lettura::Completa, piccoli, 0);
+            aggiungi(&mut mia.nodi, OsString::new().into(), Genere::AltriFile, Lettura::Completa, piccoli, piccoli_modificati);
         }
         if let Err(e) = &letta {
             self.progresso.illeggibili.fetch_add(1, Relaxed);

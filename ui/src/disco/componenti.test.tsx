@@ -2,7 +2,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 import { Conto } from './Conto';
 import { Elenco } from './Elenco';
-import { ANALISI, voce } from './finti';
+import { unite } from '../pulizia/elenco';
+import { ANALISI, PULIZIA, voce } from './finti';
+import { Percorso } from './Percorso';
+import { Scheda } from './Scheda';
 
 const niente = () => {};
 const mostraConto = (conto: Partial<typeof ANALISI.conto>, sistema = 'macos') =>
@@ -50,4 +53,30 @@ test('un nome che sembra codice resta un nome', () => {
   expect(html).not.toContain('<img');
   // Quello che non si può aprire non è un pulsante.
   expect(html.match(/<button/g)).toHaveLength(1);
+});
+
+test('la parte accesa si vede nella barra e si sente', () => {
+  const cartella = voce({ figli: [voce({ id: 2, nome: 'Library', livello: null, peso: 10e9, verdi: 4e9, gialli: 1e9 }), voce({ id: 3, nome: 'Foto' })] });
+  const mostra = (luce: 'g' | 'y') => renderToStaticMarkup(<Elenco nodo={cartella} sistema="macos" scelto={null} scegli={niente} liberi={null} luce={luce} />);
+  expect(testo(mostra('g'))).toContain('10,0 GB , di cui 4,0 GB che si ricreano da soli');
+  expect(mostra('g')).toContain('style="width:40%"');
+  expect(testo(mostra('y'))).toContain('10,0 GB , di cui 1,0 GB da controllare');
+  expect(mostra('y')).toContain('style="width:10%"');
+  expect(testo(mostra('g')).match(/di cui/g)).toHaveLength(1);
+});
+
+test('nella mappa una voce che si può togliere dice le stesse cose che in Pulizia', () => {
+  const [chrome] = unite(PULIZIA);
+  const con = (v: Parameters<typeof voce>[0], pulizia?: typeof chrome) => testo(renderToStaticMarkup(<Scheda voce={voce(v)} analisi={ANALISI} sistema="macos" pulizia={pulizia} />));
+  const t = con({ id: 11, nome: 'Cache', livello: 'verde' }, chrome);
+  for (const r of ['Si ricrea da solo', 'Cos’è Cache di Chrome', 'Creato da Google Chrome', 'Se lo togli Le pagine già viste si ricaricano dalla rete.', 'Si recupera? Sì, finché resta nel Cestino.']) expect(t).toContain(r);
+  // Un file dell'utente dice solo di chi è: nessun invito a toglierlo.
+  expect(con({ genere: 'file', haFigli: false })).not.toContain('Se lo togli');
+});
+
+test('gli elenchi restano elenchi per chi ascolta', () => {
+  const html = renderToStaticMarkup(<><Elenco nodo={{ genere: 'cartella', chiave: null, nome: 'Foto', figli: [voce({ nome: 'uno' })] }} sistema="macos" scelto={null} scegli={() => {}} liberi={null} /><Percorso strada={[{ id: 1, chiave: null, nome: 'Foto' }]} sistema="macos" vai={() => {}} /></>);
+  const elenchi = [...html.matchAll(/<[uo]l[^>]*>/g)];
+  expect(elenchi).toHaveLength(2);
+  for (const [e] of elenchi) expect(e).toContain('role="list"');
 });

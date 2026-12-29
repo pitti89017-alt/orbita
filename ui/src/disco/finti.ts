@@ -1,5 +1,5 @@
 /** Dati per i test. Non entrano mai nell'app. */
-import type { Analisi, Situazione, VoceVista } from '../motore';
+import type { Analisi, Pulizia, Situazione, VoceVista } from '../motore';
 
 export const ANALISI: Analisi = {
   quando: 1798468320,
@@ -16,5 +16,20 @@ export const ANALISI: Analisi = {
 export const SITUAZIONE: Situazione = { sistema: 'macos', nome: 'Data', capienza: 494.4e9, liberi: 186.4e9, usati: 308e9, analisi: ANALISI, avviso: null };
 
 export const voce = (v: Partial<VoceVista> = {}): VoceVista => ({
-  id: 1, genere: 'cartella', chiave: null, nome: 'Documenti', peso: 1e9, logica: 1e9, condivisa: 0, file: 10, cartelle: 2, soloCloud: 0, modificata: null, lettura: 'completa', elementi: 0, haFigli: true, figli: [], ...v,
+  id: 1, genere: 'cartella', chiave: null, nome: 'Documenti', peso: 1e9, logica: 1e9, condivisa: 0, file: 10, cartelle: 2, soloCloud: 0, modificata: null, lettura: 'completa', livello: 'rosso', verdi: 0, gialli: 0, elementi: 0, haFigli: true, figli: [], ...v,
 });
+
+export const PULIZIA: Pulizia = {
+  analisi: ANALISI.quando,
+  incompleta: false,
+  regole: [
+    { nome: 'Cache di Chrome', chi: 'Google Chrome', seTolgo: 'Le pagine già viste si ricaricano dalla rete.', livello: 'verde' },
+    { nome: 'File temporanei', chi: 'macOS e app', seTolgo: 'Le app li ricreano se servono.', livello: 'verde' },
+    { nome: 'Pacchetti di un progetto', chi: 'npm', seTolgo: 'Per riaprire il progetto devi reinstallare i pacchetti.', livello: 'giallo' },
+  ],
+  voci: [
+    { id: 11, regola: 0, nome: null, via: '/Users/anna/Library/Caches/Google/Chrome/Default/Cache', peso: 3.1e9, modificata: 1798000000 },
+    { id: 12, regola: 2, nome: 'negozio/node_modules', via: '/Users/anna/Progetti/negozio/node_modules', peso: 2.1e9, modificata: 1770000000 },
+    { id: 13, regola: 1, nome: 'monta\u202eggio.tmp', via: '/private/var/folders/a/T/monta\u202eggio.tmp', peso: 0.4e9, modificata: 1797000000 },
+  ],
+};

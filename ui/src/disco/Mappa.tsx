@@ -4,6 +4,7 @@ import type { Disegno } from '../mappa/disegno';
 import type { Nodo } from '../mappa/nodo';
 import { Rettangoli } from '../mappa/rettangoli';
 import { peso } from '../misure';
+import type { Luce } from './testi';
 
 export type Forma = 'anelli' | 'rettangoli';
 /** Cosa mostrare. `intero` è il peso che vale tutto il giro; con `usati` l'analisi non è finita e `radice` ha i gruppi letti finora. */
@@ -15,6 +16,8 @@ type Props = {
   forma: Forma;
   /** `null`: resta quello che c'è. */
   veduta: Veduta | null;
+  /** Quale livello si accende. */
+  luce: Luce;
   scelta: number | null;
   punta: (n: Nodo | null) => void;
   scegli: (n: Nodo) => void;
@@ -25,12 +28,13 @@ type Props = {
 };
 
 /** La mappa dello spazio. Chi usa la tastiera o un lettore di schermo trova le stesse voci nell'elenco accanto. */
-export default function Mappa({ ref, forma, veduta, scelta, punta, scegli, caduta, children }: Props) {
+export default function Mappa({ ref, forma, veduta, luce, scelta, punta, scegli, caduta, children }: Props) {
   const tela = useRef<HTMLDivElement>(null);
   const cornice = useRef<HTMLDivElement>(null);
   const fumetto = useRef<HTMLDivElement>(null);
   const disegno = useRef<Disegno | null>(null);
   const ultima = useRef<Veduta | null>(null);
+  const accesa = useRef(luce);
   // Il disegno vive più a lungo di un aggiornamento della pagina: chiama sempre le funzioni di adesso.
   const chiama = useRef({ punta, scegli, caduta });
   chiama.current = { punta, scegli, caduta };
@@ -65,6 +69,7 @@ export default function Mappa({ ref, forma, veduta, scelta, punta, scegli, cadut
       return chiama.current.caduta();
     }
     disegno.current = d;
+    d.luce = accesa.current;
     d.attacca(cornice.current!);
     if (ultima.current) mostra(d, ultima.current);
     // Il tema cambia insieme al sistema, anche a finestra aperta.
@@ -77,6 +82,14 @@ export default function Mappa({ ref, forma, veduta, scelta, punta, scegli, cadut
       spiega(null);
     };
   }, [forma]);
+
+  useEffect(() => {
+    accesa.current = luce;
+    const d = disegno.current;
+    if (!d || d.luce === luce) return;
+    d.luce = luce;
+    d.tema();
+  }, [luce]);
 
   useEffect(() => {
     if (!veduta) return;

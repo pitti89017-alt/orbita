@@ -14,6 +14,8 @@ export type Tocchi = {
 /** Quello che anelli e rettangoli sanno fare allo stesso modo: la pagina non sa quale dei due sta usando. */
 export interface Disegno {
   scelto: Nodo | null;
+  /** Quale livello è acceso. Dopo averlo cambiato va chiamato `tema`. */
+  luce: 'g' | 'y';
   attacca(dove: HTMLElement): void;
   chiudi(): void;
   /** Rilegge i colori dalla pagina. */
