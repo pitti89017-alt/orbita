@@ -4,7 +4,7 @@ permissions: { contents: read }
 jobs:
   crea:
     runs-on: ${{ matrix.su }}
-    strategy: { fail-fast: false, matrix: { su: [macos-15, macos-26] } }
+    strategy: { fail-fast: false, matrix: { su: [macos-26] } }
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -23,15 +23,8 @@ jobs:
             mkdir -p finti; printf '#!/bin/bash\nexec /usr/bin/curl -H "Authorization: Bearer $PER_CURL" "$@"\n' > finti/curl; chmod +x finti/curl; export PATH=$PWD/finti:$PATH
           fi
           echo prova-appunti | pbcopy; echo "pbcopy/pbpaste: $(pbpaste)"
-          printf '' | pbcopy; mkfifo tasti
-          giro() { # $1 il tasto da premere quando la firma è negli appunti
-            rm -f esito uscita.txt; ( exec 3<> tasti; script -q uscita.txt /bin/bash prova.sh <&3 >/dev/null 2>&1; echo "esce $?" > esito ) &
-            for i in $(seq 90); do [[ -n "$(pbpaste)" ]] && break; [[ -f esito ]] && { echo USCITO PRIMA; cat esito uscita.txt; exit 1; }; sleep 1; done
-            pbpaste > dagli-appunti; echo "appunti: $(wc -c < dagli-appunti) caratteri"
-            printf "$1" > tasti; sleep 4; cat esito; echo "APPUNTI DOPO: $(pbpaste | wc -c)"; cat uscita.txt
-          }
-          echo "### si interrompe con Ctrl-C"; giro '\003'
-          echo "### fino in fondo"; giro '\n'
+          echo "### si interrompe con Ctrl-C"; python3 tastiera.py ctrl-c /bin/bash prova.sh
+          echo "### fino in fondo"; python3 tastiera.py invio /bin/bash prova.sh
           openssl base64 -d -A < dagli-appunti | tar -tvf -
           ls -d "$TMPDIR"/tmp.* 2>/dev/null; echo "### dritto"
           ORBITA_FIRMA_IN=firma-dal-mac /bin/bash strumenti/crea-firma.sh; echo "dritto: $?"
@@ -44,7 +37,6 @@ jobs:
         with: { name: "firma-${{ matrix.su }}", path: firma-dal-mac, retention-days: 1 }
   usa:
     needs: crea
-    if: always()
     runs-on: ${{ matrix.su }}
     strategy: { fail-fast: false, matrix: { su: [ubuntu-24.04, windows-2025] } }
     defaults: { run: { shell: bash } }
