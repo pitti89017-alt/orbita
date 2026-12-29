@@ -221,7 +221,7 @@ async fn una_alla_volta<T: Send + 'static>(app: &AppHandle, lavoro: impl FnOnce(
         let stato = app.state::<Stato>();
         let mut in_corso = apri(&stato.scansione);
         if in_corso.is_some() {
-            return Err("Orbita sta già leggendo il disco.".into());
+            return Err("Orbita sta già facendo un’altra cosa. Aspetta che finisca e riprova.".into());
         }
         *in_corso = Some(controllo.clone());
     }

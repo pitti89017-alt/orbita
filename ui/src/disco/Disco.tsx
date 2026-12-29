@@ -15,7 +15,7 @@ import { Percorso } from './Percorso';
 import { Permesso } from './Permesso';
 import { Scheda } from './Scheda';
 import { Striscia } from './Striscia';
-import { avviso, frase, intero, type Luce, mancaPermesso, nomeVoce } from './testi';
+import { aspetta, avviso, frase, intero, type Luce, mancaPermesso, nomeVoce } from './testi';
 
 // Il 3D pesa più di tutto il resto e, mentre si prepara, ferma la pagina: parte quando la prima immagine è già sullo schermo.
 const Mappa = lazy(async () => {
@@ -25,7 +25,9 @@ const Mappa = lazy(async () => {
 /** Quanti livelli di cartelle servono alla mappa. */
 const STRATI = 5;
 
-export function Disco({ stato, pulizia, inPulizia }: { stato: StatoAnalisi; pulizia: StatoPulizia; inPulizia: () => void }) {
+type Props = { stato: StatoAnalisi; pulizia: StatoPulizia; /** I byte che Orbita ha spostato nel Cestino e sono ancora lì. */ nelCestino: number; inPulizia: () => void; inRegistro: () => void };
+
+export function Disco({ stato, pulizia, nelCestino, inPulizia, inRegistro }: Props) {
   const { situazione: s, corsa, esito, rileggi, analizza, pausa, annulla } = stato;
   const analisi = s?.analisi ?? null;
   const sistema = s?.sistema ?? '';
@@ -114,7 +116,7 @@ export function Disco({ stato, pulizia, inPulizia }: { stato: StatoAnalisi; puli
   const finita = corsa ? null : analisi;
   const pronta = finita && ramo;
   const aperta = pronta && pronta.nodo.genere !== 'disco' ? pronta.nodo : null;
-  const testo = useMemo(() => frase({ situazione: s, corsa, esito, qui: pronta ? pronta.nodo : null, luce }), [s, corsa, esito, pronta, luce]);
+  const testo = useMemo(() => frase({ situazione: s, corsa, esito, qui: pronta ? pronta.nodo : null, luce, nelCestino }), [s, corsa, esito, pronta, luce, nelCestino]);
   const accese = pronta ? pronta.nodo[luce === 'g' ? 'verdi' : 'gialli'] : 0;
   const striscia = corsa ? null : avviso(s?.avviso ?? null);
   const manca = !!finita && mancaPermesso(finita.letteMale, sistema);
@@ -179,7 +181,8 @@ export function Disco({ stato, pulizia, inPulizia }: { stato: StatoAnalisi; puli
                 : !analisi || (esito && esito !== 'annullata') ? <button type="button" className="bottone-primo" onClick={analizza}>{esito && esito !== 'annullata' ? 'Riprova' : 'Analizza il disco'}</button>
                 : pronta && (
                   <>
-                    {accese > 0 && <button type="button" className={luce === 'g' ? 'bottone-primo' : 'bottone'} onClick={inPulizia}>Guardali in Pulizia</button>}
+                    {aspetta(pronta.nodo, luce, nelCestino) ? <button type="button" className="bottone-primo" onClick={inRegistro}>Guardali nel Registro</button>
+                      : accese > 0 && <button type="button" className={luce === 'g' ? 'bottone-primo' : 'bottone'} onClick={inPulizia}>Guardali in Pulizia</button>}
                     <button type="button" className="bottone" onClick={() => setFoglio('dettagli')}>Dettagli</button>
                   </>
                 )}

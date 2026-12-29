@@ -56,7 +56,7 @@ export function data(secondi: number, ora = new Date()): string {
 }
 
 const cambio = (byte: number) => `lo spazio usato è ${byte > 0 ? 'aumentato' : 'diminuito'} di ${peso(Math.abs(byte))}`;
-const PROMESSA = 'Orbita legge nomi e dimensioni dei file, non il contenuto. Non elimina niente.';
+const PROMESSA = 'Orbita legge nomi e dimensioni dei file, non il contenuto. Non tocca niente senza chiedertelo.';
 
 /** Quanti file e cartelle ci sono dentro. Niente per le parti del disco di cui si conosce solo il peso. */
 export const contiene = (v: Pick<VoceVista, 'file' | 'cartelle'>) =>
@@ -65,9 +65,12 @@ export const contiene = (v: Pick<VoceVista, 'file' | 'cartelle'>) =>
 export type Frase = { forte: string; piano: string; nota: string };
 /** Cosa si accende nella mappa: `g` quello che si ricrea da solo, `y` quello da controllare. */
 export type Luce = 'g' | 'y';
-type Momento = { situazione: Situazione | null; corsa: Corsa | null; esito: Esito; qui: VoceVista | null; luce: Luce };
+type Momento = { situazione: Situazione | null; corsa: Corsa | null; esito: Esito; qui: VoceVista | null; luce: Luce; /** Quanto pesa quello che Orbita ha spostato nel Cestino. */ nelCestino?: number };
 
-export function frase({ situazione: s, corsa, esito, qui, luce }: Momento, ora = new Date()): Frase {
+/** Guardando tutto il disco si dice prima cosa aspetta nel Cestino: occupa ancora spazio. Sotto il megabyte non vale la pena. */
+export const aspetta = (qui: VoceVista | null, luce: Luce, nelCestino: number) => qui?.genere === 'disco' && luce === 'g' && nelCestino >= 1e6;
+
+export function frase({ situazione: s, corsa, esito, qui, luce, nelCestino = 0 }: Momento, ora = new Date()): Frase {
   const dice = (forte: string, piano = '', nota = '') => ({ forte, piano, nota });
   const errore = esito && esito !== 'annullata' ? `Il sistema ha risposto: ${esito.errore}` : '';
   if (corsa) return corsa.pausa ? dice('In pausa.', 'Riprendi quando vuoi.') : dice('Leggo il disco.', 'Non tocco niente.');
@@ -83,6 +86,7 @@ export function frase({ situazione: s, corsa, esito, qui, luce }: Momento, ora =
   // La data dell'analisi c'è sempre: se il posto grande serve per altro, sta qui sotto.
   const sotto = (cartella ? nota : [fatta, ...nota]).filter(Boolean).join(' ');
   if (qui && luce === 'y') return qui.gialli ? dice(`${peso(qui.gialli)} da controllare.`, 'Decidi tu, uno per uno.', sotto) : dice('Qui non c’è niente da controllare.', '', sotto);
+  if (aspetta(qui, luce, nelCestino)) return dice(`${peso(nelCestino)} nel Cestino.`, 'Occupano ancora spazio.', sotto);
   if (qui?.verdi) return dice(`${peso(qui.verdi)} si ricreano da soli.`, qui.verdi > qui.peso * 0.995 ? 'Le app li rifanno quando servono.' : 'Il resto resta dov’è.', sotto);
   if (cartella) return dice(peso(cartella.peso), `in ${nomeVoce(cartella, s.sistema)}.`, sotto);
   return dice(`${peso(s.liberi)} liberi.`, fatta, nota.join(''));
