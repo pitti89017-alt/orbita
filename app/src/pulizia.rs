@@ -2,7 +2,7 @@
 
 use orbita_core::{
     Controllo, IdNodo, Vista,
-    pulizia::{Adesso, Consiglio, Divieto, Livello, NientePiano, Protetti, Salto, consiglia, prepara},
+    pulizia::{Adesso, Consiglio, Livello, NientePiano, Protetti, Salto, consiglia, prepara},
 };
 use serde::Serialize;
 
@@ -57,30 +57,18 @@ pub struct VoceAnteprima {
     pub salto: Option<Perche>,
 }
 
-/// Perché una voce resta dov'è. Il testo lo sceglie la finestra.
+/// Perché una voce resta dov'è: il nome breve del motore, e l'app da chiudere se è per quello. Il testo lo sceglie la finestra.
 #[derive(Debug, PartialEq, Eq, Serialize)]
-#[serde(tag = "perche", content = "app", rename_all = "kebab-case")]
-pub enum Perche {
-    AppAperta(String),
-    Cambiato,
-    Sparito,
-    Sincronizzato,
-    Vietato,
-    InUso,
-    SenzaPermesso,
+pub struct Perche {
+    pub perche: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
 }
 
-impl From<Salto> for Perche {
-    fn from(s: Salto) -> Perche {
-        match s {
-            Salto::AppAperta(nome) => Perche::AppAperta(nome),
-            Salto::Cambiato => Perche::Cambiato,
-            Salto::Sparito => Perche::Sparito,
-            Salto::Vietato(Divieto::Sincronizzato) => Perche::Sincronizzato,
-            Salto::Vietato(_) => Perche::Vietato,
-            Salto::InUso => Perche::InUso,
-            Salto::SenzaPermesso => Perche::SenzaPermesso,
-        }
+impl From<&Salto> for Perche {
+    fn from(s: &Salto) -> Perche {
+        let (perche, app) = s.chiave();
+        Perche { perche: perche.into(), app: app.map(str::to_string) }
     }
 }
 
@@ -105,7 +93,7 @@ pub fn anteprima(v: Option<&Vista>, analisi: i64, scelti: &[u32], protetti: &Pro
     let v = v.filter(|v| v.analisi().quando == analisi).ok_or("C’è un’analisi più nuova: riguarda l’elenco e scegli di nuovo.")?;
     let scelti: Vec<_> = scelti.iter().map(|id| IdNodo(*id)).collect();
     match prepara(v, &scelti, protetti, adesso, controllo) {
-        Ok(p) => Ok(Some(p.voci.into_iter().map(|v| VoceAnteprima { id: v.nodo.0, peso: v.peso, libera: v.libera, trattenuti: v.trattenuti, salto: v.salto.map(Perche::from) }).collect())),
+        Ok(p) => Ok(Some(p.voci.into_iter().map(|v| VoceAnteprima { id: v.nodo.0, peso: v.peso, libera: v.libera, trattenuti: v.trattenuti, salto: v.salto.as_ref().map(Perche::from) }).collect())),
         Err(NientePiano::Annullato) => Ok(None),
         Err(NientePiano::NumeroInventato) => Err("Una delle voci scelte non c’è più nell’analisi.".into()),
     }
@@ -119,7 +107,7 @@ mod comune;
 #[cfg(test)]
 mod prove {
     use super::{comune::{Banco, GIORNO, MB, adesso, vista}, *};
-    use orbita_core::pulizia::Sistema;
+    use orbita_core::pulizia::{Divieto, Sistema};
 
     const TRA: i64 = 120;
 
@@ -180,7 +168,7 @@ mod prove {
         }
         // Un numero vero che non è nell'elenco passa comunque dai percorsi protetti.
         let tutto = prova(p.analisi, &[0]).unwrap().unwrap();
-        assert_eq!(tutto[0].salto, Some(Perche::Vietato));
+        assert_eq!(tutto[0].salto.as_ref().unwrap().perche, "vietato");
     }
 
     #[test]
@@ -195,10 +183,10 @@ mod prove {
 
     #[test]
     fn la_finestra_riceve_parole_che_conosce() {
-        let json = |p: Perche| serde_json::to_string(&p).unwrap();
-        assert_eq!(json(Perche::AppAperta("Google Chrome".into())), r#"{"perche":"app-aperta","app":"Google Chrome"}"#);
-        assert_eq!(json(Perche::SenzaPermesso), r#"{"perche":"senza-permesso"}"#);
-        assert_eq!(json(Salto::Vietato(Divieto::Sincronizzato).into()), r#"{"perche":"sincronizzato"}"#);
-        assert_eq!(json(Salto::Vietato(Divieto::Link).into()), r#"{"perche":"vietato"}"#);
+        let json = |s: Salto| serde_json::to_string(&Perche::from(&s)).unwrap();
+        assert_eq!(json(Salto::AppAperta("Google Chrome".into())), r#"{"perche":"app-aperta","app":"Google Chrome"}"#);
+        assert_eq!(json(Salto::SenzaPermesso), r#"{"perche":"senza-permesso"}"#);
+        assert_eq!(json(Salto::Vietato(Divieto::Sincronizzato)), r#"{"perche":"sincronizzato"}"#);
+        assert_eq!(json(Salto::Vietato(Divieto::Link)), r#"{"perche":"vietato"}"#);
     }
 }

@@ -131,6 +131,15 @@ impl Registro {
         Ok(self.db.last_insert_rowid() as u64)
     }
 
+    /// È nel Cestino, e pesava così un attimo prima di andarci.
+    pub fn spostata(&mut self, voce: u64, dove: &Path, peso: u64, libera: u64, quando: i64) -> Result<(), Guasto> {
+        let cambiate = self.db.execute(
+            "UPDATE voci SET stato = ?, dove = ?, peso = ?, libera = ?, quando = ? WHERE id = ?",
+            params![stato_in_numero(Stato::NelCestino), in_byte(dove.as_os_str()), peso, libera, quando, voce],
+        )?;
+        if cambiate == 1 { Ok(()) } else { Err(Guasto::Rovinato) }
+    }
+
     /// `dove` è il posto nel Cestino, se è lì.
     pub fn segna(&mut self, voce: u64, stato: Stato, dove: Option<&Path>, quando: i64) -> Result<(), Guasto> {
         self.cambia(voce, stato, dove, None, None, quando)
@@ -147,9 +156,9 @@ impl Registro {
         if cambiate == 1 { Ok(()) } else { Err(Guasto::Rovinato) }
     }
 
-    /// Dalla più recente.
+    /// Dalla più recente. Quelle interrotte prima di scrivere anche solo una voce non ci sono.
     pub fn operazioni(&self) -> Result<Vec<Operazione>, Guasto> {
-        let mut chiedi = self.db.prepare("SELECT id, quando FROM operazioni ORDER BY id DESC")?;
+        let mut chiedi = self.db.prepare("SELECT id, quando FROM operazioni AS o WHERE EXISTS (SELECT 1 FROM voci WHERE operazione = o.id) ORDER BY id DESC")?;
         let numeri = chiedi.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<Vec<_>, _>>()?;
         numeri.into_iter().map(|(numero, quando)| Ok(Operazione { numero, quando, voci: self.voci("operazione = ?", [numero])? })).collect()
     }

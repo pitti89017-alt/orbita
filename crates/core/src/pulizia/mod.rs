@@ -1,7 +1,8 @@
-//! Cosa si può togliere. Questa parte guarda soltanto: non sposta e non elimina niente.
+//! Cosa si può togliere, e come. Solo [`esegui`] sposta qualcosa, e solo nel Cestino: il resto guarda.
 
 mod candidati;
 mod consiglio;
+mod esecuzione;
 mod piano;
 mod posti;
 mod protetti;
@@ -10,6 +11,7 @@ mod regole;
 
 pub use candidati::{Candidato, candidati};
 pub use consiglio::{Consiglio, Cosa, Perche, consiglia};
+pub use esecuzione::{Esito, Riepilogo, VoceFatta, esegui};
 pub(crate) use protetti::di_chi_e;
 pub use piano::{Adesso, NientePiano, Piani, Piano, Salto, VocePiano, prepara};
 pub use posti::{Posti, percorso_vero};
