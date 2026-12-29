@@ -1,4 +1,5 @@
-//! Cosa si può togliere, e come. Solo [`esegui`] sposta qualcosa, e solo nel Cestino: il resto guarda.
+//! Cosa si può togliere, e come. Solo tre funzioni toccano il disco: [`esegui`] porta nel Cestino, [`rimetti`] riporta indietro,
+//! [`elimina`] toglie per sempre quello che nel Cestino ce l'ha messo Orbita. Tutto il resto guarda.
 
 mod candidati;
 mod consiglio;
@@ -8,6 +9,7 @@ mod posti;
 mod protetti;
 mod registro;
 mod regole;
+mod ritorno;
 
 pub use candidati::{Candidato, candidati};
 pub use consiglio::{Consiglio, Cosa, Perche, consiglia};
@@ -17,6 +19,7 @@ pub use piano::{Adesso, NientePiano, Piani, Piano, Salto, VocePiano, prepara};
 pub use posti::{Posti, percorso_vero};
 pub use protetti::{Divieto, Identita, Motivo, Protetti};
 pub use registro::{Nuova, Operazione, Registro, Stato, VoceRegistro};
+pub use ritorno::{Eliminazione, Resta, Ritorno, VoceTornata, elimina, rimetti};
 pub use regole::{Lette, Livello, Regola, Sistema, leggi_regole, regole, tutte_le_regole};
 
 use orbita_platform::{Aperta, Guardata, IdFile, Lettore};

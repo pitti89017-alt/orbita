@@ -1,14 +1,19 @@
 //! L'esecuzione: si sposta solo quello che è stato scelto, solo se è ancora lui, e solo se il registro lo sa.
 mod comune;
+#[path = "comune/occupa.rs"]
+mod occupa;
 
 use comune::{
-    Banco, CestinoDiProva, MB, Scena, TRA,
+    CestinoDiProva, MB, TRA,
     computer::{FILE, computer, link, pericolosi},
-    impronta, ora, progetto, vista,
+    impronta, ora, progetto,
+    prova::{Prova, cache},
+    vista,
 };
+use occupa::occupa;
 use orbita_core::{
     Controllo, IdNodo, lettore_del_sistema,
-    pulizia::{Adesso, Divieto, Esito, Identita, Motivo, Piano, Regola, Registro, Riepilogo, Salto, Sistema, Stato, VocePiano, VoceRegistro, chi_c_e, esegui},
+    pulizia::{Adesso, Divieto, Esito, Identita, Motivo, Piano, Regola, Registro, Riepilogo, Salto, Stato, VocePiano, chi_c_e, esegui},
 };
 use orbita_platform::{Lettore, Rifiuto, Tipo, Voce};
 use std::{
@@ -20,60 +25,8 @@ use std::{
     },
 };
 
-/// Un computer di prova con il suo Cestino e il suo registro.
-struct Prova {
-    s: Scena,
-    cestino: CestinoDiProva,
-    registro: Registro,
-    controllo: Arc<Controllo>,
-}
-
-impl Prova {
-    fn nuova(b: Banco) -> Prova {
-        // Fuori dall'analisi, come nella realtà il Cestino è fuori da quello che si può scegliere.
-        let accanto = b.radice.join("..").canonicalize().unwrap().join(format!("{}-fuori", b.radice.file_name().unwrap().to_str().unwrap()));
-        fs::create_dir_all(&accanto).unwrap();
-        let accanto = orbita_core::pulizia::percorso_vero(&accanto).unwrap();
-        Prova { s: Scena::nuova(b), cestino: CestinoDiProva::nuovo(accanto.join("Cestino")), registro: Registro::apri(&accanto.join("registro.db")).unwrap(), controllo: Arc::default() }
-    }
-
-    fn fuori(&self) -> &Path {
-        self.cestino.dove.parent().unwrap()
-    }
-
-    fn esegui(&mut self, piano: Piano) -> Riepilogo {
-        self.con(piano, &|| ora(&[]))
-    }
-
-    fn con(&mut self, piano: Piano, adesso: &dyn Fn() -> Adesso<'static>) -> Riepilogo {
-        esegui(piano, &self.cestino, &mut self.registro, &self.s.protetti, adesso, &self.controllo, &|_| ())
-    }
-
-    fn nel_registro(&self) -> Vec<VoceRegistro> {
-        self.registro.operazioni().unwrap().into_iter().flat_map(|o| o.voci).collect()
-    }
-
-    fn stati(&self) -> Vec<Stato> {
-        self.nel_registro().iter().map(|v| v.stato).collect()
-    }
-}
-
-impl Drop for Prova {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(self.fuori());
-    }
-}
-
 fn esiti(r: &Riepilogo) -> Vec<Esito> {
     r.voci.iter().map(|v| v.esito.clone()).collect()
-}
-
-fn cache(nomi: &[&str]) -> Banco {
-    let b = Banco::nuovo(Sistema::Macos);
-    for n in nomi {
-        b.file(&format!("{{cache}}/{n}/dentro/x"), MB);
-    }
-    b
 }
 
 const SALTATO: fn(Salto) -> Esito = Esito::Saltato;
@@ -332,13 +285,6 @@ fn interrompere_lascia_tutto_scritto() {
     let piano = p.s.piano(&["{cache}/due"]);
     assert_eq!(esiti(&p.esegui(piano)), [SALTATO(Salto::Interrotto)]);
     assert_eq!(p.registro.operazioni().unwrap().len(), 1);
-}
-
-/// Qualcuno tiene occupato il registro: SQLite risponde come con un disco pieno, cioè che non può scrivere.
-fn occupa(registro: &Path) -> rusqlite::Connection {
-    let c = rusqlite::Connection::open(registro).unwrap();
-    c.execute_batch("BEGIN EXCLUSIVE").unwrap();
-    c
 }
 
 #[test]

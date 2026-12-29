@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 pub mod computer;
+pub mod prova;
 
 use orbita_core::{
     Albero, Analisi, Controllo, Dettagli, Disco, Genere, IdNodo, Luoghi, Progresso, Ruolo, Vista, Volume, analizza, conto, lettore_del_sistema,
@@ -191,7 +192,7 @@ pub fn impronta(d: &Path) -> BTreeMap<String, (SystemTime, Vec<u8>)> {
     tutto
 }
 
-type Gancio = Box<dyn Fn(&Path) + Send + Sync>;
+type Gancio<T = ()> = Box<dyn Fn(&Path) -> T + Send + Sync>;
 
 /// Un Cestino di prova: una cartella vera, con spostamenti veri. Quello del sistema si prova a parte, sulle macchine di GitHub.
 pub struct CestinoDiProva {
@@ -200,12 +201,14 @@ pub struct CestinoDiProva {
     pub prima: Gancio,
     pub dopo: Gancio,
     pub rifiuta: fn(&Path) -> Option<Rifiuto>,
+    /// Quello che succede prima di rimettere a posto o di eliminare, e se il sistema a quel punto non vuole.
+    pub ferma: Gancio<Option<Rifiuto>>,
 }
 
 impl CestinoDiProva {
     pub fn nuovo(dove: PathBuf) -> CestinoDiProva {
         fs::create_dir_all(&dove).unwrap();
-        CestinoDiProva { dove, prima: Box::new(|_| ()), dopo: Box::new(|_| ()), rifiuta: |_| None }
+        CestinoDiProva { dove, prima: Box::new(|_| ()), dopo: Box::new(|_| ()), rifiuta: |_| None, ferma: Box::new(|_| None) }
     }
 
     pub fn dentro(&self) -> BTreeSet<String> {
@@ -232,6 +235,9 @@ impl Cestino for CestinoDiProva {
     }
 
     fn rimetti(&self, dove: &Path, via: &Path) -> Result<(), Rifiuto> {
+        if let Some(no) = (self.ferma)(dove) {
+            return Err(no);
+        }
         if via.symlink_metadata().is_ok() {
             return Err(Rifiuto::Occupato);
         }
@@ -240,6 +246,9 @@ impl Cestino for CestinoDiProva {
 
     fn elimina(&self, dove: &Path) -> Result<(), Rifiuto> {
         assert_eq!(dove.parent(), Some(self.dove.as_path()), "fuori dal Cestino");
+        if let Some(no) = (self.ferma)(dove) {
+            return Err(no);
+        }
         Ok(if dove.symlink_metadata()?.is_dir() { fs::remove_dir_all(dove) } else { fs::remove_file(dove) }?)
     }
 
