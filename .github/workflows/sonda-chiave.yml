@@ -1,42 +1,8 @@
 name: Sonda firma creata sul Mac
 on: { push: { branches: [sonda-firma] } }
-permissions: { contents: read }
+permissions: { contents: read, actions: read }
 jobs:
-  crea:
-    runs-on: ${{ matrix.su }}
-    strategy: { fail-fast: false, matrix: { su: [macos-26] } }
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { persist-credentials: false }
-      - name: Come sul Mac di una persona
-        env: { PER_CURL: "${{ github.token }}" }
-        run: |
-          set +e; set -uo pipefail
-          sw_vers; export PATH=/usr/bin:/bin:/usr/sbin:/sbin:$PATH; /bin/bash --version | head -1; openssl version; tar --version
-          sed 's#^  open "https.*#  echo APRE-LA-PAGINA#' strumenti/crea-firma.sh > prova.sh
-          echo "GITHUB DICE: $(curl -sS -m 30 -w ' %{http_code}' https://api.github.com/repos/pitti89017-alt/orbita/releases/latest | tr -d '\n' | cut -c1-300)"
-          curl -sS -m 30 https://api.github.com/rate_limit | tr -d ' \n' | cut -c1-200; echo
-          codice=$(curl -sS -m 30 -o /dev/null -w '%{http_code}' https://api.github.com/repos/pitti89017-alt/orbita/releases/latest)
-          if [[ "$codice" != 404 ]]; then
-            echo "SENZA NOME RISPONDE $codice: da qui in poi curl dice chi è"
-            mkdir -p finti; printf '#!/bin/bash\nexec /usr/bin/curl -H "Authorization: Bearer $PER_CURL" "$@"\n' > finti/curl; chmod +x finti/curl; export PATH=$PWD/finti:$PATH
-          fi
-          echo prova-appunti | pbcopy; echo "pbcopy/pbpaste: $(pbpaste)"
-          echo "### si interrompe con Ctrl-C"; python3 tastiera.py ctrl-c /bin/bash prova.sh
-          echo "### fino in fondo"; python3 tastiera.py invio /bin/bash prova.sh
-          openssl base64 -d -A < dagli-appunti | tar -tvf -
-          ls -d "$TMPDIR"/tmp.* 2>/dev/null; echo "### dritto"
-          ORBITA_FIRMA_IN=firma-dal-mac /bin/bash strumenti/crea-firma.sh; echo "dritto: $?"
-          wc -c dagli-appunti firma-dal-mac
-      - name: Si apre come fa il rilascio
-        run: |
-          ORBITA_FIRMA=$(cat dagli-appunti) .github/firma.sh && security find-identity -p codesigning | tail -5
-          cp /bin/ls app-finta; id=$(sed -n 's/^APPLE_SIGNING_IDENTITY=//p' "$GITHUB_ENV" | tail -1); codesign -f -s "$id" app-finta && codesign -dvv app-finta 2>&1 | grep Authority
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with: { name: "firma-${{ matrix.su }}", path: firma-dal-mac, retention-days: 1 }
   usa:
-    needs: crea
     runs-on: ${{ matrix.su }}
     strategy: { fail-fast: false, matrix: { su: [ubuntu-24.04, windows-2025] } }
     defaults: { run: { shell: bash } }
@@ -44,7 +10,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { persist-credentials: false }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with: { pattern: "firma-*", path: da }
+        with: { name: firma-macos-26, path: da, run-id: 52571539250, github-token: "${{ github.token }}" }
       - run: |
-          set -euo pipefail; for f in da/*/firma-dal-mac; do echo "== $f"; ORBITA_FIRMA=$(cat $f) .github/firma.sh; rm -f pacchetto*; echo ciao > pacchetto
-          env -u TAURI_SIGNING_PRIVATE_KEY npx --yes @tauri-apps/cli@2.13.1 signer sign -f "$RUNNER_TEMP/firma/aggiornamenti.key" -p "" --app-version 0.4.0 pacchetto; ls pacchetto*; done
+          set -euo pipefail
+          ORBITA_FIRMA=$(cat da/firma-dal-mac) .github/firma.sh; ls "$RUNNER_TEMP/firma"
+          echo ciao > pacchetto
+          env -u TAURI_SIGNING_PRIVATE_KEY npx --yes @tauri-apps/cli@2.13.1 signer sign -f "$RUNNER_TEMP/firma/aggiornamenti.key" -p "" --app-version 0.4.0 pacchetto; ls pacchetto*
+          echo "FIRMATO: $(openssl base64 -d -A < pacchetto.sig | grep trusted | tail -1)"
