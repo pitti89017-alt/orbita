@@ -14,10 +14,13 @@ jobs:
           set +e; set -uo pipefail
           sw_vers; export PATH=/usr/bin:/bin:/usr/sbin:/sbin:$PATH; /bin/bash --version | head -1; openssl version; tar --version
           sed 's#^  open "https.*#  echo APRE-LA-PAGINA#' strumenti/crea-firma.sh > prova.sh
+          echo "GITHUB DICE: $(curl -sS -m 30 -w ' %{http_code}' https://api.github.com/repos/pitti89017-alt/orbita/releases/latest | tr -d '\n' | cut -c1-300)"
+          curl -sS -m 30 https://api.github.com/rate_limit | tr -d ' \n' | cut -c1-200; echo
+          echo prova-appunti | pbcopy; echo "pbcopy/pbpaste: $(pbpaste)"
           printf '' | pbcopy; mkfifo tasti
           giro() { # $1 il tasto da premere quando la firma è negli appunti
             rm -f esito uscita.txt; ( exec 3<> tasti; script -q uscita.txt /bin/bash prova.sh <&3 >/dev/null 2>&1; echo "esce $?" > esito ) &
-            for i in $(seq 90); do [[ -n "$(pbpaste)" ]] && break; sleep 1; done
+            for i in $(seq 90); do [[ -n "$(pbpaste)" ]] && break; [[ -f esito ]] && { echo USCITO PRIMA; cat esito uscita.txt; exit 1; }; sleep 1; done
             pbpaste > dagli-appunti; echo "appunti: $(wc -c < dagli-appunti) caratteri"
             printf "$1" > tasti; sleep 4; cat esito; echo "APPUNTI DOPO: $(pbpaste | wc -c)"; cat uscita.txt
           }
