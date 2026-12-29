@@ -10,7 +10,7 @@ use std::{
     path::Path,
     process::{Child, Command},
     sync::{Mutex, MutexGuard},
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 #[path = "../../platform/tests/comune/cestino.rs"]
@@ -50,7 +50,7 @@ fn non_si_rimette_a_posto_passando_da_un_collegamento() {
     CestinoDiSistema.elimina(&dove).unwrap();
 }
 
-/// Un programma appena avviato ha in mano per un attimo tutti i file aperti di chi lo avvia: le prove che ne avviano uno vanno una alla volta.
+/// Le prove che avviano programmi vanno una alla volta: uno che sta nascendo può avere in mano per un attimo i file aperti di chi lo avvia.
 static PROGRAMMI: Mutex<()> = Mutex::new(());
 
 fn da_sola() -> MutexGuard<'static, ()> {
@@ -82,12 +82,20 @@ fn si_vede_se_un_altro_programma_tiene_aperto_un_file() {
     fs::write(&file, "x").unwrap();
     let vera = |v: &Path| guarda(v).unwrap().unwrap().via;
     let usate = || [&file, &cartella].map(|v| in_uso(&vera(v)).unwrap());
+    // Un file appena creato può aprirlo per un attimo anche chi lo controlla, come un antivirus: il «no» può farsi aspettare, il «sì» mai.
+    let libere = || {
+        let da = Instant::now();
+        while usate() != [false, false] {
+            assert!(da.elapsed() < Duration::from_secs(3), "risultano in uso: {:?}", usate());
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    };
 
     // Aperto da noi, o da chi vuole solo sapere se cambia, o la cartella e non il file: non conta.
     let _mio = File::open(&file).unwrap();
     let _guarda = Altro::con(OpenOptions::new().read(true).custom_flags(libc::O_EVTONLY).open(&file).unwrap());
     let _finder = Altro::con(File::open(cartella.join("sotto")).unwrap());
-    assert_eq!(usate(), [false, false]);
+    libere();
 
     let altro = Altro::con(File::open(&file).unwrap());
     let da = Instant::now();
@@ -96,7 +104,7 @@ fn si_vede_se_un_altro_programma_tiene_aperto_un_file() {
     assert!(!in_uso(&vera(&casa.join("cartella2"))).unwrap());
     println!("file aperti: tre domande in {:?}", da.elapsed());
     drop(altro);
-    assert_eq!(usate(), [false, false]);
+    libere();
 }
 
 #[test]
@@ -107,7 +115,7 @@ fn un_programma_in_funzione_non_si_toglie() {
     fs::copy("/bin/sleep", &suo).unwrap();
     let _altro = Altro(Command::new(&suo).arg("60").spawn().unwrap());
     // Il programma parte quando il sistema ha finito di controllarlo.
-    std::thread::sleep(std::time::Duration::from_secs(1));
+    std::thread::sleep(Duration::from_secs(1));
     assert!(in_uso(&guarda(&casa).unwrap().unwrap().via).unwrap());
 }
 
