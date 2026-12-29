@@ -10,12 +10,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { persist-credentials: false }
       - name: Come sul Mac di una persona
+        env: { PER_CURL: "${{ github.token }}" }
         run: |
           set +e; set -uo pipefail
           sw_vers; export PATH=/usr/bin:/bin:/usr/sbin:/sbin:$PATH; /bin/bash --version | head -1; openssl version; tar --version
           sed 's#^  open "https.*#  echo APRE-LA-PAGINA#' strumenti/crea-firma.sh > prova.sh
           echo "GITHUB DICE: $(curl -sS -m 30 -w ' %{http_code}' https://api.github.com/repos/pitti89017-alt/orbita/releases/latest | tr -d '\n' | cut -c1-300)"
           curl -sS -m 30 https://api.github.com/rate_limit | tr -d ' \n' | cut -c1-200; echo
+          codice=$(curl -sS -m 30 -o /dev/null -w '%{http_code}' https://api.github.com/repos/pitti89017-alt/orbita/releases/latest)
+          if [[ "$codice" != 404 ]]; then
+            echo "SENZA NOME RISPONDE $codice: da qui in poi curl dice chi è"
+            mkdir -p finti; printf '#!/bin/bash\nexec /usr/bin/curl -H "Authorization: Bearer $PER_CURL" "$@"\n' > finti/curl; chmod +x finti/curl; export PATH=$PWD/finti:$PATH
+          fi
           echo prova-appunti | pbcopy; echo "pbcopy/pbpaste: $(pbpaste)"
           printf '' | pbcopy; mkfifo tasti
           giro() { # $1 il tasto da premere quando la firma è negli appunti
