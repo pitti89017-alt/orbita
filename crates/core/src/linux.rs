@@ -39,6 +39,10 @@ impl CestinoDiSistema {
 }
 
 impl Cestino for CestinoDiSistema {
+    fn pronto(&self) -> Result<(), Rifiuto> {
+        Ok(fs::read_dir(Self::cartella()?).map(|_| ())?)
+    }
+
     fn sposta(&self, via: &Path) -> Result<PathBuf, Rifiuto> {
         let (cestino, nome) = (Self::cartella()?, via.file_name().ok_or(io::ErrorKind::InvalidInput)?);
         for i in 0.. {

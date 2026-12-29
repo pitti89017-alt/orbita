@@ -57,6 +57,7 @@ pub fn cartella(via: &Path) {
 #[test]
 fn va_e_torna_uguale() {
     let Some(_solo) = si_puo() else { return };
+    CestinoDiSistema.pronto().unwrap();
     let (_d, casa) = casa();
     let lunga = casa.join("lunga");
     let in_fondo = (0..5).fold(lunga.clone(), |v, i| v.join(format!("{i}{}", "x".repeat(60))));
@@ -118,7 +119,8 @@ fn rimettere_non_scrive_mai_sopra() {
                 _ => fs::create_dir(&via).unwrap(),
             }
             let nuovo = albero(&via);
-            assert!(matches!(CestinoDiSistema.rimetti(&dove, &via), Err(Rifiuto::Occupato)), "{via:?}");
+            let esito = CestinoDiSistema.rimetti(&dove, &via);
+            assert!(matches!(esito, Err(Rifiuto::Occupato)), "{via:?}: {esito:?}");
             assert_eq!((albero(&via), albero(&dove), CestinoDiSistema.chi(&dove).unwrap()), (nuovo, vecchio, Some(chi)), "{via:?}");
             CestinoDiSistema.elimina(&dove).unwrap();
         }

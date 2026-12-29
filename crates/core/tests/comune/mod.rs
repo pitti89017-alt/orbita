@@ -1,13 +1,15 @@
 //! Un computer di prova: cartelle vere con file veri, e l'analisi vera sopra.
 #![allow(dead_code)]
 
+pub mod computer;
+
 use orbita_core::{
-    Albero, Analisi, Controllo, Dettagli, Disco, Luoghi, Progresso, Ruolo, Vista, Volume, analizza, conto, lettore_del_sistema,
-    pulizia::{Candidato, Posti, Regola, Sistema, candidati, chi_c_e, percorso_vero, tutte_le_regole},
+    Albero, Analisi, Controllo, Dettagli, Disco, Genere, IdNodo, Luoghi, Progresso, Ruolo, Vista, Volume, analizza, conto, lettore_del_sistema,
+    pulizia::{Adesso, Candidato, Piano, Posti, Protetti, Regola, Salto, Sistema, candidati, chi_c_e, percorso_vero, prepara, tutte_le_regole},
 };
-use orbita_platform::{Cestino, IdFile, Lettore, Rifiuto};
+use orbita_platform::{Aperta, Cestino, IdFile, Lettore, Rifiuto};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs, io,
     path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -128,6 +130,67 @@ impl Banco {
     }
 }
 
+/// Tra quanti giorni si fa finta di guardare: così i file appena scritti sono fermi da un pezzo.
+pub const TRA: i64 = 120;
+
+/// Il computer di prova, la sua analisi e quello che non si può toccare.
+pub struct Scena {
+    pub b: Banco,
+    pub v: Vista,
+    pub protetti: Protetti,
+}
+
+impl Scena {
+    pub fn nuova(b: Banco) -> Scena {
+        Scena { v: vista(&b, TRA), protetti: Protetti::con(&b.posti, &[]), b }
+    }
+
+    pub fn nodo(&self, p: &str) -> IdNodo {
+        let (a, cercata) = (&self.v.analisi().albero, self.b.nome(&self.b.via(p)));
+        let uguale = |i: &u32| a.nodo(IdNodo(*i)).unwrap().genere != Genere::AltriFile && self.b.nome(&a.via(IdNodo(*i)).unwrap()) == cercata;
+        IdNodo((0..a.nodi() as u32).find(uguale).unwrap_or_else(|| panic!("{p} non è nell'analisi")))
+    }
+
+    pub fn con(&self, scelti: &[&str], ora: &Adesso) -> Piano {
+        prepara(&self.v, &scelti.iter().map(|p| self.nodo(p)).collect::<Vec<_>>(), &self.protetti, ora, &Controllo::default()).unwrap()
+    }
+
+    pub fn piano(&self, scelti: &[&str]) -> Piano {
+        self.con(scelti, &ora(&[]))
+    }
+
+    pub fn salto(&self, p: &str) -> Option<Salto> {
+        self.piano(&[p]).voci.remove(0).salto
+    }
+}
+
+pub fn ora(aperte: &[(&str, &str)]) -> Adesso<'static> {
+    let aperte = aperte.iter().map(|(nome, chi)| Aperta { nome: nome.to_string(), chi: chi.to_string() }).collect();
+    Adesso { quando: adesso() + TRA * GIORNO, aperte: Some(aperte), ..Adesso::del_sistema() }
+}
+
+pub fn progetto(b: &Banco, p: &str) {
+    b.file(&format!("{p}/package.json"), 5);
+    b.file(&format!("{p}/src/pagina.js"), 5);
+    b.file(&format!("{p}/node_modules/a/grande.bin"), 2 * MB);
+    b.file(&format!("{p}/node_modules/a/piccolo"), 9);
+}
+
+/// Tutto quello che si può vedere di una cartella: nomi, date e contenuto.
+pub fn impronta(d: &Path) -> BTreeMap<String, (SystemTime, Vec<u8>)> {
+    let (mut tutto, mut da_vedere) = (BTreeMap::new(), vec![d.to_path_buf()]);
+    while let Some(d) = da_vedere.pop() {
+        for f in fs::read_dir(&d).unwrap().map(|f| f.unwrap().path()) {
+            let m = fs::symlink_metadata(&f).unwrap();
+            tutto.insert(f.to_str().unwrap().into(), (m.modified().unwrap(), if m.is_file() { fs::read(&f).unwrap() } else { vec![] }));
+            if m.is_dir() {
+                da_vedere.push(f);
+            }
+        }
+    }
+    tutto
+}
+
 type Gancio = Box<dyn Fn(&Path) + Send + Sync>;
 
 /// Un Cestino di prova: una cartella vera, con spostamenti veri. Quello del sistema si prova a parte, sulle macchine di GitHub.
@@ -151,6 +214,10 @@ impl CestinoDiProva {
 }
 
 impl Cestino for CestinoDiProva {
+    fn pronto(&self) -> Result<(), Rifiuto> {
+        Ok(fs::read_dir(&self.dove).map(|_| ())?)
+    }
+
     fn sposta(&self, via: &Path) -> Result<PathBuf, Rifiuto> {
         (self.prima)(via);
         if let Some(no) = (self.rifiuta)(via) {

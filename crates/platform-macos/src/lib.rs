@@ -5,6 +5,8 @@
 mod aperte;
 mod blocco;
 #[cfg(target_os = "macos")]
+mod cestino;
+#[cfg(target_os = "macos")]
 mod consumi;
 mod dettagli;
 mod disco;
@@ -13,6 +15,8 @@ mod identita;
 
 #[cfg(target_os = "macos")]
 pub use aperte::{aperte, installata};
+#[cfg(target_os = "macos")]
+pub use cestino::CestinoDiSistema;
 #[cfg(target_os = "macos")]
 pub use consumi::{fili, uso};
 #[cfg(target_os = "macos")]

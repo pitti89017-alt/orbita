@@ -1,73 +1,18 @@
 //! L'anteprima: cosa succederebbe adesso. Non sposta, non elimina e non scarica niente.
 mod comune;
 
-use comune::{Banco, GIORNO, MB, adesso, vista};
+use comune::{Banco, MB, Scena, TRA, impronta, ora, progetto};
 use orbita_core::{
-    Controllo, Genere, IdNodo, Vista, lettore_del_sistema,
-    pulizia::{Adesso, Divieto, NientePiano, Piani, Piano, Protetti, Salto, Sistema, VocePiano, prepara},
+    Controllo, IdNodo, lettore_del_sistema,
+    pulizia::{Adesso, Divieto, NientePiano, Piani, Piano, Salto, Sistema, VocePiano, prepara},
 };
-use orbita_platform::{Aperta, Lettore, Voce};
-use std::{collections::BTreeMap, fs, io, path::Path, time::SystemTime};
-
-const TRA: i64 = 120;
-
-struct Scena {
-    b: Banco,
-    v: Vista,
-    protetti: Protetti,
-}
-
-impl Scena {
-    fn nuova(b: Banco) -> Scena {
-        Scena { v: vista(&b, TRA), protetti: Protetti::con(&b.posti, &[]), b }
-    }
-
-    fn nodo(&self, p: &str) -> IdNodo {
-        let (a, cercata) = (&self.v.analisi().albero, self.b.nome(&self.b.via(p)));
-        let uguale = |i: &u32| a.nodo(IdNodo(*i)).unwrap().genere != Genere::AltriFile && self.b.nome(&a.via(IdNodo(*i)).unwrap()) == cercata;
-        IdNodo((0..a.nodi() as u32).find(uguale).unwrap_or_else(|| panic!("{p} non è nell'analisi")))
-    }
-
-    fn con(&self, scelti: &[&str], ora: &Adesso) -> Piano {
-        prepara(&self.v, &scelti.iter().map(|p| self.nodo(p)).collect::<Vec<_>>(), &self.protetti, ora, &Controllo::default()).unwrap()
-    }
-
-    fn piano(&self, scelti: &[&str]) -> Piano {
-        self.con(scelti, &ora(&[]))
-    }
-
-    fn salto(&self, p: &str) -> Option<Salto> {
-        self.piano(&[p]).voci.remove(0).salto
-    }
-}
-
-fn ora(aperte: &[(&str, &str)]) -> Adesso<'static> {
-    let aperte = aperte.iter().map(|(nome, chi)| Aperta { nome: nome.to_string(), chi: chi.to_string() }).collect();
-    Adesso { quando: adesso() + TRA * GIORNO, aperte: Some(aperte), ..Adesso::del_sistema() }
-}
-
-fn progetto(b: &Banco, p: &str) {
-    b.file(&format!("{p}/package.json"), 5);
-    b.file(&format!("{p}/src/pagina.js"), 5);
-    b.file(&format!("{p}/node_modules/a/grande.bin"), 2 * MB);
-    b.file(&format!("{p}/node_modules/a/piccolo"), 9);
-}
+use orbita_platform::{Lettore, Voce};
+use std::{fs, io, path::Path};
 
 /// Il peso c'è tutto e niente resta occupato. Il disco può tenere qualche byte per sé.
 fn torna_tutto(v: &VocePiano) {
     assert_eq!(v.salto, None);
     assert!(v.libera + v.trattenuti == v.peso && v.trattenuti < 64 << 10, "{v:?}");
-}
-
-/// Tutto quello che si può vedere di una cartella: nomi, date e contenuto.
-fn impronta(d: &Path, r: &mut BTreeMap<String, (SystemTime, Vec<u8>)>) {
-    for f in fs::read_dir(d).unwrap().map(|f| f.unwrap().path()) {
-        let m = fs::symlink_metadata(&f).unwrap();
-        r.insert(f.to_str().unwrap().into(), (m.modified().unwrap(), if m.is_file() { fs::read(&f).unwrap() } else { vec![] }));
-        if m.is_dir() {
-            impronta(&f, r);
-        }
-    }
 }
 
 #[test]
@@ -78,11 +23,7 @@ fn l_anteprima_non_cambia_niente() {
     b.file("{temporanei}/grande.tmp", MB);
     b.file("Documents/tesi.docx", MB);
     let s = Scena::nuova(b);
-    let guarda = || {
-        let mut r = BTreeMap::new();
-        impronta(&s.b.radice, &mut r);
-        r
-    };
+    let guarda = || impronta(&s.b.radice);
     let prima = guarda();
     let p = s.piano(&["Progetti/sito/node_modules", "{cache}/Homebrew", "{temporanei}/grande.tmp", "Documents/tesi.docx"]);
     assert_eq!(p.voci.len(), 4);

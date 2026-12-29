@@ -77,7 +77,10 @@ fn se_il_cestino_non_lo_prende_il_file_resta() {
         }
     }
     // Una cartella di rete non ha un Cestino.
-    resta(Path::new(&format!(r"\\localhost\C${}", &piccolo.to_str().unwrap()[2..])));
+    let in_rete = format!(r"\\localhost\C${}", &piccolo.to_str().unwrap()[2..]);
+    let esito = CestinoDiSistema.sposta(Path::new(&in_rete));
+    assert!(matches!(esito, Err(Rifiuto::NonCiSta)), "{esito:?}");
+    assert_eq!(fs::read_to_string(&in_rete).unwrap(), "x");
 }
 
 /// Per far posto Windows eliminerebbe le cose più vecchie, che possono essere dell'utente.

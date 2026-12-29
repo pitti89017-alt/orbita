@@ -10,12 +10,15 @@ use std::{
     fs, io,
     os::windows::ffi::OsStrExt,
     path::{Component, Path, PathBuf},
+    thread,
+    time::Duration,
 };
 use windows::{
     Win32::{
         System::Com::{COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoTaskMemFree, CoUninitialize},
         UI::Shell::{
-            BHID_Transfer, COPYENGINE_E_ACCESS_DENIED_DEST, COPYENGINE_E_ACCESS_DENIED_SRC, COPYENGINE_E_RECYCLE_BIN_NOT_FOUND, COPYENGINE_E_RECYCLE_FORCE_NUKE, COPYENGINE_E_RECYCLE_PATH_TOO_LONG,
+            BHID_Transfer, COPYENGINE_E_ACCESS_DENIED_DEST, COPYENGINE_E_ACCESS_DENIED_SRC, COPYENGINE_E_ALREADY_EXISTS_FOLDER, COPYENGINE_E_ALREADY_EXISTS_NORMAL, COPYENGINE_E_ALREADY_EXISTS_READONLY,
+            COPYENGINE_E_ALREADY_EXISTS_SYSTEM, COPYENGINE_E_FILE_IS_FLD_DEST, COPYENGINE_E_FLD_IS_FILE_DEST, COPYENGINE_E_RECYCLE_BIN_NOT_FOUND, COPYENGINE_E_RECYCLE_FORCE_NUKE, COPYENGINE_E_RECYCLE_PATH_TOO_LONG,
             COPYENGINE_E_RECYCLE_SIZE_TOO_BIG, COPYENGINE_E_REQUIRES_ELEVATION, COPYENGINE_E_SHARING_VIOLATION_DEST, COPYENGINE_E_SHARING_VIOLATION_SRC, FOLDERID_RecycleBinFolder, IShellItem,
             ITransferSource, KF_FLAG_DEFAULT, SHCreateItemFromParsingName, SHGetKnownFolderItem, SIGDN_FILESYSPATH,
         },
@@ -31,25 +34,29 @@ use windows_sys::Win32::{
 
 pub struct CestinoDiSistema;
 
+/// Quanto si aspetta prima di riprovare con un file che un altro programma tiene aperto.
+const ANTIVIRUS: Duration = Duration::from_millis(400);
+
 impl Cestino for CestinoDiSistema {
+    fn pronto(&self) -> Result<(), Rifiuto> {
+        // Ognuno può sempre guardare nel suo.
+        Ok(())
+    }
+
     fn sposta(&self, via: &Path) -> Result<PathBuf, Rifiuto> {
         let peso = peso(via).map_err(rifiuto_del_disco)?;
         // Quando il Cestino passa il suo limite, Windows elimina le cose più vecchie: anche quelle che ci ha messo l'utente.
         if posto_rimasto(via).is_some_and(|resta| peso > resta) {
             return Err(Rifiuto::NonCiSta);
         }
-        let dove = con_la_shell(|| {
-            let cosa = elemento(via)?;
-            // SAFETY: sono chiamate COM su oggetti appena avuti dal sistema. La memoria del nome si libera dopo averlo copiato.
-            unsafe {
-                let cestino: IShellItem = SHGetKnownFolderItem(&FOLDERID_RecycleBinFolder, KF_FLAG_DEFAULT, None)?;
-                let sorgente: ITransferSource = cosa.GetParent()?.BindToHandler(None, &BHID_Transfer)?;
-                let nome = sorgente.RecycleItem(&cosa, &cestino, 0)?.GetDisplayName(SIGDN_FILESYSPATH)?;
-                let testo = nome.to_hstring();
-                CoTaskMemFree(Some(nome.0.cast()));
-                Ok(PathBuf::from(testo.to_os_string()))
+        let dove = match nel_cestino(via) {
+            // Un antivirus apre per un attimo i file appena scritti. Se dopo una pausa è ancora occupato, si lascia stare.
+            Err(Rifiuto::InUso | Rifiuto::SenzaPermesso) => {
+                thread::sleep(ANTIVIRUS);
+                nel_cestino(via)?
             }
-        })?;
+            altro => altro?,
+        };
         // Se la shell dice di sì ma lì non c'è, non si sa dove sia finito: chi chiama lo cerca.
         dentro(&dove)?;
         fs::symlink_metadata(&dove)?;
@@ -61,10 +68,14 @@ impl Cestino for CestinoDiSistema {
         let (Some(cartella), Some(nome)) = (via.parent(), via.file_name()) else { return Err(io::ErrorKind::InvalidInput.into()) };
         fs::symlink_metadata(dove)?;
         fs::symlink_metadata(cartella)?;
+        // La shell non scrive sopra, ma quando un file trova una cartella, o il contrario, risponde in tanti modi diversi.
+        if fs::symlink_metadata(via).is_ok() {
+            return Err(Rifiuto::Occupato);
+        }
         // Con la shell, e non con una rinomina: così torna a ereditare i permessi della sua cartella, e non si tiene quelli del Cestino.
         con_la_shell(|| {
             let (cosa, cartella) = (elemento(dove)?, elemento(cartella)?);
-            // SAFETY: come sopra. Senza opzioni non scrive mai sopra a qualcosa.
+            // SAFETY: come in `nel_cestino`. Senza opzioni non scrive mai sopra a qualcosa.
             unsafe {
                 let sorgente: ITransferSource = cosa.GetParent()?.BindToHandler(None, &BHID_Transfer)?;
                 sorgente.MoveItem(&cosa, &cartella, &HSTRING::from(nome), 0)?;
@@ -97,6 +108,22 @@ impl Cestino for CestinoDiSistema {
         let utenti = fs::read_dir(radice.join(CARTELLA)).ok()?.flatten();
         utenti.filter_map(|u| fs::read_dir(u.path()).ok()).flatten().flatten().map(|v| v.path()).find(|v| dentro(v).is_ok() && self.chi(v).ok().flatten() == Some(id))
     }
+}
+
+/// Dice dove è finito. Non elimina mai: se nel Cestino non ci può stare, resta dov'è.
+fn nel_cestino(via: &Path) -> Result<PathBuf, Rifiuto> {
+    con_la_shell(|| {
+        let cosa = elemento(via)?;
+        // SAFETY: sono chiamate COM su oggetti appena avuti dal sistema. La memoria del nome si libera dopo averlo copiato.
+        unsafe {
+            let cestino: IShellItem = SHGetKnownFolderItem(&FOLDERID_RecycleBinFolder, KF_FLAG_DEFAULT, None)?;
+            let sorgente: ITransferSource = cosa.GetParent()?.BindToHandler(None, &BHID_Transfer)?;
+            let nome = sorgente.RecycleItem(&cosa, &cestino, 0)?.GetDisplayName(SIGDN_FILESYSPATH)?;
+            let testo = nome.to_hstring();
+            CoTaskMemFree(Some(nome.0.cast()));
+            Ok(PathBuf::from(testo.to_os_string()))
+        }
+    })
 }
 
 const CARTELLA: &str = "$Recycle.Bin";
@@ -143,6 +170,9 @@ fn rifiuto(e: Error) -> Rifiuto {
     match e.code() {
         COPYENGINE_E_RECYCLE_SIZE_TOO_BIG | COPYENGINE_E_RECYCLE_FORCE_NUKE | COPYENGINE_E_RECYCLE_BIN_NOT_FOUND | COPYENGINE_E_RECYCLE_PATH_TOO_LONG => Rifiuto::NonCiSta,
         COPYENGINE_E_SHARING_VIOLATION_SRC | COPYENGINE_E_SHARING_VIOLATION_DEST => Rifiuto::InUso,
+        COPYENGINE_E_ALREADY_EXISTS_NORMAL | COPYENGINE_E_ALREADY_EXISTS_READONLY | COPYENGINE_E_ALREADY_EXISTS_SYSTEM | COPYENGINE_E_ALREADY_EXISTS_FOLDER | COPYENGINE_E_FILE_IS_FLD_DEST | COPYENGINE_E_FLD_IS_FILE_DEST => {
+            Rifiuto::Occupato
+        }
         COPYENGINE_E_ACCESS_DENIED_SRC | COPYENGINE_E_ACCESS_DENIED_DEST | COPYENGINE_E_REQUIRES_ELEVATION => Rifiuto::SenzaPermesso,
         // Un errore di Windows dentro un HRESULT: 0x8007 e poi il suo numero.
         h if h.0 as u32 >> 16 == 0x8007 => rifiuto_del_disco(io::Error::from_raw_os_error(h.0 & 0xffff)),

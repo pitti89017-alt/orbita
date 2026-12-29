@@ -36,6 +36,9 @@ impl From<io::ErrorKind> for Rifiuto {
 }
 
 pub trait Cestino: Send + Sync {
+    /// Si può guardare dentro? Se no non si potrebbe nemmeno rimettere a posto: allora non ci si sposta niente.
+    fn pronto(&self) -> Result<(), Rifiuto>;
+
     /// Dice dove si trova adesso. O va tutto, o non si muove niente.
     fn sposta(&self, via: &Path) -> Result<PathBuf, Rifiuto>;
 
