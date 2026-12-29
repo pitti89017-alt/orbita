@@ -1,0 +1,26 @@
+name: Sonda
+on:
+  push:
+    branches: [sonda-nuvola]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  giro:
+    strategy:
+      fail-fast: false
+      matrix:
+        su: [windows-2025, windows-11-arm, macos-15, macos-26]
+    runs-on: ${{ matrix.su }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cd ui && npm ci && npx vite build
+      - run: cargo build --release -p orbita-app --locked --features tauri/custom-protocol
+      - name: Giro
+        run: ./giro.sh

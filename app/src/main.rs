@@ -362,7 +362,10 @@ fn annulla(s: State<'_, Stato>) {
 
 #[tauri::command]
 fn tieni(s: State<'_, Stato>, cosa: String) {
-    *apri(&s.tenuto) = Some(cosa);
+    let _ = &s;
+    // Accanto a ogni frase, quali delle cose di prova ci sono sul disco in quel momento.
+    let ci_sono: Vec<_> = std::env::var("ORBITA_GUARDA").unwrap_or_default().split('|').map(|v| std::path::Path::new(v).symlink_metadata().is_ok()).collect();
+    eprintln!("{cosa} {ci_sono:?}");
 }
 
 /// Chiude la finestra, misura quanto pesa Orbita da sola, e la riapre.
@@ -393,7 +396,7 @@ fn riposa(app: AppHandle) -> Result<(), String> {
 
 fn mostra(app: &AppHandle) -> tauri::Result<()> {
     let config = app.config().app.windows.iter().find(|w| w.label == FINESTRA).expect("finestra in tauri.conf.json");
-    WebviewWindowBuilder::from_config(app, config)?.build()?;
+    WebviewWindowBuilder::from_config(app, config)?.initialization_script(include_str!("pilota.js")).build()?;
     Ok(())
 }
 
