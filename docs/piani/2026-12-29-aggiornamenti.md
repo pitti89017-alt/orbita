@@ -38,6 +38,18 @@ Chi riesce a far installare un aggiornamento falso comanda il computer. Per ques
 | Qualcuno entra nell'account GitHub di chi pubblica | **Resta scoperto**: potrebbe pubblicare una versione firmata. Serve la verifica in due passaggi sull'account |
 | La chiave si perde | Le copie installate non si aggiornano più: se ne crea una nuova e si reinstalla a mano una volta |
 
+## Cosa è stato provato davvero
+
+Con firme usa e getta, sulle macchine di GitHub (macOS 15 e Windows Server 2025), l'app vera installata da un pacchetto vero:
+
+- una versione nuova firmata da un altro si rifiuta, e resta quella di prima;
+- quella firmata da noi si scarica, si installa chiudendo e non riapre l'app;
+- «Riavvia e aggiorna» installa e riapre la versione nuova;
+- su Mac la nuova versione ha la firma intera e per macOS è la stessa app; se la cartella non si può scrivere lo si dice prima di scaricare, senza chiedere la password;
+- tutto il flusso di pubblicazione, fino a un passo dal pubblicare.
+
+**Non provato:** che su Mac l'«Accesso completo al disco» resti dopo l'aggiornamento. Le macchine di GitHub lasciano leggere il Cestino a ogni app, anche con il permesso negato apposta: lì non si può distinguere. Dovrebbe restare, perché macOS lega il permesso alla firma e la firma è la stessa; si vedrà al primo aggiornamento sul Mac dell'utente. Se non restasse, l'app lo direbbe come alla prima installazione, e andrebbe ridato.
+
 ## Cosa esce dal computer
 
 Una richiesta a `github.com` per leggere `latest.json`, e una per scaricare la versione. Non c'è dentro niente su chi usa Orbita o sui suoi file. Come per ogni sito, GitHub vede l'indirizzo di rete.
