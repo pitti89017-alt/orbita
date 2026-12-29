@@ -48,7 +48,7 @@ elif command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then
   # Solo il ramo main può usarla: un ramo di prova, o una proposta di altri, non la vede.
   gh api -X PUT "repos/$REPO/environments/$AMBIENTE" --input - >/dev/null \
     <<<'{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}'
-  gh api "repos/$REPO/environments/$AMBIENTE/deployment-branch-policies" --jq '.branch_policies[].name' | grep -qx main ||
+  gh api "repos/$REPO/environments/$AMBIENTE/deployment-branch-policies" --jq '.branch_policies[].name' | grep -x main >/dev/null ||
     gh api -X POST "repos/$REPO/environments/$AMBIENTE/deployment-branch-policies" -f name=main >/dev/null
   gh secret set "$SEGRETO" --repo "$REPO" --env "$AMBIENTE" < "$d/firma"
   dice "Fatto. La firma è su GitHub."
