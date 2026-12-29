@@ -83,7 +83,7 @@ export function frase({ situazione: s, corsa, esito, qui, luce }: Momento, ora =
   // La data dell'analisi c'è sempre: se il posto grande serve per altro, sta qui sotto.
   const sotto = (cartella ? nota : [fatta, ...nota]).filter(Boolean).join(' ');
   if (qui && luce === 'y') return qui.gialli ? dice(`${peso(qui.gialli)} da controllare.`, 'Decidi tu, uno per uno.', sotto) : dice('Qui non c’è niente da controllare.', '', sotto);
-  if (qui?.verdi) return dice(`${peso(qui.verdi)} da liberare.`, qui.verdi > qui.peso * 0.995 ? 'Le app li ricreano da sole.' : 'Il resto resta dov’è.', sotto);
+  if (qui?.verdi) return dice(`${peso(qui.verdi)} si ricreano da soli.`, qui.verdi > qui.peso * 0.995 ? 'Le app li rifanno quando servono.' : 'Il resto resta dov’è.', sotto);
   if (cartella) return dice(peso(cartella.peso), `in ${nomeVoce(cartella, s.sistema)}.`, sotto);
   return dice(`${peso(s.liberi)} liberi.`, fatta, nota.join(''));
 }

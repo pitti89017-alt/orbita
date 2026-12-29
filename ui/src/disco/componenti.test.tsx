@@ -69,9 +69,9 @@ test('nella mappa una voce che si può togliere dice le stesse cose che in Puliz
   const [chrome] = unite(PULIZIA);
   const con = (v: Parameters<typeof voce>[0], pulizia?: typeof chrome) => testo(renderToStaticMarkup(<Scheda voce={voce(v)} analisi={ANALISI} sistema="macos" pulizia={pulizia} />));
   const t = con({ id: 11, nome: 'Cache', livello: 'verde' }, chrome);
-  for (const r of ['Si ricrea da solo', 'Cos’è Cache di Chrome', 'Creato da Google Chrome', 'Se lo togli Le pagine già viste si ricaricano dalla rete.', 'Si recupera? Sì, finché resta nel Cestino.']) expect(t).toContain(r);
+  for (const r of ['Si ricrea da solo Meglio toglierlo Le app lo rifanno da sole', 'Cos’è Cache di Chrome', 'Creato da Google Chrome', 'Se lo togli Le pagine già viste si ricaricano dalla rete.', 'Si recupera? Sì, finché resta nel Cestino.']) expect(t).toContain(r);
   // Un file dell'utente dice solo di chi è: nessun invito a toglierlo.
-  expect(con({ genere: 'file', haFigli: false })).not.toContain('Se lo togli');
+  expect(con({ genere: 'file', haFigli: false })).not.toMatch(/Se lo togli|Meglio/);
 });
 
 test('gli elenchi restano elenchi per chi ascolta', () => {

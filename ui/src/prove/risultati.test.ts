@@ -86,11 +86,12 @@ test('a finestra chiusa si vede quanta parte del processore è di Orbita', () =>
 });
 
 test('per ogni regola quanti elementi e quanti GB, mai nomi né percorsi', () => {
-  const [prima, ...altre] = PULIZIA.voci;
-  const t = testo(pieni, { ...PULIZIA, voci: [prima!, ...altre, { ...prima!, id: 99, nome: 'Il diario di Anna', via: '/Users/anna/diario', peso: 0.5e9 }] });
+  const [prima, seconda, terza] = PULIZIA.voci;
+  const t = testo(pieni, { ...PULIZIA, voci: [prima!, seconda!, { ...terza!, consiglio: { cosa: 'guarda', perche: 'non-si-sa' } }, { ...prima!, id: 99, nome: 'Il diario di Anna', via: '/Users/anna/diario', peso: 0.5e9 }] });
   expect(t.slice(t.indexOf('Pulizia'))).toBe(
     [
       'Pulizia: 4 elementi, 6,1 GB, di cui 4,0 GB si ricreano da soli',
+      'Consigli: da togliere 3 elementi, 5,7 GB; da guardare 1 elemento, 400 MB; da tenere niente',
       'Cache di Chrome, si ricrea da solo: 2 elementi, 3,6 GB',
       'Pacchetti di un progetto, da controllare: 1 elemento, 2,1 GB',
       'File temporanei, si ricrea da solo: 1 elemento, 400 MB',

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import * as motore from '../motore';
-import { aGruppi, inBlocco, type Scelti, somma, unite, type Voce } from './elenco';
+import { daTogliere, inBlocco, type Scelti, somma, unite, type Voce } from './elenco';
 
 const NIENTE: Scelti = new Set();
 type Letto = { analisi: number; incompleta: boolean; voci: Voce[] };
@@ -27,12 +27,12 @@ export function usePulizia(analisi: motore.Analisi | null) {
   }, [analisi, giro]);
 
   const voci = letto?.voci;
-  const verdi = useMemo(() => somma(aGruppi(voci ?? []).verdi), [voci]);
+  const conviene = useMemo(() => somma(daTogliere(voci ?? [])), [voci]);
   const trova = useMemo(() => new Map(voci?.map(v => [v.id, v])), [voci]);
   return {
     letto,
     errore,
-    verdi,
+    conviene,
     trova,
     scelti,
     riprova: useCallback(() => setGiro(g => g + 1), []),

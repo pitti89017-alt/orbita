@@ -12,7 +12,7 @@ mod disco;
 mod identita;
 
 #[cfg(target_os = "macos")]
-pub use aperte::aperte;
+pub use aperte::{aperte, installata};
 #[cfg(target_os = "macos")]
 pub use consumi::{fili, uso};
 #[cfg(target_os = "macos")]

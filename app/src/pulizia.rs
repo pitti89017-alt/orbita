@@ -2,7 +2,7 @@
 
 use orbita_core::{
     Controllo, IdNodo, Vista,
-    pulizia::{Adesso, Divieto, Livello, NientePiano, Protetti, Salto, prepara},
+    pulizia::{Adesso, Consiglio, Divieto, Livello, NientePiano, Protetti, Salto, consiglia, prepara},
 };
 use serde::Serialize;
 
@@ -24,6 +24,10 @@ pub struct RegolaVista {
     pub chi: &'static str,
     pub se_tolgo: &'static str,
     pub livello: Livello,
+    /// Perché va guardato prima, quando il consiglio è di guardarlo.
+    pub dubbio: Option<&'static str>,
+    /// Sta dentro un progetto, ed è il progetto a essere fermo.
+    pub progetto: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -37,6 +41,9 @@ pub struct VocePulizia {
     pub peso: u64,
     /// L'ultima cosa cambiata lì dentro.
     pub modificata: i64,
+    /// Da quanti giorni non cambia niente, il giorno dell'analisi.
+    pub fermo: Option<u32>,
+    pub consiglio: Consiglio,
 }
 
 #[derive(Debug, Serialize)]
@@ -77,16 +84,17 @@ impl From<Salto> for Perche {
     }
 }
 
-pub fn elenco(v: &Vista) -> Pulizia {
+/// `installata` dice se c'è un'app con quel nome interno, `None` se il sistema non lo sa.
+pub fn elenco(v: &Vista, installata: &dyn Fn(&str) -> Option<bool>) -> Pulizia {
     let a = v.analisi();
     let voci = v.candidati().iter().filter_map(|c| {
         let via = a.disco.da_fuori(&a.albero.via(c.nodo)?);
-        Some(VocePulizia { id: c.nodo.0, regola: c.regola, nome: v.regole()[c.regola].titolo(&via), via: via.to_string_lossy().into_owned(), peso: c.peso, modificata: c.modificata })
+        Some(VocePulizia { id: c.nodo.0, regola: c.regola, nome: v.regole()[c.regola].titolo(&via), via: via.to_string_lossy().into_owned(), peso: c.peso, modificata: c.modificata, fermo: c.fermo, consiglio: consiglia(v, c, installata) })
     });
     Pulizia {
         analisi: a.quando,
         incompleta: v.senza_date(),
-        regole: v.regole().iter().map(|r| RegolaVista { nome: &r.nome, chi: &r.chi, se_tolgo: &r.se_tolgo, livello: r.livello }).collect(),
+        regole: v.regole().iter().map(|r| RegolaVista { nome: &r.nome, chi: &r.chi, se_tolgo: &r.se_tolgo, livello: r.livello, dubbio: r.dubbio.as_deref(), progetto: r.ovunque.is_some() }).collect(),
         voci: voci.collect(),
     }
 }
@@ -133,7 +141,7 @@ mod prove {
     #[test]
     fn i_rossi_non_compaiono_in_pulizia() {
         let b = banco();
-        let p = elenco(&vista(&b, TRA));
+        let p = elenco(&vista(&b, TRA), &|_| Some(false));
         let viste: Vec<_> = p.voci.iter().map(|v| (v.nome.as_deref().unwrap_or(p.regole[v.regola].nome), b.nome(v.via.as_ref()), p.regole[v.regola].livello)).collect();
         // Dal più pesante, e niente che sia dell'utente o di un'app.
         assert_eq!(
@@ -146,13 +154,19 @@ mod prove {
         );
         assert!(p.regole.iter().all(|r| matches!(r.livello, Livello::Verde | Livello::Giallo)));
         assert!(!p.incompleta);
+        // Il consiglio arriva alla finestra con i nomi che lei conosce.
+        let consigli: Vec<_> = p.voci.iter().map(|v| serde_json::to_string(&v.consiglio).unwrap()).collect();
+        assert_eq!(consigli, [r#"{"cosa":"guarda","perche":"dubbio"}"#, r#"{"cosa":"togli","perche":"si-ricrea"}"#, r#"{"cosa":"togli","perche":"senza-app"}"#]);
+        assert!(p.voci.iter().all(|v| v.fermo == Some(TRA as u32)));
+        assert_eq!(p.voci.iter().map(|v| p.regole[v.regola].progetto).collect::<Vec<_>>(), [true, false, false]);
+        assert!(p.regole[p.voci[0].regola].dubbio.is_some_and(|d| d.contains("versioni esatte")));
     }
 
     #[test]
     fn un_numero_inventato_o_di_un_altra_analisi_si_rifiuta() {
         let b = banco();
         let v = vista(&b, TRA);
-        let p = elenco(&v);
+        let p = elenco(&v, &|_| None);
         let protetti = Protetti::con(&b.posti, &[]);
         let prova = |analisi, scelti: &[u32]| anteprima(Some(&v), analisi, scelti, &protetti, &ora(), &Controllo::default());
         let primo = p.voci[0].id;
@@ -173,7 +187,7 @@ mod prove {
     fn annullare_l_anteprima_non_e_un_errore() {
         let b = banco();
         let v = vista(&b, TRA);
-        let p = elenco(&v);
+        let p = elenco(&v, &|_| None);
         let c = Controllo::default();
         c.annulla();
         assert!(anteprima(Some(&v), p.analisi, &[p.voci[0].id], &Protetti::con(&b.posti, &[]), &ora(), &c).unwrap().is_none());

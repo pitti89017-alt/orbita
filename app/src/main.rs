@@ -9,7 +9,7 @@ use analisi::{Analista, AnalisiVista, Avanzamento, Situazione, con_avanzamento};
 use consumi::Consumi;
 use orbita_core::{
     Controllo, Luoghi, Progresso, Ramo, analizza, disco_di_sistema, lavoratori, lettore_del_sistema, prepara,
-    pulizia::{Adesso, Posti, Protetti},
+    pulizia::{Adesso, Posti, Protetti, installata},
 };
 use pulizia::{Pulizia, VoceAnteprima};
 use serde::Serialize;
@@ -88,10 +88,17 @@ fn abbandona(scansione: &Mutex<Option<Arc<Controllo>>>) {
     }
 }
 
+/// La prima pagina non trova letture di altre: se ce n'è una, l'ha appena chiesta chi la guarda.
+fn pagina_nuova(avvio_ms: &Mutex<Option<u64>>, scansione: &Mutex<Option<Arc<Controllo>>>) {
+    if apri(avvio_ms).is_some() {
+        abbandona(scansione);
+    }
+}
+
 /// La pagina è sullo schermo.
 #[tauri::command]
 fn pronta(s: State<'_, Stato>, passi: Vec<(String, f64)>) -> Pronta {
-    abbandona(&s.scansione);
+    pagina_nuova(&s.avvio_ms, &s.scansione);
     let avvio_ms = s.arrivo(&s.avvio_ms, "pronta", passi);
     Pronta {
         avvio_ms: Some(avvio_ms),
@@ -251,7 +258,7 @@ fn via(a: State<'_, Analista>, id: u32) -> Option<String> {
 /// Cosa si può togliere, secondo l'ultima analisi. Vuoto se non ce n'è una.
 #[tauri::command]
 async fn pulizia(app: AppHandle) -> Result<Option<Pulizia>, String> {
-    in_disparte(move || Ok(app.state::<Analista>().vista().map(|v| pulizia::elenco(&v)))).await
+    in_disparte(move || Ok(app.state::<Analista>().vista().map(|v| pulizia::elenco(&v, &installata)))).await
 }
 
 /// Riguarda sul disco le voci scelte e dice cosa succederebbe togliendole. Non tocca niente. Risponde vuoto se è stata annullata.
@@ -378,5 +385,18 @@ mod prove {
         let e = analizza(d.path(), lettore_del_sistema(), 1, &controllo, &Progresso::default()).unwrap();
         assert!(e.annullata);
         abbandona(&Mutex::new(None));
+    }
+
+    #[test]
+    fn la_prima_pagina_non_ferma_l_analisi_appena_chiesta() {
+        let d = tempfile::tempdir().unwrap();
+        let annullata = |avvio: Option<u64>| {
+            let controllo = Arc::new(Controllo::default());
+            pagina_nuova(&Mutex::new(avvio), &Mutex::new(Some(controllo.clone())));
+            analizza(d.path(), lettore_del_sistema(), 1, &controllo, &Progresso::default()).unwrap().annullata
+        };
+        // Chi clicca «Analizza» un attimo prima che la pagina dica di essere pronta non perde l'analisi.
+        assert!(!annullata(None));
+        assert!(annullata(Some(900)));
     }
 }

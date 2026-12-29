@@ -7,7 +7,7 @@ import { Icona } from '../icone';
 import { peso } from '../misure';
 import { useStretto } from '../stretto';
 import { Anteprima } from './Anteprima';
-import { aGruppi, cerca, quantiScelti, somma } from './elenco';
+import { aGruppi, cerca, daTogliere, quantiScelti, somma } from './elenco';
 import { Lunga } from './Lunga';
 import type { StatoPulizia } from './stato';
 import { ALTA, Riga } from './Riga';
@@ -16,10 +16,10 @@ import { avvisoElenco, LIVELLI } from './testi';
 
 type Props = { stato: StatoAnalisi; pulizia: StatoPulizia; alDisco: () => void };
 
-/** Cosa si può togliere, dal più pesante. Quello che si ricrea da solo si sceglie anche tutto insieme; il resto solo uno per uno. */
+/** Cosa si può togliere, e cosa conviene. I consigliati che si ricreano da soli si scelgono anche tutti insieme; il resto solo uno per uno. */
 export function Pulizia({ stato, pulizia, alDisco }: Props) {
   const { situazione: s, corsa, analizza } = stato;
-  const { letto, errore, verdi, scelti, scegli, scegliInsieme, deseleziona, riprova } = pulizia;
+  const { letto, errore, conviene, scelti, scegli, scegliInsieme, deseleziona, riprova } = pulizia;
   const [cercato, setCercato] = useState('');
   const [aperta, setAperta] = useState<number | null>(null);
   const [anteprima, setAnteprima] = useState(false);
@@ -48,12 +48,15 @@ export function Pulizia({ stato, pulizia, alDisco }: Props) {
   const gruppo = (quale: 'verde' | 'giallo', titolo: string, sotto: string) => {
     const voci = quale === 'verde' ? gruppi.verdi : gruppi.gialli;
     if (!voci.length) return null;
+    // Insieme si scelgono solo i verdi che conviene togliere: se non ce ne sono, la casella non c'è.
+    const consigliati = quale === 'verde' ? daTogliere(voci) : [];
+    const insieme = consigliati.length ? consigliati : null;
     const posto = voci.findIndex(v => v.id === aperta);
     return (
       <section aria-label={titolo} className="mt-[18px] first-of-type:mt-0">
         <div className="gruppo">
-          {quale === 'verde' && <Tutti stato={quantiScelti(voci, scelti)} cambia={si => scegliInsieme(voci, si)} />}
-          <h2 className={quale === 'verde' ? '' : 'pl-2.5'}><Icona nome={LIVELLI[quale].icona} className={`size-[18px] ${LIVELLI[quale].colore}`} />{titolo}</h2>
+          {insieme && <Tutti stato={quantiScelti(insieme, scelti)} cambia={si => scegliInsieme(voci, si)} />}
+          <h2 className={insieme ? '' : 'pl-2.5'}><Icona nome={LIVELLI[quale].icona} className={`size-[18px] ${LIVELLI[quale].colore}`} />{titolo}</h2>
           <p className="min-[560px]:truncate">{sotto}</p>
           <span className={`tabular-nums ${quale === 'verde' ? 'text-luce-testo' : ''}`}>{peso(somma(voci))}</span>
         </div>
@@ -75,7 +78,7 @@ export function Pulizia({ stato, pulizia, alDisco }: Props) {
     <>
       <header className="flex min-h-[66px] flex-none items-center gap-2.5 px-6 pt-3.5 pb-2 pr-[18px] max-[559px]:flex-wrap">
         <h1 tabIndex={-1} className="min-w-0 flex-1 text-[28px] leading-[1.15] font-[450] tracking-[-0.035em] outline-none max-[999px]:text-[23px] max-[559px]:basis-full">
-          Pulizia. {letto && <span className="text-tenue">{verdi ? `${peso(verdi)} si ricreano da soli.` : 'Niente che si ricrei da solo.'}</span>}
+          Pulizia. {letto && <span className="text-tenue">{conviene ? `Conviene togliere ${peso(conviene)}.` : 'Niente che convenga togliere.'}</span>}
         </h1>
         {!!letto?.voci.length && (
           <label className="cerca">
@@ -94,7 +97,7 @@ export function Pulizia({ stato, pulizia, alDisco }: Props) {
             {mostrate.length ? (
               <>
                 {gruppo('verde', 'Si ricreano da soli', 'Le app li rifanno quando servono.')}
-                {gruppo('giallo', 'Da controllare', 'Guardali uno per uno prima di toglierli.')}
+                {gruppo('giallo', 'Da controllare', 'Si scelgono uno per uno.')}
               </>
             ) : (
               <Vuota titolo="Nessun risultato" testo={`Nell’elenco non c’è niente con “${q}”.`}>
@@ -124,7 +127,7 @@ export function Pulizia({ stato, pulizia, alDisco }: Props) {
 function Tutti({ stato, cambia }: { stato: 'nessuno' | 'alcuni' | 'tutti'; cambia: (si: boolean) => void }) {
   return (
     <label className="casella">
-      <input type="checkbox" aria-label="Seleziona tutti quelli che si ricreano da soli" checked={stato === 'tutti'} ref={c => void (c && (c.indeterminate = stato === 'alcuni'))} onChange={e => cambia(e.target.checked)} />
+      <input type="checkbox" aria-label="Seleziona quelli da togliere che si ricreano da soli" checked={stato === 'tutti'} ref={c => void (c && (c.indeterminate = stato === 'alcuni'))} onChange={e => cambia(e.target.checked)} />
     </label>
   );
 }

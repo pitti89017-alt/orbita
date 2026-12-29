@@ -1,12 +1,14 @@
 //! Cosa si può togliere. Questa parte guarda soltanto: non sposta e non elimina niente.
 
 mod candidati;
+mod consiglio;
 mod piano;
 mod posti;
 mod protetti;
 mod regole;
 
 pub use candidati::{Candidato, candidati};
+pub use consiglio::{Consiglio, Cosa, Perche, consiglia};
 pub(crate) use protetti::di_chi_e;
 pub use piano::{Adesso, NientePiano, Piani, Piano, Salto, VocePiano, prepara};
 pub use posti::{Posti, percorso_vero};
@@ -44,6 +46,18 @@ fn aperte() -> Option<Vec<Aperta>> {
     return orbita_platform_windows::aperte().ok();
     #[cfg(not(any(target_os = "macos", windows)))]
     Some(Vec::new())
+}
+
+/// C'è un'app con questo nome interno? `None` se il sistema non lo dice.
+pub fn installata(chi: &str) -> Option<bool> {
+    #[cfg(target_os = "macos")]
+    return Some(orbita_platform_macos::installata(chi));
+    #[cfg(not(target_os = "macos"))]
+    {
+        // Le uniche cartelle con il nome di un'app che le regole riconoscono sono quelle del Mac.
+        let _ = chi;
+        None
+    }
 }
 
 /// Più lento di quello dell'analisi: dice anche quanto spazio torna togliendo ogni file.

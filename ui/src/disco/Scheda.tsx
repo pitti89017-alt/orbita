@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { peso } from '../misure';
 import * as motore from '../motore';
 import type { Voce } from '../pulizia/elenco';
+import { Consiglio } from '../pulizia/Consiglio';
 import { Livello } from '../pulizia/Livello';
 import { seSiToglie } from '../pulizia/testi';
 import { type Riga, Righe } from './Righe';
@@ -38,6 +39,7 @@ export function Scheda({ voce: v, analisi, sistema, stretta, pulizia }: Props) {
   return (
     <div className="grid gap-3">
       {v.livello && <Livello quale={v.livello} />}
+      {pulizia && <Consiglio voce={pulizia} />}
       {avviso && <p>{avviso}</p>}
       <Righe righe={righe} stretta={stretta} />
     </div>

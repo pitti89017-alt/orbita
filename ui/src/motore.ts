@@ -91,14 +91,16 @@ export type VoceVista = {
   figli: VoceVista[];
 };
 export type Ramo = { strada: { id: number; chiave: string | null; nome: string }[]; nodo: VoceVista };
+/** Cosa conviene fare di una voce. Lo decide il motore; `guarda`: non può dirlo lui. */
+export type Consiglio = { cosa: 'togli' | 'tieni' | 'guarda'; perche: 'si-ricrea' | 'pesa-poco' | 'senza-app' | 'fermo' | 'usato' | 'dubbio' | 'non-si-sa' };
 export type Pulizia = {
   /** Secondi dal 1970. Va rimandato insieme alle voci scelte: i loro numeri valgono solo per questa analisi. */
   analisi: number;
   /** L'ha fatta una Orbita che non segnava tutte le date. */
   incompleta: boolean;
-  regole: { nome: string; chi: string; seTolgo: string; livello: 'verde' | 'giallo' }[];
+  regole: { nome: string; chi: string; seTolgo: string; livello: 'verde' | 'giallo'; /** Perché va guardato prima, quando il consiglio è di guardarlo. */ dubbio: string | null; /** Sta dentro un progetto, ed è il progetto a essere fermo. */ progetto: boolean }[];
   /** Dalla più pesante. `nome` manca se basta quello della regola. */
-  voci: { id: number; regola: number; nome: string | null; via: string; peso: number; modificata: number }[];
+  voci: { id: number; regola: number; nome: string | null; via: string; peso: number; modificata: number; /** Da quanti giorni non cambia niente. */ fermo: number | null; consiglio: Consiglio }[];
 };
 export type Salto = { perche: 'app-aperta'; app: string } | { perche: 'cambiato' | 'sparito' | 'sincronizzato' | 'vietato' | 'in-uso' | 'senza-permesso' };
 /** Cosa succederebbe a una voce togliendola adesso. */

@@ -72,6 +72,10 @@ function perRegola(p: Pulizia | null | undefined): string[] {
   const verdi = gruppi.filter(g => g.livello === 'verde').flatMap(g => g.voci);
   return [
     `Pulizia: ${p.voci.length ? `${elementi(p.voci)}, di cui ${peso(somma(verdi))} si ricreano da soli` : 'niente da togliere'}`,
+    ...(p.voci.length ? [`Consigli: ${(['togli', 'guarda', 'tieni'] as const).map(c => {
+      const voci = p.voci.filter(v => v.consiglio.cosa === c);
+      return `${{ togli: 'da togliere', guarda: 'da guardare', tieni: 'da tenere' }[c]} ${voci.length ? elementi(voci) : 'niente'}`;
+    }).join('; ')}`] : []),
     ...(p.incompleta ? ['Attenzione: analisi di una versione precedente, nell’elenco può mancare qualcosa'] : []),
     ...gruppi.sort((a, b) => somma(b.voci) - somma(a.voci)).map(g => `${g.nome}, ${LIVELLI[g.livello].nome.toLowerCase()}: ${elementi(g.voci)}`),
   ];
