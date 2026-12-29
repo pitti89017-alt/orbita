@@ -48,11 +48,13 @@ fn quelli_sincronizzati_si_contano_ma_non_si_propongono() {
     b.file("Movies/viaggio.mov", 2 * MB);
     b.file("OneDrive - Ditta/Lavoro/video.mov", 3 * MB);
     b.file("Library/Mobile Documents/com~apple~CloudDocs/altro.mov", 2 * MB);
+    b.file("Lavoro/Condivisa/.stfolder/x", 1);
+    b.file("Lavoro/Condivisa/video/film.mov", 2 * MB);
     let s = Scena::nuova(b);
     let g = grandi(&s.v, &s.b.posti, 2 * MB);
     assert_eq!(nomi(&s.b, &s.v, &g), ["Users/io/Movies/viaggio.mov"]);
-    assert_eq!(g.sincronizzati, 2);
-    assert!(g.peso_sincronizzati >= 5 * MB);
+    assert_eq!(g.sincronizzati, 3);
+    assert!(g.peso_sincronizzati >= 7 * MB);
 }
 
 /// L'elenco e il controllo fatto un attimo prima di spostare devono essere d'accordo.

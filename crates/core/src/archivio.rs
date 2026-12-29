@@ -36,17 +36,19 @@ impl From<rusqlite::Error> for Guasto {
 }
 
 /// Apre l'archivio, o lo crea con queste tabelle. Se il file non si capisce lo mette da parte e ricomincia da uno vuoto: in quel caso dice vero.
-pub fn apri(dove: &Path, versione: u32, tabelle: &str) -> Result<(Connection, bool), Guasto> {
-    match prova(dove, versione, tabelle) {
+///
+/// `tutto`: lo rilegge per intero prima di fidarsi. Costa quanto è grande.
+pub fn apri(dove: &Path, versione: u32, tabelle: &str, tutto: bool) -> Result<(Connection, bool), Guasto> {
+    match prova(dove, versione, tabelle, tutto) {
         Err(Guasto::Rovinato) => {
             metti_da_parte(dove)?;
-            Ok((prova(dove, versione, tabelle)?, true))
+            Ok((prova(dove, versione, tabelle, false)?, true))
         }
         altro => Ok((altro?, false)),
     }
 }
 
-fn prova(dove: &Path, mia: u32, tabelle: &str) -> Result<Connection, Guasto> {
+fn prova(dove: &Path, mia: u32, tabelle: &str, tutto: bool) -> Result<Connection, Guasto> {
     solo_per_l_utente(dove)?;
     let mut db = Connection::open(dove)?;
     let versione: u32 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
@@ -62,6 +64,12 @@ fn prova(dove: &Path, mia: u32, tabelle: &str) -> Result<Connection, Guasto> {
         t.execute_batch(tabelle)?;
         t.pragma_update(None, "user_version", mia)?;
         t.commit()?;
+    } else if tutto {
+        // SQLite si accorge di una pagina rovinata solo quando la legge: meglio adesso che a metà di uno spostamento.
+        let esito: String = db.query_row("PRAGMA quick_check(1)", [], |r| r.get(0))?;
+        if esito != "ok" {
+            return Err(Guasto::Rovinato);
+        }
     }
     Ok(db)
 }

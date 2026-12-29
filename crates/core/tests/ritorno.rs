@@ -245,6 +245,18 @@ fn un_file_che_non_si_elimina_si_puo_ancora_rimettere() {
     assert_eq!(torna(&mut p, op), [Ritorno::Fatto]);
 }
 
+/// Un altro disco collegato lì dentro dopo lo spostamento: non si è toccato niente, quindi si può ancora rimettere a posto.
+#[test]
+fn con_un_altro_disco_dentro_non_si_elimina() {
+    let mut p = Prova::nuova(cache(&["una"]));
+    let op = sposta(&mut p, &["{cache}/una"]);
+    p.cestino.ferma = Box::new(|_| Some(Rifiuto::AltroDisco));
+    assert_eq!(butta(&mut p, op), [Ritorno::Resta(Resta::AltroDisco)]);
+    assert_eq!(p.stati(), [Stato::NelCestino]);
+    p.cestino.ferma = Box::new(|_| None);
+    assert_eq!(torna(&mut p, op), [Ritorno::Fatto]);
+}
+
 #[test]
 fn senza_registro_non_si_elimina_niente() {
     let mut p = Prova::nuova(cache(&["una", "due"]));

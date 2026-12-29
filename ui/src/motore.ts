@@ -105,7 +105,7 @@ export type Pulizia = {
 /** Perché una voce resta dov'è. */
 export type Salto =
   | { perche: 'app-aperta'; app: string }
-  | { perche: 'cambiato' | 'sparito' | 'sincronizzato' | 'vietato' | 'in-uso' | 'senza-permesso' | 'occupato' | 'non-ci-sta' | 'non-riuscito' | 'senza-registro' | 'senza-cestino' | 'interrotto' | 'non-so' };
+  | { perche: 'cambiato' | 'sparito' | 'sincronizzato' | 'vietato' | 'altro-disco' | 'in-uso' | 'senza-permesso' | 'occupato' | 'non-ci-sta' | 'non-riuscito' | 'senza-registro' | 'senza-cestino' | 'interrotto' | 'non-so' };
 /** Cosa succederebbe a una voce togliendola adesso, o com'è andata. */
 export type VoceAnteprima = { id: number; peso: number; libera: number; trattenuti: number; salto: Salto | null };
 export type Anteprima = {
@@ -120,7 +120,7 @@ export type Anteprima = {
 /** `operazione` manca se non si è provato a spostare niente. */
 export type Fatte = { operazione: number | null; voci: VoceAnteprima[] };
 /** Perché una voce non è tornata a posto, o non è stata eliminata. */
-export type Resta = 'posto-occupato' | 'senza-cartella' | 'svuotato' | 'occupato' | 'senza-permesso' | 'non-riuscito' | 'senza-registro' | 'interrotto';
+export type Resta = 'posto-occupato' | 'senza-cartella' | 'svuotato' | 'occupato' | 'senza-permesso' | 'altro-disco' | 'non-riuscito' | 'senza-registro' | 'interrotto';
 export type Tornate = {
   voci: { id: number; nome: string; peso: number; resta: Resta | null }[];
   /** I byte liberi in più, misurati. Manca se non si sa. */

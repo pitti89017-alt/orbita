@@ -3,10 +3,10 @@ mod comune;
 
 use comune::{Banco, CestinoDiProva, MB};
 use orbita_core::{
-    Guasto,
-    pulizia::{Nuova, Registro, Sistema, Stato, VoceRegistro, chi_c_e},
+    Controllo, Guasto,
+    pulizia::{Nuova, Registro, Sistema, Stato, VoceRegistro, chi_c_e, elimina},
 };
-use orbita_platform::Cestino;
+use orbita_platform::{Cestino, IdFile};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -243,4 +243,102 @@ fn quello_che_restava_di_un_eliminazione_si_puo_rimettere_a_mano() {
     fs::rename(&dove, &via).unwrap();
     r.riconcilia(&cestino, 9).unwrap();
     assert_eq!(unica(&r).stato, Stato::Rimesso, "è lì: non è stata eliminata per sempre");
+}
+
+/// Su Mac il numero del disco cambia a ogni riavvio, e quello scritto nel registro è di prima. Su Windows non cambia mai.
+#[test]
+#[cfg(not(windows))]
+fn dopo_un_riavvio_ogni_cosa_e_ancora_quella() {
+    use orbita_core::pulizia::{Ritorno, rimetti};
+    let b = Banco::nuovo(Sistema::Macos);
+    let cestino = CestinoDiProva::nuovo(b.radice.join("Cestino"));
+    let mut r = Registro::apri(&b.radice.join("registro.db")).unwrap();
+    let op = r.comincia(1).unwrap();
+    let metti = |r: &mut Registro, nome: &str, stato: Stato| {
+        let via = b.file(&format!("{{cache}}/{nome}/x"), MB).parent().unwrap().to_path_buf();
+        let mut n = nuova(&via, None);
+        n.id.volume += 1;
+        let v = r.annota(op, &n, 2).unwrap();
+        let dove = cestino.sposta(&via).unwrap();
+        r.segna(v, stato, (stato != Stato::Previsto).then_some(dove.as_path()), 3).unwrap();
+        (via, dove)
+    };
+    metti(&mut r, "una", Stato::NelCestino);
+    metti(&mut r, "a metà", Stato::Elimino);
+    metti(&mut r, "interrotta", Stato::Previsto);
+    let (_, da) = metti(&mut r, "altro nome", Stato::NelCestino);
+    fs::rename(&da, b.radice.join("Cestino/cambiato")).unwrap();
+    let (torna, da) = metti(&mut r, "rimessa a mano", Stato::NelCestino);
+    fs::rename(da, torna).unwrap();
+    r.riconcilia(&cestino, 9).unwrap();
+    let stati = |r: &Registro| r.operazioni().unwrap().remove(0).voci.iter().map(|v| v.stato).collect::<Vec<_>>();
+    assert_eq!(stati(&r), [Stato::NelCestino, Stato::Elimino, Stato::NelCestino, Stato::NelCestino, Stato::Rimesso]);
+
+    let fatti = rimetti(op, &cestino, &mut r, &Controllo::default(), 10, &|_| ()).unwrap();
+    assert!(fatti.iter().all(|v| v.esito == Ritorno::Fatto), "{fatti:?}");
+    let fatti = elimina(op, &cestino, &mut r, &Controllo::default(), 11, &|| None, &|_| ()).unwrap().voci;
+    assert!(fatti.iter().all(|v| v.esito == Ritorno::Fatto), "{fatti:?}");
+    assert_eq!(stati(&r), [Stato::Rimesso, Stato::Eliminato, Stato::Rimesso, Stato::Rimesso, Stato::Rimesso]);
+}
+
+/// Quello che si deduce non vedendo una cosa può essere sbagliato: si riguarda, e non si dimentica dov'era.
+#[test]
+fn quello_che_sembrava_sparito_si_ritrova() {
+    let b = Banco::nuovo(Sistema::Macos);
+    let cestino = CestinoDiProva::nuovo(b.radice.join("Cestino"));
+    let mut r = Registro::apri(&b.radice.join("registro.db")).unwrap();
+    let op = r.comincia(1).unwrap();
+    let altrove = b.radice.join("altrove");
+    fs::create_dir(&altrove).unwrap();
+    let casi = [("una", Stato::NelCestino, Stato::Svuotato), ("due", Stato::Elimino, Stato::Eliminato), ("tre", Stato::Previsto, Stato::NonSo), ("quattro", Stato::NelCestino, Stato::Svuotato)];
+    let vie = casi.map(|(nome, stato, _)| {
+        let via = b.file(&format!("{{cache}}/{nome}/x"), MB).parent().unwrap().to_path_buf();
+        let v = r.annota(op, &nuova(&via, None), 2).unwrap();
+        let dove = cestino.sposta(&via).unwrap();
+        r.segna(v, stato, (stato != Stato::Previsto).then_some(dove.as_path()), 3).unwrap();
+        fs::rename(&dove, altrove.join(nome)).unwrap();
+        (via, dove)
+    });
+    let voci = |r: &Registro| r.operazioni().unwrap().remove(0).voci;
+    for quando in [9, 10] {
+        r.riconcilia(&cestino, quando).unwrap();
+        assert_eq!(voci(&r).iter().map(|v| (v.stato, v.quando)).collect::<Vec<_>>(), casi.map(|(_, _, poi)| (poi, 9)));
+    }
+    assert_eq!(voci(&r)[0].dove.as_ref(), Some(&vie[0].1));
+    for (nome, _, _) in &casi[..3] {
+        fs::rename(altrove.join(nome), cestino.dove.join(nome)).unwrap();
+    }
+    fs::rename(altrove.join("quattro"), &vie[3].0).unwrap();
+    r.riconcilia(&cestino, 11).unwrap();
+    assert_eq!(voci(&r).iter().map(|v| v.stato).collect::<Vec<_>>(), [Stato::NelCestino, Stato::Elimino, Stato::NelCestino, Stato::Rimesso]);
+
+    // Quello che Orbita ha eliminato davvero non si cerca più, nemmeno se in quel posto c'è altro.
+    elimina(op, &cestino, &mut r, &Controllo::default(), 12, &|| None, &|_| ()).unwrap();
+    let prima = voci(&r);
+    assert!(prima[..3].iter().all(|v| (v.stato, &v.dove) == (Stato::Eliminato, &None)), "{prima:?}");
+}
+
+/// L'intestazione è buona, ma dentro è rovinato: SQLite se ne accorge solo quando ci arriva.
+#[test]
+fn registro_rovinato_dentro_si_mette_da_parte() {
+    let d = tempfile::tempdir().unwrap();
+    let file = d.path().join("registro.db");
+    let mut r = Registro::apri(&file).unwrap();
+    let op = r.comincia(1).unwrap();
+    for i in 0..200 {
+        let via = PathBuf::from(format!("/una/cartella con un nome lungo {i}"));
+        r.annota(op, &Nuova { via: &via, regola: None, id: IdFile { volume: 1, file: i }, cartella: true, peso: 1, libera: 1 }, 1).unwrap();
+    }
+    drop(r);
+    let mut byte = fs::read(&file).unwrap();
+    assert!(byte.len() > 5 * 4096);
+    byte[3 * 4096..].iter_mut().for_each(|b| *b = 0xAA);
+    fs::write(&file, byte).unwrap();
+
+    let mut r = Registro::apri(&file).unwrap();
+    assert!(r.ricominciato());
+    assert!(r.operazioni().unwrap().is_empty());
+    r.comincia(2).unwrap();
+    // Quello rovinato non si butta.
+    assert!(fs::read_dir(d.path()).unwrap().any(|v| v.unwrap().file_name().to_string_lossy().contains(".rovinato-")));
 }

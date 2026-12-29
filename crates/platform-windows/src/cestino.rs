@@ -123,7 +123,7 @@ impl Cestino for CestinoDiSistema {
         // Ogni disco ha il suo Cestino, con una cartella per utente. Quelle degli altri non si aprono.
         let radice: PathBuf = via.components().take_while(|c| matches!(c, Component::Prefix(_) | Component::RootDir)).collect();
         let utenti = fs::read_dir(radice.join(CARTELLA)).ok()?.flatten();
-        utenti.filter_map(|u| fs::read_dir(u.path()).ok()).flatten().flatten().map(|v| v.path()).find(|v| dentro(v).is_ok() && self.chi(v).ok().flatten() == Some(id))
+        utenti.filter_map(|u| fs::read_dir(u.path()).ok()).flatten().flatten().map(|v| v.path()).find(|v| dentro(v).is_ok() && matches!(self.chi(v), Ok(Some(chi)) if chi.e_ancora(id)))
     }
 }
 
@@ -243,14 +243,30 @@ fn posto_rimasto(via: &Path) -> Option<u64> {
     }
     let mut dentro = SHQUERYRBINFO { cbSize: size_of::<SHQUERYRBINFO>() as u32, ..Default::default() };
     // SAFETY: il nome del disco finisce con zero e la struttura dice da sola quanto è grande.
-    if unsafe { SHQueryRecycleBinW(disco.as_ptr(), &mut dentro) } != 0 {
-        return None;
-    }
+    let risposta = unsafe { SHQueryRecycleBinW(disco.as_ptr(), &mut dentro) };
     // La struttura può essere impacchettata: si copia, non si guarda sul posto.
     let usati = dentro.i64Size;
-    Some((u64::from(mega) << 20).saturating_sub(usati.max(0) as u64))
+    Some(resta(mega, (risposta == 0).then_some(usati)))
+}
+
+/// C'è un limite, ma se non si sa quanto è pieno non ci si mette niente: per far posto Windows eliminerebbe quello che c'è già.
+fn resta(mega: u32, usati: Option<i64>) -> u64 {
+    usati.map_or(0, |u| (u64::from(mega) << 20).saturating_sub(u.max(0) as u64))
 }
 
 fn zero(testo: &OsStr) -> Vec<u16> {
     testo.encode_wide().chain([0]).collect()
+}
+
+#[cfg(test)]
+mod prove {
+    use super::resta;
+
+    #[test]
+    fn se_non_si_sa_quanto_e_pieno_non_c_e_posto() {
+        assert_eq!(resta(100, Some(40 << 20)), 60 << 20);
+        assert_eq!(resta(100, Some(200 << 20)), 0);
+        assert_eq!(resta(100, Some(-1)), 100 << 20);
+        assert_eq!(resta(100, None), 0);
+    }
 }

@@ -38,7 +38,7 @@ pub enum Stato {
     /// Orbita la sta eliminando dal Cestino. Se resta così ne manca già una parte: si può solo finire.
     Elimino,
     Eliminato,
-    /// Non è più nel Cestino e non l'ha tolta Orbita: di solito il Cestino è stato svuotato.
+    /// Non si vede più nel Cestino e non l'ha tolta Orbita: di solito il Cestino è stato svuotato.
     Svuotato,
     /// Si è interrotta mentre la spostava, e non si trova più.
     NonSo,
@@ -69,7 +69,7 @@ pub struct VoceRegistro {
     pub peso: u64,
     pub libera: u64,
     pub stato: Stato,
-    /// Dove si trova nel Cestino, finché c'è.
+    /// Il posto nel Cestino in cui Orbita l'ha vista l'ultima volta. `None` se è tornata a posto, o se l'ha eliminata Orbita.
     pub dove: Option<PathBuf>,
     /// Perché è rimasta dov'era, e l'app da chiudere se è per quello.
     pub perche: Option<(String, Option<String>)>,
@@ -93,7 +93,7 @@ pub struct Registro {
 impl Registro {
     /// Lo apre, o lo crea. Se il file non si capisce lo mette da parte e ricomincia da uno vuoto.
     pub fn apri(dove: &Path) -> Result<Registro, Guasto> {
-        let (db, ricominciato) = archivio::apri(dove, VERSIONE, TABELLE)?;
+        let (db, ricominciato) = archivio::apri(dove, VERSIONE, TABELLE, true)?;
         db.busy_timeout(PAZIENZA)?;
         // Quando SQLite dice «scritto» dev'essere sul disco, anche se un attimo dopo manca la corrente. Il secondo conta solo su Mac.
         db.pragma_update(None, "synchronous", "EXTRA")?;
@@ -101,7 +101,13 @@ impl Registro {
         Ok(Registro { db, ricominciato })
     }
 
-    /// Vero se all'apertura non si capiva ed è stato messo da parte.
+    /// Mette da parte quello che c'è, senza cancellarlo, e ne comincia uno vuoto. Prima va chiuso.
+    pub fn ricomincia(dove: &Path) -> Result<Registro, Guasto> {
+        archivio::metti_da_parte(dove)?;
+        Ok(Registro { ricominciato: true, ..Registro::apri(dove)? })
+    }
+
+    /// Vero se quello di prima non si capiva ed è stato messo da parte.
     pub fn ricominciato(&self) -> bool {
         self.ricominciato
     }
@@ -184,27 +190,40 @@ impl Registro {
         if cestino.pronto().is_err() {
             return Ok(());
         }
-        let in_giro = self.voci("stato IN (?, ?, ?)", [Stato::Previsto, Stato::NelCestino, Stato::Elimino].map(stato_in_numero))?;
+        // Anche quello che sembrava sparito: chi non si vede oggi può tornare a vedersi. Se l'ha eliminato Orbita, `dove` è vuoto.
+        let in_giro = self.voci(
+            "stato IN (?, ?, ?, ?, ?) OR stato = ? AND dove IS NOT NULL",
+            [Stato::Previsto, Stato::NelCestino, Stato::Elimino, Stato::Svuotato, Stato::NonSo, Stato::Eliminato].map(stato_in_numero),
+        )?;
         for v in in_giro {
+            let sparita = matches!(v.stato, Stato::Svuotato | Stato::NonSo | Stato::Eliminato);
             // Se una cartella non si lascia guardare non si sa niente di nuovo: resta scritto quello che c'era.
-            let Ok(a_posto) = chi_c_e(&v.via).map(|c| c == Some(v.id)) else { continue };
-            let dove = match v.dove.as_deref().map(|d| cestino.chi(d)) {
-                Some(Ok(Some(id))) if id == v.id => v.dove.clone(),
+            let Ok(a_posto) = chi_c_e(&v.via).map(|c| c.is_some_and(|c| c.e_ancora(v.id))) else { continue };
+            let trovata = match v.dove.as_deref().map(|d| cestino.chi(d)) {
+                Some(Ok(Some(id))) if id.e_ancora(v.id) => v.dove.clone(),
                 Some(Err(_)) => continue,
                 _ if a_posto => None,
+                // Si è già cercata dappertutto quando è sparita: farlo ogni volta, con un registro lungo, sarebbe lento.
+                Some(_) if sparita => None,
                 _ => cestino.cerca(v.id, &v.via),
             };
-            let stato = match (v.stato, dove.is_some()) {
-                (Stato::Elimino, true) => Stato::Elimino,
-                (_, true) => Stato::NelCestino,
-                (Stato::Previsto, false) if a_posto => {
+            let (stato, dove) = match (v.stato, trovata) {
+                (Stato::Elimino | Stato::Eliminato, Some(dove)) => (Stato::Elimino, Some(dove)),
+                (_, Some(dove)) => (Stato::NelCestino, Some(dove)),
+                (Stato::Previsto, None) if a_posto => {
                     self.salta(v.numero, "interrotto", None, quando)?;
                     continue;
                 }
-                (_, false) if a_posto => Stato::Rimesso,
-                (Stato::Previsto, false) => Stato::NonSo,
-                (Stato::Elimino, false) => Stato::Eliminato,
-                _ => Stato::Svuotato,
+                (_, None) if a_posto => (Stato::Rimesso, None),
+                (stato, None) => {
+                    let stato = match stato {
+                        Stato::Previsto => Stato::NonSo,
+                        Stato::Elimino => Stato::Eliminato,
+                        Stato::NelCestino => Stato::Svuotato,
+                        stato => stato,
+                    };
+                    (stato, v.dove.clone())
+                }
             };
             if (stato, &dove) != (v.stato, &v.dove) {
                 self.segna(v.numero, stato, dove.as_deref(), quando)?;

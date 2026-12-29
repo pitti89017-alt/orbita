@@ -88,6 +88,45 @@ fn i_file_sincronizzati_si_dicono_tali() {
     }
 }
 
+/// Quasi tutti questi programmi lasciano scegliere dove mettere la cartella.
+#[test]
+fn una_cartella_sincronizzata_si_riconosce_anche_se_e_stata_spostata() {
+    let c = computer();
+    let casa = &c.posti.personale;
+    for p in ["Documents/Dropbox/a", "Lavoro/OneDrive - Ditta/a", "Lavoro/Dropbox (Personale)/a", "Lavoro/Google Drive/a", "Il mio Drive/a", "My Drive (io)/a", "Lavoro/Nextcloud/x/a", "SynologyDrive/a", "pCloudDrive/a", "Sync/a", "Seafile/a", "MEGA/a"] {
+        let via = casa.join(p);
+        fs::create_dir_all(via.parent().unwrap()).unwrap();
+        fs::write(&via, "x").unwrap();
+        assert_eq!(c.prova(&format!("Users/io/{p}"), Motivo::Scelta), Err(Divieto::Sincronizzato), "{p}");
+    }
+    // Più in fondo, un nome che vuol dire anche altro non basta.
+    for p in ["Lavoro/sync/a", "Lavoro/box/a", "Lavoro/dropbox-clone/a", "Lavoro/mega/a", "synchro/a"] {
+        let via = casa.join(p);
+        fs::create_dir_all(via.parent().unwrap()).unwrap();
+        fs::write(&via, "x").unwrap();
+        assert_eq!(c.prova(&format!("Users/io/{p}"), Motivo::Scelta), Ok(()), "{p}");
+    }
+}
+
+/// Il nome può essere qualsiasi: restano i segni che ogni programma lascia nella sua cartella.
+#[test]
+fn una_cartella_sincronizzata_si_riconosce_dai_segni() {
+    for segno in [".stfolder", ".sync", ".sync_1a2b3c.db", "._sync_1a2b3c.db", ".dropbox.cache", ".tmp.driveupload", ".tmp.drivedownload", ".SynologyWorkingDirectory"] {
+        let c = computer();
+        let casa = &c.posti.personale;
+        fs::create_dir_all(casa.join("Lavoro/Foto/2024")).unwrap();
+        fs::write(casa.join("Lavoro/Foto/2024/mare.mov"), "x").unwrap();
+        fs::write(casa.join("Lavoro/fuori.mov"), "x").unwrap();
+        fs::write(casa.join("Lavoro/Foto").join(segno), "").unwrap();
+        assert_eq!(c.prova("Users/io/Lavoro/Foto/2024/mare.mov", Motivo::Scelta), Err(Divieto::Sincronizzato), "{segno}");
+        assert_eq!(c.prova("Users/io/Lavoro/fuori.mov", Motivo::Scelta), Ok(()), "{segno}");
+        // Nella cartella personale certi programmi tengono le loro impostazioni: lì il segno non dice niente.
+        fs::remove_file(casa.join("Lavoro/Foto").join(segno)).unwrap();
+        fs::write(casa.join(segno), "").unwrap();
+        assert_eq!(c.prova("Users/io/Lavoro/Foto/2024/mare.mov", Motivo::Scelta), Ok(()), "{segno}");
+    }
+}
+
 #[test]
 fn un_file_sparito_non_e_un_divieto() {
     let c = computer();

@@ -17,7 +17,7 @@ fn la_cartella_personale_si_trova_una_volta_sola() {
     // Il volume dei dati, visto dal sistema, è un altro disco montato: non ci si entra una seconda volta.
     let mut trovato = None;
     LettoreBlocco.leggi(Path::new("/System/Volumes"), &mut |v| if v.nome == "Data" { trovato = Some(v.tipo) }).unwrap();
-    assert_eq!(trovato, Some(Tipo::Collegamento));
+    assert_eq!(trovato, Some(Tipo::Montata));
 }
 
 #[test]

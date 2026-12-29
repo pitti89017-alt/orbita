@@ -73,5 +73,5 @@ fn un_file_sparso_occupa_meno_di_quanto_dichiara() {
 #[cfg(target_os = "linux")]
 #[test]
 fn un_altro_disco_montato_non_si_attraversa() {
-    assert_eq!(leggi(Path::new("/"))["proc"].tipo, Tipo::Collegamento);
+    assert_eq!(leggi(Path::new("/"))["proc"].tipo, Tipo::Montata);
 }

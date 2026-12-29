@@ -397,7 +397,7 @@ impl Comune<'_> {
                 }
                 false
             }
-            Tipo::Collegamento | Tipo::Altro => false,
+            Tipo::Collegamento | Tipo::Montata | Tipo::Altro => false,
         }
     }
 

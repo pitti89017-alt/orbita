@@ -52,7 +52,9 @@ const conta = (n: number, uno: string, piu: string) => (n === 0 ? '' : n === 1 ?
 function fileTuoi(tuoi: number, vanno: number) {
   if (!tuoi) return '';
   const inizio = tuoi === vanno ? (tuoi === 1 ? 'È un file tuo' : 'Sono file tuoi') : tuoi === 1 ? 'Uno è un file tuo' : `${intero(tuoi)} sono file tuoi`;
-  return `${inizio}. Se non ne hai una copia altrove, ${tuoi === 1 ? 'lo perdi quando lo elimini' : 'li perdi quando li elimini'} per sempre.`;
+  return tuoi === 1
+    ? `${inizio}. Se non ne hai una copia altrove, lo perdi quando lo elimini per sempre. Se un programma lo tiene uguale su più computer, sparisce subito anche dagli altri.`
+    : `${inizio}. Se non ne hai una copia altrove, li perdi quando li elimini per sempre. Se un programma li tiene uguali su più computer, spariscono subito anche dagli altri.`;
 }
 
 /** L'anteprima in parole: cosa succederebbe in prova, o cosa si sta per fare. `tuoi`: quanti sono file dell'utente. */
@@ -131,6 +133,7 @@ const MOTIVI: Record<Exclude<Salto['perche'], 'app-aperta'>, string> = {
   sparito: 'Non c’è più.',
   sincronizzato: 'È sincronizzato: sparirebbe anche dagli altri computer.',
   vietato: 'È tra le cose che Orbita non tocca.',
+  'altro-disco': 'Dentro c’è un altro disco collegato, e andrebbe via anche quello: scollegalo e riprova.',
   'in-uso': 'Il sistema non dice se qualcuno lo sta usando.',
   'senza-permesso': 'Orbita non ha il permesso di toccarlo, o di guardarlo tutto.',
   occupato: 'Un programma lo sta usando: chiudilo e riprova.',
@@ -149,6 +152,7 @@ const RESTA: Record<Resta, string> = {
   svuotato: 'Nel Cestino non c’è più: l’ha tolto qualcun altro.',
   occupato: 'Un programma lo sta usando: chiudilo e riprova.',
   'senza-permesso': 'Il sistema non dà a Orbita il permesso. Puoi provare tu, dal Cestino.',
+  'altro-disco': 'Dentro c’è un altro disco collegato, e si svuoterebbe anche quello: scollegalo e riprova.',
   'non-riuscito': 'Il sistema non ci è riuscito.',
   'senza-registro': 'Orbita non riesce a scrivere il suo registro, e senza si ferma.',
   interrotto: 'Orbita si è fermata prima di arrivarci.',

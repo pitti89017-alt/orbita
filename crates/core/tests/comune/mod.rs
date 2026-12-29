@@ -284,6 +284,6 @@ impl Cestino for CestinoDiProva {
     }
 
     fn cerca(&self, id: IdFile, _: &Path) -> Option<PathBuf> {
-        fs::read_dir(&self.dove).ok()?.flatten().map(|v| v.path()).find(|v| chi_c_e(v).ok().flatten() == Some(id))
+        fs::read_dir(&self.dove).ok()?.flatten().map(|v| v.path()).find(|v| matches!(chi_c_e(v), Ok(Some(chi)) if chi.e_ancora(id)))
     }
 }

@@ -86,14 +86,14 @@ test('la conferma chiede, e dice che si può tornare indietro', () => {
 test('se sono file dell’utente lo si dice prima, anche in prova', () => {
   const dice = (tuoi: number, n: number, prova = false) => riassunto(Array.from({ length: n }, (_, i) => a(i)), { prova, tuoi }).tuoi;
   expect(dice(0, 2)).toBe('');
-  expect(dice(1, 1)).toBe('È un file tuo. Se non ne hai una copia altrove, lo perdi quando lo elimini per sempre.');
+  expect(dice(1, 1)).toBe('È un file tuo. Se non ne hai una copia altrove, lo perdi quando lo elimini per sempre. Se un programma lo tiene uguale su più computer, sparisce subito anche dagli altri.');
   expect(dice(1, 3)).toMatch(/^Uno è un file tuo\. .+ lo perdi /);
-  expect(dice(2, 2)).toBe('Sono file tuoi. Se non ne hai una copia altrove, li perdi quando li elimini per sempre.');
+  expect(dice(2, 2)).toBe('Sono file tuoi. Se non ne hai una copia altrove, li perdi quando li elimini per sempre. Se un programma li tiene uguali su più computer, spariscono subito anche dagli altri.');
   expect(dice(2, 5, true)).toMatch(/^2 sono file tuoi\. .+ li perdi /);
 });
 
-const SALTI: Record<Exclude<Salto['perche'], 'app-aperta'>, 1> = { cambiato: 1, sparito: 1, sincronizzato: 1, vietato: 1, 'in-uso': 1, 'senza-permesso': 1, occupato: 1, 'non-ci-sta': 1, 'non-riuscito': 1, 'senza-registro': 1, 'senza-cestino': 1, interrotto: 1, 'non-so': 1 };
-const RESTA: Record<Resta, 1> = { 'posto-occupato': 1, 'senza-cartella': 1, svuotato: 1, occupato: 1, 'senza-permesso': 1, 'non-riuscito': 1, 'senza-registro': 1, interrotto: 1 };
+const SALTI: Record<Exclude<Salto['perche'], 'app-aperta'>, 1> = { cambiato: 1, sparito: 1, sincronizzato: 1, vietato: 1, 'altro-disco': 1, 'in-uso': 1, 'senza-permesso': 1, occupato: 1, 'non-ci-sta': 1, 'non-riuscito': 1, 'senza-registro': 1, 'senza-cestino': 1, interrotto: 1, 'non-so': 1 };
+const RESTA: Record<Resta, 1> = { 'posto-occupato': 1, 'senza-cartella': 1, svuotato: 1, occupato: 1, 'senza-permesso': 1, 'altro-disco': 1, 'non-riuscito': 1, 'senza-registro': 1, interrotto: 1 };
 
 test('ogni_salto_ha_la_sua_frase', () => {
   expect(perche({ perche: 'app-aperta', app: 'Google Chrome' })).toBe('Google Chrome è aperta: chiudila e riprova.');

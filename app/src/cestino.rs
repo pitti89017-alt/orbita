@@ -137,7 +137,13 @@ impl Cestinaio {
             Some(r) => r,
             vuoto => vuoto.insert(self.apri_registro().map_err(|e| senza_registro(&e))?),
         };
-        fai(registro).map_err(|e| senza_registro(&e))
+        let fatto = fai(registro);
+        if let Err(Guasto::Rovinato) = fatto {
+            // Tenerlo aperto vorrebbe dire non poter fare più niente. Su Windows, finché è aperto, non si può nemmeno mettere da parte.
+            *aperto = None;
+            *aperto = Some(Registro::ricomincia(&self.dove).map_err(|e| senza_registro(&e))?);
+        }
+        fatto.map_err(|e| senza_registro(&e))
     }
 
     fn apri_registro(&self) -> Result<Registro, Guasto> {
@@ -152,6 +158,7 @@ fn senza_registro(e: &Guasto) -> String {
     eprintln!("registro non disponibile: {e:?}");
     match e {
         Guasto::VersioneNuova(_) => "Il registro l’ha scritto una Orbita più nuova: questa non lo può usare. Aggiorna Orbita e riprova.",
+        Guasto::Rovinato => "Il registro si era rovinato: Orbita l’ha messo da parte e ne ha cominciato uno nuovo. Quello che aveva già spostato è ancora nel Cestino, e da lì si può rimettere a posto. Riprova.",
         _ => "Orbita non riesce a usare il suo registro, e senza non sposta e non elimina niente: non potrebbe rimettere a posto. Controlla che sul disco ci sia un po’ di spazio, poi riprova.",
     }
     .into()
@@ -301,6 +308,23 @@ mod prove {
         assert!(p.esegui(piano).unwrap_err().contains("registro"));
         assert!(p.cestino.dentro().is_empty());
         assert!(p.c.registro(&p.cestino, 1).is_err());
+    }
+
+    /// Si rovina mentre Orbita è aperta: lo si dice una volta, e poi si ricomincia. Non deve restare bloccata per sempre.
+    #[test]
+    fn un_registro_che_si_rovina_non_blocca_orbita() {
+        let p = Prova::nuova(cache(&["com.una.app", "com.due.app"]));
+        let (piano, _) = p.anteprima(&["{cache}/com.una.app"]);
+        p.esegui(piano).unwrap();
+        let lungo = fs::metadata(&p.c.dove).unwrap().len() as usize;
+        fs::write(&p.c.dove, vec![0xAA; lungo]).unwrap();
+        let errore = p.c.registro(&p.cestino, 1).unwrap_err();
+        assert!(errore.contains("rovinato") && !errore.contains("spazio"), "{errore}");
+        let r = p.registro();
+        assert!(r.ricominciato && r.operazioni.is_empty());
+        let (piano, _) = p.anteprima(&["{cache}/com.due.app"]);
+        p.esegui(piano).unwrap();
+        assert_eq!(p.stati(), [("com.due.app".to_string(), "nel-cestino")]);
     }
 
     #[test]

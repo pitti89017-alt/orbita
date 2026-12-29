@@ -1,6 +1,7 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type MouseEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as motore from '../motore';
 import { Avanzamento, type Fa } from './Avanzamento';
+import { diFretta } from './clic';
 import { Conferma, ConfermaElimina, conNome, Preparo, SenzaCestino } from './Conferma';
 import { type Cosa, Titolo } from './Mucchio';
 import { Eliminati, Rimessi, Spostati } from './Riepilogo';
@@ -33,6 +34,8 @@ export function Foglio({ avvio, permesso, chiudi }: Props) {
   const foglio = useRef<HTMLDialogElement>(null);
   const no = useRef<HTMLButtonElement>(null);
   const toccato = useRef(false);
+  /** Da quando si vedono i pulsanti di adesso. */
+  const visti = useRef(0);
   const [p, setPasso] = useState<Passo>(() => (avvio.fa === 'elimina' ? { passo: 'chiedo', ...avvio, prima: null } : { passo: 'preparo' }));
   const nomi = useMemo(() => new Map(avvio.fa === 'sposta' ? avvio.scelte.map(v => [v.id, v.nome]) : []), [avvio]);
   const via = () => foglio.current?.close();
@@ -83,6 +86,8 @@ export function Foglio({ avvio, permesso, chiudi }: Props) {
     if (avvio.fa === 'rimetti') rimetti(avvio.operazione, avvio.voci);
     else guarda();
   }, []);
+  useLayoutEffect(() => { visti.current = performance.now(); }, [p.passo]);
+  const conCalma = (e: MouseEvent) => { if (diFretta(e.detail, performance.now() - visti.current)) e.stopPropagation(); };
   // Il fuoco va sul titolo, che dice cosa è cambiato. Prima di eliminare per sempre va sul no.
   useEffect(() => (p.passo === 'chiedo' ? no.current : foglio.current?.querySelector('h2'))?.focus(), [p.passo]);
 
@@ -164,7 +169,7 @@ export function Foglio({ avvio, permesso, chiudi }: Props) {
       }}
     >
       {dentro}
-      <div className="mt-2 flex flex-none flex-wrap items-center justify-end gap-2">{tasti}</div>
+      <div className="mt-2 flex flex-none flex-wrap items-center justify-end gap-2" onClickCapture={conCalma}>{tasti}</div>
     </dialog>
   );
 }

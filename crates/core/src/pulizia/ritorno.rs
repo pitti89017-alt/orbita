@@ -29,6 +29,8 @@ pub enum Resta {
     /// Un programma lo tiene aperto.
     InUso,
     SenzaPermesso,
+    /// Dentro c'è un altro disco collegato: eliminandola si svuoterebbe anche quello.
+    AltroDisco,
     NonRiuscito,
     /// Il registro non si lascia scrivere.
     SenzaRegistro,
@@ -45,6 +47,7 @@ impl Resta {
             Resta::Svuotato => "svuotato",
             Resta::InUso => "occupato",
             Resta::SenzaPermesso => "senza-permesso",
+            Resta::AltroDisco => "altro-disco",
             Resta::NonRiuscito => "non-riuscito",
             Resta::SenzaRegistro => "senza-registro",
             Resta::Interrotto => "interrotto",
@@ -85,7 +88,7 @@ pub fn rimetti(operazione: u64, cestino: &dyn Cestino, registro: &mut Registro, 
             Ok(()) if e_ancora_lei(cestino, v, dove).is_ok() => Ritorno::Resta(Resta::NonRiuscito),
             Ok(()) => Ritorno::Fatto,
             // Il sistema ha detto di no, ma conta dov'è.
-            Err(_) if matches!(chi_c_e(&v.via), Ok(Some(chi)) if chi == v.id) => Ritorno::Fatto,
+            Err(_) if matches!(chi_c_e(&v.via), Ok(Some(chi)) if chi.e_ancora(v.id)) => Ritorno::Fatto,
             // Non c'è più lei, o non c'è più il posto.
             Err(Rifiuto::Sparito) => Ritorno::Resta(e_ancora_lei(cestino, v, dove).err().unwrap_or(Resta::SenzaCartella)),
             Err(no) => Ritorno::Resta(resta(no)),
@@ -119,12 +122,14 @@ pub fn elimina(operazione: u64, cestino: &dyn Cestino, registro: &mut Registro, 
         }
         // Conta se c'è ancora, più di quello che ha risposto il sistema.
         let esito = match (cestino.elimina(dove), cestino.chi(dove)) {
-            (Ok(()), Ok(Some(chi))) if chi == v.id => Ritorno::Resta(Resta::NonRiuscito),
+            (Ok(()), Ok(Some(chi))) if chi.e_ancora(v.id) => Ritorno::Resta(Resta::NonRiuscito),
             (Ok(()), _) | (Err(_), Ok(None)) => Ritorno::Fatto,
             (Err(no), _) => Ritorno::Resta(resta(no)),
         };
         let (stato, dove) = match esito {
             Ritorno::Fatto => (Stato::Eliminato, None),
+            // Ci si è fermati prima di cominciare.
+            Ritorno::Resta(Resta::AltroDisco) => (v.stato, Some(dove)),
             // Un file solo o c'è o non c'è: questo è ancora intero.
             _ if !v.cartella && v.stato == Stato::NelCestino => (Stato::NelCestino, Some(dove)),
             _ => (Stato::Elimino, Some(dove)),
@@ -167,7 +172,7 @@ fn una_per_una(voci: Vec<VoceRegistro>, controllo: &Controllo, avanza: &dyn Fn(u
 
 fn e_ancora_lei(cestino: &dyn Cestino, v: &VoceRegistro, dove: &Path) -> Result<(), Resta> {
     match cestino.chi(dove) {
-        Ok(Some(chi)) if chi == v.id => Ok(()),
+        Ok(Some(chi)) if chi.e_ancora(v.id) => Ok(()),
         // Un Cestino che non si lascia guardare sembra vuoto.
         Ok(_) if cestino.pronto().is_err() => Err(Resta::SenzaPermesso),
         Ok(_) => Err(Resta::Svuotato),
@@ -190,6 +195,7 @@ fn resta(no: Rifiuto) -> Resta {
         Rifiuto::InUso => Resta::InUso,
         Rifiuto::SenzaPermesso => Resta::SenzaPermesso,
         Rifiuto::Sparito => Resta::Svuotato,
+        Rifiuto::AltroDisco => Resta::AltroDisco,
         Rifiuto::NonCiSta | Rifiuto::Altro(_) => Resta::NonRiuscito,
     }
 }

@@ -7,11 +7,15 @@ Ora siamo alla **tappa 2, consegna 2b** (0.3.0). Orbita legge il disco, mostra d
 ## Come toglie le cose
 
 1. Si sceglie, e un'anteprima riguarda il disco e dice cosa succederebbe. Con la **modalità prova** accesa ci si ferma qui.
-2. Dopo la conferma le cose vanno **nel Cestino**, una per una. Prima di ognuna Orbita ricontrolla che sia ancora lei, che non sia tra i posti protetti e che nessuno la stia usando.
+2. Dopo la conferma le cose vanno **nel Cestino**, una per una. Prima di ognuna Orbita ricontrolla che sia ancora lei, che non sia tra i posti protetti, che dentro non ci sia un altro disco collegato e che nessuno la stia usando.
 3. Lo spazio si libera solo eliminando per sempre. Finché non succede, dal **Registro** si può rimettere tutto a posto.
 4. Orbita elimina per sempre solo quello che ha messo lei nel Cestino, con una conferma a parte. Il resto del Cestino non lo tocca.
 
-Se non riesce a scrivere il registro, o a guardare nel Cestino, non sposta niente. Non usa mai i poteri di amministratore, e i file sincronizzati con un cloud non li tocca.
+Se non riesce a scrivere il registro, o a guardare nel Cestino, non sposta niente. Non usa mai i poteri di amministratore.
+
+I file sincronizzati con un cloud non li tocca, quando li riconosce: da quello che dice il sistema (iCloud, OneDrive e gli altri programmi che usano le sue funzioni), dal nome che la cartella ha di solito, o dai segni che lasciano dentro Dropbox, Google Drive, Nextcloud, ownCloud, Syncthing, Resilio e Synology Drive. Un programma che non lascia segni, in una cartella con un altro nome, non si può riconoscere: per questo prima di spostare un file scelto a mano Orbita lo ricorda.
+
+Sul Mac un file in uso si riconosce se un programma dello stesso utente lo tiene aperto. Se lo ha letto e poi chiuso, macOS non lo dice.
 
 ## Cartelle
 

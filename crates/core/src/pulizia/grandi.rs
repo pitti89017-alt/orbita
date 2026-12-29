@@ -1,8 +1,12 @@
 //! I file grandi dell'utente. Nessuna regola li riconosce: si mostrano, e sceglie lui uno per uno.
 
-use super::{Divieto, Posti, protetti::Nomi, sincronizzato};
+use super::{Divieto, Posti, protetti::Nomi};
 use crate::{Genere, IdNodo, Vista};
-use std::{cmp::Reverse, collections::HashSet, iter::successors};
+use std::{
+    cmp::Reverse,
+    collections::{HashMap, HashSet},
+    iter::successors,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Grande {
@@ -25,7 +29,7 @@ pub struct Grandi {
 pub fn grandi(v: &Vista, posti: &Posti, da: u64) -> Grandi {
     let (a, disco, nomi) = (&v.analisi().albero, &v.analisi().disco, Nomi::nuovi(posti));
     let candidati: HashSet<IdNodo> = v.candidati().iter().map(|c| c.nodo).collect();
-    let mut g = Grandi::default();
+    let (mut g, mut viste) = (Grandi::default(), HashMap::new());
     for (i, n) in a.tutti().iter().enumerate().filter(|(_, n)| n.genere == Genere::File && n.totali.occupata >= da) {
         let nodo = IdNodo(i as u32);
         if successors(Some(nodo), |i| a.nodo(*i)?.su).any(|su| candidati.contains(&su)) {
@@ -34,7 +38,7 @@ pub fn grandi(v: &Vista, posti: &Posti, da: u64) -> Grandi {
         let Some(via) = a.via(nodo).map(|via| disco.da_fuori(&via)) else { continue };
         let si_puo = match nomi.si_puo_scegliere(&via) {
             // Un file che non risponde si mostra: se è sparito, lo dice l'anteprima.
-            Ok(()) if sincronizzato(&via).unwrap_or(false) => Err(Divieto::Sincronizzato),
+            Ok(()) if nomi.sincronizzata(&via, &mut viste).unwrap_or(false) => Err(Divieto::Sincronizzato),
             altro => altro,
         };
         match si_puo {

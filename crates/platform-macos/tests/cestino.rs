@@ -2,9 +2,15 @@
 #![cfg(target_os = "macos")]
 
 use orbita_platform::{Cestino, Rifiuto};
-use orbita_platform_macos::{CestinoDiSistema, guarda};
+use orbita_platform_macos::{CestinoDiSistema, guarda, in_uso};
 use prove::{albero, casa, id, si_puo};
-use std::{fs, os::unix::fs::symlink, process::Command};
+use std::{
+    fs::{self, File, OpenOptions},
+    os::unix::fs::{OpenOptionsExt, symlink},
+    path::Path,
+    process::{Child, Command},
+    time::Instant,
+};
 
 #[path = "../../platform/tests/comune/cestino.rs"]
 mod prove;
@@ -39,5 +45,79 @@ fn non_si_rimette_a_posto_passando_da_un_collegamento() {
     symlink(&altrove, &qui).unwrap();
     assert!(CestinoDiSistema.rimetti(&dove, &qui.join("x")).is_err());
     assert!(dove.exists() && fs::read_dir(&altrove).unwrap().next().is_none());
+    CestinoDiSistema.elimina(&dove).unwrap();
+}
+
+/// Un altro programma che tiene aperto questo file.
+struct Altro(Child);
+
+impl Altro {
+    fn con(f: File) -> Altro {
+        Altro(Command::new("sleep").arg("60").stdin(f).spawn().unwrap())
+    }
+}
+
+impl Drop for Altro {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[test]
+fn si_vede_se_un_altro_programma_tiene_aperto_un_file() {
+    let (_d, casa) = casa();
+    let (cartella, file) = (casa.join("cartella"), casa.join("cartella/sotto/x"));
+    fs::create_dir_all(cartella.join("sotto")).unwrap();
+    fs::write(&file, "x").unwrap();
+    let vera = |v: &Path| guarda(v).unwrap().unwrap().via;
+    let usate = || [&file, &cartella].map(|v| in_uso(&vera(v)).unwrap());
+
+    // Aperto da noi, o da chi vuole solo sapere se cambia, o la cartella e non il file: non conta.
+    let _mio = File::open(&file).unwrap();
+    let _guarda = Altro::con(OpenOptions::new().read(true).custom_flags(libc::O_EVTONLY).open(&file).unwrap());
+    let _finder = Altro::con(File::open(cartella.join("sotto")).unwrap());
+    assert_eq!(usate(), [false, false]);
+
+    let altro = Altro::con(File::open(&file).unwrap());
+    let da = Instant::now();
+    assert_eq!(usate(), [true, true]);
+    fs::write(casa.join("cartella2"), "x").unwrap();
+    assert!(!in_uso(&vera(&casa.join("cartella2"))).unwrap());
+    println!("file aperti: tre domande in {:?}", da.elapsed());
+    drop(altro);
+    assert_eq!(usate(), [false, false]);
+}
+
+#[test]
+fn un_programma_in_funzione_non_si_toglie() {
+    let (_d, casa) = casa();
+    let suo = casa.join("programma");
+    fs::copy("/bin/sleep", &suo).unwrap();
+    let _altro = Altro(Command::new(&suo).arg("60").spawn().unwrap());
+    // Il programma parte quando il sistema ha finito di controllarlo.
+    std::thread::sleep(std::time::Duration::from_secs(1));
+    assert!(in_uso(&guarda(&casa).unwrap().unwrap().via).unwrap());
+}
+
+#[test]
+fn quello_che_un_programma_sta_usando_resta() {
+    let Some(_solo) = si_puo() else { return };
+    let (_d, casa) = casa();
+    let via = casa.join("cartella");
+    fs::create_dir(&via).unwrap();
+    fs::write(via.join("x"), "x").unwrap();
+    let altro = Altro::con(File::open(via.join("x")).unwrap());
+    let esito = CestinoDiSistema.sposta(&via);
+    assert!(matches!(esito, Err(Rifiuto::InUso)), "{esito:?}");
+    assert!(via.join("x").exists());
+    drop(altro);
+
+    let dove = CestinoDiSistema.sposta(&via).unwrap();
+    let altro = Altro::con(File::open(dove.join("x")).unwrap());
+    let esito = CestinoDiSistema.elimina(&dove);
+    assert!(matches!(esito, Err(Rifiuto::InUso)), "{esito:?}");
+    assert!(dove.join("x").exists());
+    drop(altro);
     CestinoDiSistema.elimina(&dove).unwrap();
 }

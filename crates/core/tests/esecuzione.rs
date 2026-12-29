@@ -266,9 +266,25 @@ fn se_il_sistema_si_sbaglia_conta_dov_e_il_file() {
     let piano = p.s.piano(&["{cache}/Homebrew", "{cache}/com.una.app"]);
     let (dove, homebrew) = (p.cestino.dove.clone(), p.s.b.via("{cache}/Homebrew"));
     p.cestino.prima = Box::new(move |via| if via == homebrew { fs::rename(via, dove.join("con un altro nome")).unwrap() } else { fs::remove_dir_all(via).unwrap() });
-    // Il primo è nel Cestino; il secondo l'ha tolto qualcun altro in quel momento.
-    assert_eq!(esiti(&p.esegui(piano)), [Esito::NelCestino, SALTATO(Salto::Sparito)]);
+    // Il primo è nel Cestino. Il secondo non è né lì né al suo posto: può averlo tolto qualcun altro, ma dire «è rimasto dov'era» sarebbe falso.
+    assert_eq!(esiti(&p.esegui(piano)), [Esito::NelCestino, Esito::NonSo]);
     assert_eq!(p.nel_registro()[0].dove, Some(p.cestino.dove.join("con un altro nome")));
+    p.registro.riconcilia(&p.cestino, 9).unwrap();
+    assert_eq!(p.stati(), [Stato::NelCestino, Stato::NonSo]);
+}
+
+/// Nel momento in cui si sposta, il suo posto lo prende un altro e lei non si trova più.
+#[test]
+fn se_al_suo_posto_c_e_un_altra_cosa_non_si_dice_che_e_rimasta() {
+    let mut p = Prova::nuova(cache(&["com.una.app"]));
+    let piano = p.s.piano(&["{cache}/com.una.app"]);
+    let altrove = p.fuori().join("altrove");
+    p.cestino.prima = Box::new(move |via| {
+        fs::rename(via, &altrove).unwrap();
+        fs::create_dir(via).unwrap();
+    });
+    p.cestino.rifiuta = |_| Some(Rifiuto::InUso);
+    assert_eq!(esiti(&p.esegui(piano)), [Esito::NonSo]);
 }
 
 #[test]

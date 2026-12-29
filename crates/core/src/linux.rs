@@ -1,6 +1,6 @@
 //! Linux non è tra i sistemi di Orbita: serve a provare il resto dove si sviluppa.
 
-use orbita_platform::{Cestino, Disco, IdFile, Rifiuto, Ruolo, Volume, guarda_normale};
+use orbita_platform::{Cestino, Disco, IdFile, Rifiuto, Ruolo, Volume, elimina_da_qui};
 use std::{
     ffi::CString,
     fs, io,
@@ -66,7 +66,7 @@ impl Cestino for CestinoDiSistema {
 
     fn elimina(&self, dove: &Path) -> Result<(), Rifiuto> {
         Self::dentro(dove)?;
-        Ok(if dove.symlink_metadata()?.is_dir() { fs::remove_dir_all(dove) } else { fs::remove_file(dove) }?)
+        elimina_da_qui(dove)
     }
 
     fn chi(&self, dove: &Path) -> io::Result<Option<IdFile>> {
@@ -74,7 +74,7 @@ impl Cestino for CestinoDiSistema {
     }
 
     fn cerca(&self, id: IdFile, _: &Path) -> Option<PathBuf> {
-        fs::read_dir(Self::cartella().ok()?).ok()?.flatten().map(|v| v.path()).find(|v| guarda_normale(v).ok().flatten().and_then(|g| g.voce.id) == Some(id))
+        fs::read_dir(Self::cartella().ok()?).ok()?.flatten().map(|v| v.path()).find(|v| matches!(self.chi(v), Ok(Some(chi)) if chi.e_ancora(id)))
     }
 }
 

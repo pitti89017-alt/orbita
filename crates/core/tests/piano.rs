@@ -6,7 +6,7 @@ use orbita_core::{
     Controllo, IdNodo, lettore_del_sistema,
     pulizia::{Adesso, Divieto, NientePiano, Piani, Piano, Salto, Sistema, VocePiano, prepara},
 };
-use orbita_platform::{Lettore, Voce};
+use orbita_platform::{Lettore, Tipo, Voce};
 use std::{fs, io, path::Path};
 
 /// Il peso c'è tutto e niente resta occupato. Il disco può tenere qualche byte per sé.
@@ -98,6 +98,18 @@ fn solo_cloud_non_si_scarica() {
     let nel_cloud = Truccato(|v| v.solo_cloud = v.nome == "nuvola", "-");
     let p = s.con(&["{cache}/Homebrew"], &Adesso { lettore: &nel_cloud, ..ora(&[]) });
     assert_eq!(p.voci[0].salto, Some(Salto::Vietato(Divieto::Sincronizzato)));
+}
+
+/// Spostarla porterebbe con sé anche il disco, ed eliminarla lo svuoterebbe.
+#[test]
+fn con_un_altro_disco_dentro_non_si_tocca() {
+    let b = Banco::nuovo(Sistema::Macos);
+    b.file("{cache}/Homebrew/sotto/disco/foto", MB);
+    b.file("{cache}/Homebrew/y", MB);
+    let s = Scena::nuova(b);
+    let montato = Truccato(|v| if v.nome == "disco" { v.tipo = Tipo::Montata }, "-");
+    let p = s.con(&["{cache}/Homebrew"], &Adesso { lettore: &montato, ..ora(&[]) });
+    assert_eq!(p.voci[0].salto, Some(Salto::AltroDisco));
 }
 
 #[test]

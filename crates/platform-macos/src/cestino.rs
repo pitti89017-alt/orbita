@@ -1,9 +1,9 @@
 //! Il Cestino di macOS. Ci si va con la funzione di Apple, si torna con una rinomina che non scrive mai sopra.
 
-use crate::guarda;
+use crate::{guarda, in_uso};
 use objc2_app_kit::NSWorkspace;
 use objc2_foundation::{NSCocoaErrorDomain, NSError, NSFileManager, NSOSStatusErrorDomain, NSSearchPathDirectory, NSSearchPathDomainMask, NSURL, NSUnderlyingErrorKey};
-use orbita_platform::{Cestino, IdFile, Rifiuto};
+use orbita_platform::{Cestino, IdFile, Rifiuto, elimina_da_qui};
 use std::{
     ffi::CString,
     fs, io,
@@ -23,6 +23,7 @@ impl Cestino for CestinoDiSistema {
     }
 
     fn sposta(&self, via: &Path) -> Result<PathBuf, Rifiuto> {
+        libero(via)?;
         let cosa = NSURL::from_file_path(via).ok_or(io::ErrorKind::InvalidInput)?;
         let mut arrivo = None;
         NSFileManager::defaultManager().trashItemAtURL_resultingItemURL_error(&cosa, Some(&mut arrivo)).map_err(|e| rifiuto(&e))?;
@@ -46,7 +47,8 @@ impl Cestino for CestinoDiSistema {
 
     fn elimina(&self, dove: &Path) -> Result<(), Rifiuto> {
         dentro(dove)?;
-        Ok(if fs::symlink_metadata(dove)?.is_dir() { fs::remove_dir_all(dove) } else { fs::remove_file(dove) }?)
+        libero(dove)?;
+        elimina_da_qui(dove)
     }
 
     fn chi(&self, dove: &Path) -> io::Result<Option<IdFile>> {
@@ -58,7 +60,7 @@ impl Cestino for CestinoDiSistema {
     }
 
     fn cerca(&self, id: IdFile, _: &Path) -> Option<PathBuf> {
-        fs::read_dir(cartella().ok()?).ok()?.flatten().map(|v| v.path()).find(|v| self.chi(v).ok().flatten() == Some(id))
+        fs::read_dir(cartella().ok()?).ok()?.flatten().map(|v| v.path()).find(|v| matches!(self.chi(v), Ok(Some(chi)) if chi.e_ancora(id)))
     }
 }
 
@@ -78,6 +80,14 @@ fn cartella() -> Result<PathBuf, Rifiuto> {
 /// Solo quello che sta nel Cestino: né il Cestino stesso, né un pezzo di quello che contiene.
 fn dentro(dove: &Path) -> Result<(), Rifiuto> {
     if dove.file_name().is_some() && dove.parent() == Some(&cartella()?) { Ok(()) } else { Err(io::ErrorKind::InvalidInput.into()) }
+}
+
+/// Il Finder rifiuta solo quello che i programmi vecchi hanno chiuso con una chiave: gli altri file aperti li sposterebbe.
+fn libero(via: &Path) -> Result<(), Rifiuto> {
+    match guarda(via)? {
+        Some(g) if in_uso(&g.via)? => Err(Rifiuto::InUso),
+        _ => Ok(()),
+    }
 }
 
 /// I numeri sono quelli di `FoundationErrors.h` e, sotto, di `MacErrors.h`.

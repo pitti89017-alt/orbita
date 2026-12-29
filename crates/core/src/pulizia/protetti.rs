@@ -6,7 +6,7 @@
 use super::{Livello, Posti, guarda, posti::Base, sincronizzato};
 use orbita_platform::{Guardata, IdFile, Tipo, Voce};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     ffi::OsStr,
     io,
     path::{Component, Path, PathBuf},
@@ -91,8 +91,19 @@ const DI_SERIE: &[&str] = &[
     "desktop", "documents", "downloads", "movies", "music", "pictures", "public", "videos", "sites", "contacts", "favorites", "links", "saved games", "searches", "3d objects",
 ];
 
-/// Cartelle sincronizzate, dal nome che danno i loro programmi. Le altre si riconoscono dai segni che lascia il sistema.
-const SINCRONIZZATE: &[&str] = &["onedrive", "dropbox", "google drive", "googledrive", "icloud", "nextcloud", "owncloud", "mega", "pcloud", "proton drive", "box", "creative cloud files"];
+/// Cartelle sincronizzate, dal nome che danno i loro programmi: ovunque siano.
+const SINCRONIZZATE: &[&str] = &[
+    "onedrive", "dropbox", "google drive", "googledrive", "my drive", "il mio drive", "icloud drive", "nextcloud", "owncloud", "pcloud", "pclouddrive", "pcloud drive", "proton drive", "kdrive",
+    "synologydrive", "synology drive", "creative cloud files",
+];
+/// Come sopra, ma questi nomi vogliono dire anche altro: valgono solo dove li mette il programma, nella cartella personale.
+const SINCRONIZZATE_IN_CASA: &[&str] = &["icloud", "mega", "box", "sync", "seafile"];
+
+/// Quello che i programmi lasciano nella cartella che tengono uguale su più computer, comunque si chiami:
+/// Syncthing, Resilio, Dropbox, Google Drive (due), Synology Drive.
+const SEGNI: &[&str] = &[".stfolder", ".sync", ".dropbox.cache", ".tmp.driveupload", ".tmp.drivedownload", ".synologyworkingdirectory"];
+/// Nextcloud e ownCloud: in mezzo c'è un codice.
+const SEGNI_CON_CODICE: &[(&str, &str)] = &[(".sync_", ".db"), ("._sync_", ".db")];
 
 /// Chiavi e storie dei progetti: non si toccano in nessuna cartella.
 const SEGRETI: &[&str] = &[".ssh", ".gnupg", ".aws", ".kube", ".git", ".hg", ".svn"];
@@ -216,7 +227,7 @@ impl Protetti {
             (Zona::Libera { nascosta: false }, Motivo::Scelta) if g.voce.tipo == Tipo::File => Ok(()),
             _ => Err(Divieto::NonPermesso),
         }?;
-        match sincronizzato(&g.via) {
+        match self.nomi.sincronizzata(&g.via, &mut HashMap::new()) {
             Ok(false) => {}
             Ok(true) => return Err(Divieto::Sincronizzato),
             Err(e) => return Err(Divieto::NonSiLegge(e.kind())),
@@ -242,6 +253,29 @@ impl Nomi {
             Some(Zona::Chiusa(divieto)) => Err(divieto),
             _ => Err(Divieto::NonPermesso),
         }
+    }
+
+    /// Sta in una cartella uguale su più computer? Il nome si guarda in [`Nomi::zona`]; qui i segni sul disco.
+    /// `viste` serve a chi chiede per tanti file di seguito, per non riaprire le stesse cartelle.
+    pub(super) fn sincronizzata(&self, via: &Path, viste: &mut HashMap<PathBuf, bool>) -> io::Result<bool> {
+        if sincronizzato(via)? {
+            return Ok(true);
+        }
+        let Some((_, casa)) = self.basi.iter().find(|(b, _)| *b == Base::Personale) else { return Ok(false) };
+        for su in via.ancestors().skip(1).take_while(|su| pezzi(su).is_some_and(|p| p.len() > casa.len() && p.starts_with(casa))) {
+            let segnata = match viste.get(su) {
+                Some(s) => *s,
+                None => {
+                    let s = ha_un_segno(su)?;
+                    viste.insert(su.to_path_buf(), s);
+                    s
+                }
+            };
+            if segnata {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     fn dentro_una_base(&self, via: &Path) -> bool {
@@ -270,7 +304,8 @@ impl Nomi {
         let Some(dentro) = sotto(Base::Personale) else { return Zona::Chiusa(Divieto::NonPermesso) };
         let Some(primo) = dentro.first() else { return Zona::Chiusa(Divieto::ContieneProtetti) };
         let nel_cloud = primo == "library" && dentro.get(1).is_some_and(|p| p == "mobile documents" || p == "cloudstorage");
-        if nel_cloud || SINCRONIZZATE.iter().any(|s| nome_di(primo, s)) {
+        let in_casa = SINCRONIZZATE.iter().chain(SINCRONIZZATE_IN_CASA).any(|s| nome_di(primo, s));
+        if nel_cloud || in_casa || dentro.iter().any(|p| SINCRONIZZATE.iter().any(|s| nome_esatto(p, s))) {
             return Zona::Chiusa(Divieto::Sincronizzato);
         }
         let chiusa = primo.starts_with('.') || primo.starts_with("ntuser") || ["library", "appdata", "applications"].contains(&primo.as_str()) || dentro.len() == 1 && DI_SERIE.contains(&primo.as_str());
@@ -293,6 +328,21 @@ pub(crate) fn di_chi_e(primo: &str, secondo: Option<&str>) -> Livello {
 /// «OneDrive», «OneDrive - Ditta», «Dropbox (Personale)», ma non «boxe».
 fn nome_di(nome: &str, programma: &str) -> bool {
     nome.strip_prefix(programma).is_some_and(|resto| !resto.starts_with(char::is_alphanumeric) || programma == "icloud")
+}
+
+/// Come sopra, ma «dropbox-clone» è un'altra cosa: lontano dalla cartella personale può essere un progetto.
+fn nome_esatto(nome: &str, programma: &str) -> bool {
+    nome.strip_prefix(programma).is_some_and(|resto| resto.is_empty() || resto.starts_with(" (") || resto.starts_with(" - "))
+}
+
+fn ha_un_segno(cartella: &Path) -> io::Result<bool> {
+    for v in std::fs::read_dir(cartella)? {
+        let nome = piega(v?.file_name());
+        if SEGNI.contains(&nome.as_str()) || SEGNI_CON_CODICE.iter().any(|(inizio, fine)| nome.starts_with(inizio) && nome.ends_with(fine)) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Quello che resta di `via` dopo `modello`, se comincia così. `*` vale per un nome qualsiasi.

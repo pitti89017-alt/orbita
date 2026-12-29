@@ -11,7 +11,10 @@ use std::{
     collections::{HashMap, HashSet},
     io,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering::Relaxed},
+    },
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -27,6 +30,8 @@ pub enum Salto {
     Cambiato,
     Sparito,
     Vietato(Divieto),
+    /// Dentro c'è un altro disco collegato: andrebbe via anche quello.
+    AltroDisco,
     /// Il sistema non dice quali app sono aperte, e questa voce è di un'app.
     InUso,
     /// Una parte non si lascia guardare, o il sistema non la lascia spostare.
@@ -54,6 +59,7 @@ impl Salto {
             Salto::Sparito => "sparito",
             Salto::Vietato(Divieto::Sincronizzato) => "sincronizzato",
             Salto::Vietato(_) => "vietato",
+            Salto::AltroDisco => "altro-disco",
             Salto::InUso => "in-uso",
             Salto::SenzaPermesso => "senza-permesso",
             Salto::Occupato => "occupato",
@@ -199,11 +205,14 @@ pub(super) fn controlla(via: &Path, regola: Option<&Regola>, uguale: &dyn Fn(&Id
         }
     }
 
-    let pesi = Pesatore { lettore: adesso.lettore, pesi: Mutex::default() };
+    let pesi = Pesatore { lettore: adesso.lettore, pesi: Mutex::default(), altri_dischi: AtomicBool::new(false) };
     let mut ultima = identita.modificata;
     let mut peso = 0;
     if identita.tipo == Tipo::Cartella {
         let dentro = leggi(via, &pesi, controllo)?;
+        if pesi.altri_dischi.load(Relaxed) {
+            return Err(Salto::AltroDisco);
+        }
         let tutto = dentro.nodo(dentro.radice()).map(|n| n.totali).unwrap_or_default();
         if tutto.solo_cloud > 0 {
             return Err(Salto::Vietato(Divieto::Sincronizzato));
@@ -322,10 +331,11 @@ impl Legati {
     }
 }
 
-/// Conta lo spazio che torna mentre l'analisi legge.
+/// Conta lo spazio che torna mentre l'analisi legge, e si accorge se lì dentro è collegato un altro disco.
 struct Pesatore<'a> {
     lettore: &'a dyn Lettore,
     pesi: Mutex<Pesi>,
+    altri_dischi: AtomicBool,
 }
 
 impl Lettore for Pesatore<'_> {
@@ -338,6 +348,9 @@ impl Lettore for Pesatore<'_> {
         let letta = self.lettore.leggi(cartella, &mut |v| {
             if v.tipo == Tipo::File && !v.solo_cloud {
                 qui.push(v.clone());
+            }
+            if v.tipo == Tipo::Montata {
+                self.altri_dischi.store(true, Relaxed);
             }
             per_ogni(v);
         });

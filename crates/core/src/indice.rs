@@ -54,7 +54,7 @@ pub struct Indice {
 impl Indice {
     /// Apre l'archivio, o lo crea. Se il file non si capisce lo mette da parte e ricomincia da uno vuoto.
     pub fn apri(dove: &Path) -> Result<Indice, Guasto> {
-        archivio::apri(dove, VERSIONE, TABELLE).map(|(db, ricominciato)| Indice { db, ricominciato })
+        archivio::apri(dove, VERSIONE, TABELLE, false).map(|(db, ricominciato)| Indice { db, ricominciato })
     }
 
     /// Vero se all'apertura l'archivio non si capiva ed è stato messo da parte.

@@ -154,22 +154,16 @@ impl Giro<'_> {
 
     /// Il sistema ha detto di no: di solito la voce è ancora al suo posto. Se non c'è più, conta dove si trova davvero.
     fn dov_e(&mut self, v: &VocePiano, id: IdFile, no: Rifiuto) -> Result<PathBuf, Esito> {
-        let adesso = chi_c_e(&v.via);
-        let perche = match (&adesso, no) {
-            (Ok(Some(chi)), _) if *chi != id => Salto::Cambiato,
-            (_, Rifiuto::InUso) => Salto::Occupato,
-            (_, Rifiuto::SenzaPermesso) => Salto::SenzaPermesso,
-            (_, Rifiuto::NonCiSta) => Salto::NonCiSta,
-            (_, Rifiuto::Sparito) => Salto::Sparito,
-            (_, Rifiuto::Occupato | Rifiuto::Altro(_)) => Salto::NonRiuscito,
-        };
-        match adesso {
-            Ok(Some(chi)) if chi == id => Err(Esito::Saltato(perche)),
-            _ => match self.cestino.cerca(id, &v.via) {
-                Some(dove) => Ok(dove),
-                None if matches!(perche, Salto::Cambiato | Salto::Sparito) => Err(Esito::Saltato(perche)),
-                None => Err(Esito::NonSo),
-            },
+        match chi_c_e(&v.via) {
+            Ok(Some(chi)) if chi == id => Err(Esito::Saltato(match no {
+                Rifiuto::InUso => Salto::Occupato,
+                Rifiuto::SenzaPermesso => Salto::SenzaPermesso,
+                Rifiuto::NonCiSta => Salto::NonCiSta,
+                Rifiuto::AltroDisco => Salto::AltroDisco,
+                Rifiuto::Sparito | Rifiuto::Occupato | Rifiuto::Altro(_) => Salto::NonRiuscito,
+            })),
+            // Un attimo prima c'era, e adesso non è né lì né nel Cestino: non si può dire che è rimasta dov'era.
+            _ => self.cestino.cerca(id, &v.via).ok_or(Esito::NonSo),
         }
     }
 }
