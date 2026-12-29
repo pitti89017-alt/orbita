@@ -4,12 +4,12 @@ import { peso } from '../misure';
 import type { Fatte, Tornate } from '../motore';
 import { conNome, type Nomi } from './Conferma';
 import { type Cosa, Mucchio, Rimasti, Titolo } from './Mucchio';
-import { eliminati, percheResta, rimessi, spostati } from './testi';
+import { eliminati, type Guardata, percheResta, rimessi, spostati } from './testi';
 
 const inCose = (voci: Tornate['voci']): Cosa[] => voci.map(v => ({ id: v.id, nome: nomeVisibile(v.nome), peso: v.peso, perche: v.resta ? percheResta(v.resta) : undefined }));
 
-export function Spostati({ fatte, nomi }: { fatte: Fatte; nomi: Nomi }) {
-  const r = spostati(fatte.voci);
+export function Spostati({ fatte, nomi, guardata }: { fatte: Fatte; nomi: Nomi; guardata?: Guardata }) {
+  const r = spostati(fatte.voci, guardata);
   return (
     <>
       <Titolo>{r.titolo}</Titolo>

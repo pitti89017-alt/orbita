@@ -23,6 +23,21 @@ export function aperture(chiedi: (id: number) => Promise<Ramo>, arriva: (r: Ramo
   };
 }
 
+/** Dove riaprire la mappa dopo una nuova analisi, che cambia tutti i numeri: si segue la strada per nome, fin dove c'è ancora. */
+export async function ritrova(radice: number, strada: Ramo['strada'], chiedi: (id: number) => Promise<Ramo>): Promise<number> {
+  let qui = radice;
+  try {
+    for (const { chiave, nome } of strada.slice(1)) {
+      const figlio = (await chiedi(qui)).nodo.figli.find(f => f.haFigli && f.chiave === chiave && f.nome === nome);
+      if (figlio?.id == null) break;
+      qui = figlio.id;
+    }
+  } catch {
+    return radice;
+  }
+  return qui;
+}
+
 /**
  * Riconosce i clic in più di un doppio clic. Il primo ha già aperto la cartella: il secondo cadrebbe su quello che
  * nel frattempo è comparso sotto il puntatore, e si finirebbe due livelli più giù.

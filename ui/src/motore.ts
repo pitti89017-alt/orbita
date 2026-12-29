@@ -105,7 +105,7 @@ export type Pulizia = {
 /** Perché una voce resta dov'è. */
 export type Salto =
   | { perche: 'app-aperta'; app: string }
-  | { perche: 'cambiato' | 'sparito' | 'sincronizzato' | 'vietato' | 'altro-disco' | 'in-uso' | 'senza-permesso' | 'occupato' | 'non-ci-sta' | 'non-riuscito' | 'senza-registro' | 'senza-cestino' | 'interrotto' | 'non-so' };
+  | { perche: 'cambiato' | 'sparito' | 'sincronizzato' | 'vietato' | 'contiene-protetti' | 'altro-disco' | 'in-uso' | 'senza-permesso' | 'occupato' | 'non-ci-sta' | 'non-riuscito' | 'senza-registro' | 'senza-cestino' | 'interrotto' | 'non-so' };
 /** Cosa succederebbe a una voce togliendola adesso, o com'è andata. */
 export type VoceAnteprima = { id: number; peso: number; libera: number; trattenuti: number; salto: Salto | null };
 export type Anteprima = {
@@ -178,6 +178,8 @@ export const pronta = () => {
 export const situazione = () => invoke<Situazione>('situazione');
 export const ramo = (id: number, strati: number) => invoke<Ramo>('ramo', { id, strati });
 export const pulizia = () => invoke<Pulizia | null>('pulizia');
+/** Perché questa voce non si può eliminare, o `null` se si può. Subito: cosa contiene lo guarda l'anteprima. */
+export const eliminabile = (analisi: number, id: number) => invoke<Salto | null>('eliminabile', { analisi, id });
 /** Riguarda sul disco le voci scelte, senza toccarle. Risponde `null` se è stata annullata. */
 export const anteprima = (analisi: number, scelti: number[]) => invoke<Anteprima | null>('anteprima', { analisi, scelti });
 /** I file grandi dell'utente: nessuna regola li riconosce. */

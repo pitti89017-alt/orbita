@@ -50,6 +50,7 @@ pub fn guarda(via: &Path) -> io::Result<Option<Guardata>> {
         id: Some(IdFile { volume: id.VolumeSerialNumber, file: u128::from_le_bytes(id.FileId.Identifier) }),
         nomi: spazio.NumberOfLinks,
         solo_cloud: cloud_windows(tag.FileAttributes),
+        sincronizzata: tag.FileAttributes & A_REPARSE != 0 && della_nuvola(tag.ReparseTag),
         clone: None,
         privata: None,
     };

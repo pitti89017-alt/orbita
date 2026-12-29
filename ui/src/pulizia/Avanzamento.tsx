@@ -1,8 +1,9 @@
 import { intero } from '../disco/testi';
 import { Titolo } from './Mucchio';
 
-export type Fa = 'sposta' | 'rimetti' | 'elimina';
-const FACCIO: Record<Fa, string> = { sposta: 'Sposto nel Cestino', rimetti: 'Rimetto a posto', elimina: 'Elimino per sempre' };
+/** `cestina`: come `sposta`, per chi ha premuto «Elimina» nel disco. */
+export type Fa = 'sposta' | 'cestina' | 'rimetti' | 'elimina';
+const FACCIO: Record<Fa, string> = { sposta: 'Sposto nel Cestino', cestina: 'Elimino', rimetti: 'Rimetto a posto', elimina: 'Elimino per sempre' };
 const QUARTI = ['', 'Fatto un quarto.', 'A metà.', 'Fatti tre quarti.', ''];
 
 /** A che punto è. Chi ascolta lo sente a ogni quarto, non a ogni elemento. `fermo`: l'utente ha interrotto, e si finisce quello in corso. */

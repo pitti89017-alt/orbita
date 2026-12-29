@@ -97,6 +97,20 @@ test('l’anteprima dice chi va e chi resta con il motivo', () => {
   expect(conferma(true, { pronto: false })).toContain('così com’è adesso non sposterebbe niente');
 });
 
+test('eliminando dal disco non si parla di spostare', () => {
+  const voci = [a(1)];
+  const giro = [
+    <Conferma prova={false} nomi={NOMI} guardata="cartella" anteprima={{ piano: 1, pronto: true, tuoi: 1, voci }} />,
+    <Avanzamento fa="cestina" voci={[{ nome: 'Uno' }]} fatte={0} fermo={false} />,
+    <Spostati nomi={NOMI} guardata="cartella" fatte={{ operazione: 1, voci }} />,
+    <Spostati nomi={NOMI} guardata="cartella" fatte={{ operazione: 1, voci: [a(1, { perche: 'occupato' })] }} />,
+  ].map(x => testo(renderToStaticMarkup(x)));
+  expect(giro.join()).not.toMatch(/spost/i);
+  expect(giro.map(t => t.split(' ').slice(0, 3).join(' '))).toEqual(['Eliminare questa cartella?', 'Elimino Uno', '1,0 GB sono', 'Niente è stato']);
+  // Una cartella vuota nel Cestino non pesa: si dice quante cose, non quanti byte.
+  expect(testo(renderToStaticMarkup(<Spostati nomi={NOMI} guardata="cartella" fatte={{ operazione: 1, voci: [{ ...a(1), peso: 0, libera: 0 }] }} />))).toMatch(/^Un elemento è nel Cestino Finché resta lì puoi rimetterlo a posto\. Uno/);
+});
+
 test('l’avanzamento si vede sempre e si annuncia di rado', () => {
   const voci = Array.from({ length: 100 }, (_, i) => ({ nome: `voce ${i}` }));
   const html = (fatte: number, fermo = false, v = voci) => renderToStaticMarkup(<Avanzamento fa="sposta" voci={v} fatte={fatte} fermo={fermo} />);

@@ -13,7 +13,7 @@ use comune::{
 use occupa::occupa;
 use orbita_core::{
     Controllo, IdNodo, lettore_del_sistema,
-    pulizia::{Adesso, Divieto, Esito, Identita, Motivo, Piano, Regola, Registro, Riepilogo, Salto, Sistema, Stato, VocePiano, chi_c_e, esegui},
+    pulizia::{Adesso, Divieto, Esito, Identita, Motivo, Piano, Regola, Registro, Riepilogo, Salto, Sistema, Stato, VocePiano, chi_c_e, esegui, rimetti},
 };
 use orbita_platform::{IdFile, Lettore, Rifiuto, Tipo, Voce};
 use std::{
@@ -420,13 +420,16 @@ fn quello_che_e_protetto_resta_identico_anche_con_regole_sbagliate() {
     }
 }
 
-/// Il disco di prova di sempre, tutto scelto a mano: niente che non sia un file dell'utente si sposta.
+/// Il disco di prova di sempre, tutto scelto a mano: niente che non sia dell'utente si sposta.
 #[test]
-fn scegliere_tutto_a_mano_non_tocca_le_cartelle() {
+fn scegliere_tutto_a_mano_tocca_solo_roba_dell_utente() {
     let b = cache(&["Homebrew", "com.una.app"]);
     b.file("Library/Application Support/Una/dati", MB);
     b.file(".ssh/id", 9);
     b.file("Documents/tesi.docx", MB);
+    b.file("Documents/viaggio/mare.jpg", MB);
+    b.file("Vecchio/.ssh/id", MB);
+    b.file("Vecchio/lettera.docx", MB);
     let v = vista(&b, TRA);
     let nodi: Vec<_> = (1..v.analisi().albero.nodi() as u32).map(IdNodo).filter(|n| v.candidati().iter().all(|c| c.nodo != *n)).collect();
     let mut p = Prova::nuova(b);
@@ -435,7 +438,36 @@ fn scegliere_tutto_a_mano_non_tocca_le_cartelle() {
         let Ok(piano) = orbita_core::pulizia::prepara(&p.s.v, &[n], &p.s.protetti, &ora(&[]), &Controllo::default()) else { continue };
         mossi += p.esegui(piano).voci.iter().filter(|v| v.esito == Esito::NelCestino).count();
     }
-    assert_eq!((mossi, p.cestino.dentro().into_iter().collect::<Vec<_>>()), (1, vec!["tesi.docx".to_string()]));
+    // «Vecchio» ha dentro delle chiavi: resta, e si può togliere solo il resto.
+    assert_eq!((mossi, p.cestino.dentro().into_iter().collect::<Vec<_>>()), (3, ["lettera.docx", "tesi.docx", "viaggio"].map(String::from).to_vec()));
+    assert!(p.s.b.via("Vecchio/.ssh/id").exists() && p.s.b.via(".ssh/id").exists());
+}
+
+/// Una cartella dell'utente va nel Cestino intera, il registro sa che è sua, e se cambia dopo l'anteprima resta dov'è.
+#[test]
+fn una_cartella_scelta_a_mano_va_e_torna_intera() {
+    let b = Banco::nuovo(Sistema::Macos);
+    b.file("Documents/viaggio/2024/mare.jpg", MB);
+    b.file("Documents/viaggio/note.txt", 9);
+    b.file("Documents/altro/x", MB);
+    b.invecchia("Documents", 3);
+    let mut p = Prova::nuova(b);
+    let prima = impronta(&p.s.b.via("Documents/viaggio"));
+    let piano = p.s.piano(&["Documents/viaggio"]);
+    assert!(piano.voci[0].regola.is_none() && piano.voci[0].peso >= MB);
+    let r = p.esegui(piano);
+    assert_eq!(esiti(&r), [Esito::NelCestino]);
+    assert!(!p.s.b.via("Documents/viaggio").exists() && p.s.b.via("Documents/altro/x").exists());
+    let voce = p.nel_registro().remove(0);
+    assert!(voce.cartella && voce.regola.is_none());
+    let tornate = rimetti(r.operazione.unwrap(), &p.cestino, &mut p.registro, &Controllo::default(), adesso(), &|_| ()).unwrap();
+    assert_eq!(tornate.len(), 1);
+    assert_eq!(impronta(&p.s.b.via("Documents/viaggio")), prima);
+
+    let piano = p.s.piano(&["Documents/altro"]);
+    p.s.b.file("Documents/altro/appena-arrivato", 9);
+    assert_eq!(esiti(&p.esegui(piano)), [Esito::Saltato(Salto::Cambiato)]);
+    assert!(p.s.b.via("Documents/altro/x").exists());
 }
 
 /// Togliere una cosa cambia la data della cartella dove stava: l'ha fatto Orbita, e non vuol dire che qualcuno ci lavora.

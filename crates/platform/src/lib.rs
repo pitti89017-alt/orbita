@@ -54,6 +54,8 @@ pub struct Voce {
     pub nomi: u32,
     /// Il contenuto non è sul computer: aprirlo lo scaricherebbe.
     pub solo_cloud: bool,
+    /// Un programma la tiene uguale su più computer. Lo dice solo Windows: altrove è sempre falso.
+    pub sincronizzata: bool,
     /// Copie con lo stesso codice, sullo stesso volume, occupano lo spazio una volta sola.
     pub clone: Option<u64>,
     /// Byte che tornano davvero se il file si elimina: quelli divisi con copie e istantanee restano occupati.
@@ -141,7 +143,7 @@ fn da_metadati(nome: OsString, m: &fs::Metadata) -> Voce {
         Err(prima) => -(prima.duration().as_secs() as i64),
     });
     let (occupata, id, nomi, solo_cloud) = del_sistema(m);
-    Voce { nome, tipo, logica: m.len(), occupata, modificata, id, nomi, solo_cloud, clone: None, privata: None }
+    Voce { nome, tipo, logica: m.len(), occupata, modificata, id, nomi, solo_cloud, sincronizzata: false, clone: None, privata: None }
 }
 
 #[cfg(unix)]

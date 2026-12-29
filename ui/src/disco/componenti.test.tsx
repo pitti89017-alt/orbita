@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 import { Conto } from './Conto';
 import { Elenco } from './Elenco';
+import { TastoElimina } from './Elimina';
 import { unite } from '../pulizia/elenco';
 import { ANALISI, PULIZIA, voce } from './finti';
 import { Percorso } from './Percorso';
@@ -79,4 +80,13 @@ test('gli elenchi restano elenchi per chi ascolta', () => {
   const elenchi = [...html.matchAll(/<[uo]l[^>]*>/g)];
   expect(elenchi).toHaveLength(2);
   for (const [e] of elenchi) expect(e).toContain('role="list"');
+});
+
+test('il tasto Elimina c’è solo se si può, se no c’è scritto perché', () => {
+  const html = (no: Parameters<typeof TastoElimina>[0]['no']) => renderToStaticMarkup(<TastoElimina no={no} vai={niente} />);
+  expect(html(null)).toContain('>Elimina…</button>');
+  expect(testo(html({ perche: 'vietato' }))).toContain('È del sistema o di un’app: da qui non si elimina.');
+  expect(html({ perche: 'vietato' })).not.toContain('<button');
+  // Finché il motore non risponde non si promette niente.
+  expect(html(undefined)).toBe('');
 });

@@ -14,6 +14,7 @@ fn main() {
         "riposa",
         "tieni",
         "pulizia",
+        "eliminabile",
         "anteprima",
         "grandi",
         "esegui",

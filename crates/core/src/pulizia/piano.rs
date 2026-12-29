@@ -4,8 +4,9 @@ use super::{
     Divieto, Identita, Livello, Motivo, Protetti, Regola, aperte,
     candidati::{GIORNO, NON_SI_SA, ha_la_prova, recenti},
     guarda, lettore_preciso,
+    protetti::resta_dov_e,
 };
-use crate::{Albero, Controllo, Genere, IdNodo, Progresso, Vista, analizza, blocca, lavoratori};
+use crate::{Albero, Controllo, Genere, IdNodo, Nodo, Progresso, Vista, analizza, blocca, lavoratori};
 use orbita_platform::{Aperta, IdFile, Lettore, Tipo, Voce};
 use std::{
     collections::{HashMap, HashSet},
@@ -58,6 +59,7 @@ impl Salto {
             Salto::Cambiato => "cambiato",
             Salto::Sparito => "sparito",
             Salto::Vietato(Divieto::Sincronizzato) => "sincronizzato",
+            Salto::Vietato(Divieto::ContieneProtetti) => "contiene-protetti",
             Salto::Vietato(_) => "vietato",
             Salto::AltroDisco => "altro-disco",
             Salto::InUso => "in-uso",
@@ -164,12 +166,7 @@ pub fn prepara(vista: &Vista, scelti: &[IdNodo], protetti: &Protetti, adesso: &A
         let Some((n, via)) = a.nodo(*nodo).zip(a.via(*nodo)) else { return Err(NientePiano::NumeroInventato) };
         let via = vista.analisi().disco.da_fuori(&via);
         let regola = di_chi.get(nodo).map(|r| &vista.regole()[*r]);
-        let uguale = |i: &Identita| match (n.genere, i.tipo) {
-            (Genere::Cartella, Tipo::Cartella) => true,
-            (Genere::File, Tipo::File) => i.logica == n.totali.logica && i.modificata == n.modificata,
-            _ => false,
-        };
-        let esito = controlla(&via, regola, &uguale, protetti, adesso, controllo);
+        let esito = controlla(&via, regola, &|i| come_nell_analisi(n, i), protetti, adesso, controllo);
         // Se si è annullato a metà, quello che si è letto non è tutto.
         if !controllo.si_continua() {
             return Err(NientePiano::Annullato);
@@ -184,6 +181,23 @@ pub fn prepara(vista: &Vista, scelti: &[IdNodo], protetti: &Protetti, adesso: &A
         voci.push(VocePiano { nodo: *nodo, via, regola, identita, peso, libera, trattenuti: if identita.is_some() { peso - libera } else { 0 }, salto });
     }
     Ok(Piano { numero: 0, quando: adesso.quando, voci })
+}
+
+/// Si potrebbe togliere questa voce? Il motivo, se no. È la parte veloce dell'anteprima: non legge cosa contiene, e non promette niente.
+pub fn si_puo_togliere(vista: &Vista, nodo: IdNodo, protetti: &Protetti) -> Result<Option<Salto>, NientePiano> {
+    let a = &vista.analisi().albero;
+    let (n, via) = a.nodo(nodo).filter(|n| n.genere != Genere::AltriFile).zip(a.via(nodo)).ok_or(NientePiano::NumeroInventato)?;
+    let regola = vista.candidati().iter().find(|c| c.nodo == nodo).map(|c| &vista.regole()[c.regola]);
+    Ok(permesso(&vista.analisi().disco.da_fuori(&via), regola, &|i| come_nell_analisi(n, i), protetti).err())
+}
+
+/// Di una cartella basta che sia ancora una cartella: cosa contiene si guarda a parte.
+fn come_nell_analisi(n: &Nodo, i: &Identita) -> bool {
+    match (n.genere, i.tipo) {
+        (Genere::Cartella, Tipo::Cartella) => true,
+        (Genere::File, Tipo::File) => i.logica == n.totali.logica && i.modificata == n.modificata,
+        _ => false,
+    }
 }
 
 impl VocePiano {
@@ -205,13 +219,16 @@ pub(super) fn controlla(via: &Path, regola: Option<&Regola>, uguale: &dyn Fn(&Id
         }
     }
 
-    let pesi = Pesatore { lettore: adesso.lettore, pesi: Mutex::default(), altri_dischi: AtomicBool::new(false) };
+    let pesi = Pesatore { lettore: adesso.lettore, a_mano: regola.is_none(), pesi: Mutex::default(), altri_dischi: AtomicBool::new(false), divieto: Mutex::default() };
     let mut ultima = identita.modificata;
     let mut peso = 0;
     if identita.tipo == Tipo::Cartella {
         let dentro = leggi(via, &pesi, controllo)?;
         if pesi.altri_dischi.load(Relaxed) {
             return Err(Salto::AltroDisco);
+        }
+        if let Some(divieto) = *blocca(&pesi.divieto) {
+            return Err(Salto::Vietato(divieto));
         }
         let tutto = dentro.nodo(dentro.radice()).map(|n| n.totali).unwrap_or_default();
         if tutto.solo_cloud > 0 {
@@ -331,11 +348,14 @@ impl Legati {
     }
 }
 
-/// Conta lo spazio che torna mentre l'analisi legge, e si accorge se lì dentro è collegato un altro disco.
+/// Conta lo spazio che torna mentre l'analisi legge, e si accorge di quello che lì dentro non deve muoversi.
 struct Pesatore<'a> {
     lettore: &'a dyn Lettore,
+    /// Nessuna regola dice cosa c'è dentro: si guarda ogni nome.
+    a_mano: bool,
     pesi: Mutex<Pesi>,
     altri_dischi: AtomicBool,
+    divieto: Mutex<Option<Divieto>>,
 }
 
 impl Lettore for Pesatore<'_> {
@@ -351,6 +371,14 @@ impl Lettore for Pesatore<'_> {
             }
             if v.tipo == Tipo::Montata {
                 self.altri_dischi.store(true, Relaxed);
+            }
+            let divieto = if v.sincronizzata { Some(Divieto::Sincronizzato) } else { self.a_mano.then(|| resta_dov_e(&v)).flatten() };
+            if let Some(d) = divieto {
+                // Se ce n'è più di uno si dice sempre lo stesso, anche se le cartelle si leggono in un altro ordine.
+                let mut detto = blocca(&self.divieto);
+                if *detto != Some(Divieto::Sincronizzato) {
+                    *detto = Some(d);
+                }
             }
             per_ogni(v);
         });

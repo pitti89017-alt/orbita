@@ -1,7 +1,7 @@
 import { Icona } from '../icone';
 import type { Anteprima, VoceAnteprima } from '../motore';
 import { type Cosa, Mucchio, Rimasti, Titolo } from './Mucchio';
-import { chiedoElimina, perche, riassunto } from './testi';
+import { chiedoElimina, type Guardata, perche, riassunto } from './testi';
 
 export type Nomi = ReadonlyMap<number, string>;
 export const conNome = (voci: VoceAnteprima[], nomi: Nomi): Cosa[] => voci.map(v => ({ id: v.id, nome: nomi.get(v.id) ?? '', peso: v.peso, perche: v.salto ? perche(v.salto) : undefined }));
@@ -15,8 +15,8 @@ export const Preparo = ({ quante }: { quante: number }) => (
 );
 
 /** Cosa si sta per spostare e cosa resta, guardato adesso sul disco. Con `prova` si guarda soltanto. */
-export function Conferma({ anteprima: a, nomi, prova }: { anteprima: Anteprima; nomi: Nomi; prova: boolean }) {
-  const r = riassunto(a.voci, { prova, tuoi: a.tuoi });
+export function Conferma({ anteprima: a, nomi, prova, guardata }: { anteprima: Anteprima; nomi: Nomi; prova: boolean; guardata?: Guardata }) {
+  const r = riassunto(a.voci, { prova, tuoi: a.tuoi, guardata });
   return (
     <>
       <Titolo>{r.titolo}</Titolo>

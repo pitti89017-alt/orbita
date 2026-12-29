@@ -3,12 +3,14 @@ import { Icona } from '../icone';
 import { albero, inElenco, type Nodo } from '../mappa/nodo';
 import { peso } from '../misure';
 import * as motore from '../motore';
+import { type Avvio, Foglio } from '../pulizia/Foglio';
 import type { StatoPulizia } from '../pulizia/stato';
 import { LIVELLI } from '../pulizia/testi';
 import type { StatoAnalisi } from './analisi';
-import { aperture, clicRipetuto, type Poi } from './aperture';
+import { aperture, clicRipetuto, type Poi, ritrova } from './aperture';
 import { Dettagli } from './Dettagli';
 import { Elenco } from './Elenco';
+import { Elimina } from './Elimina';
 import { Avanza, Frase } from './Frase';
 import type { Forma, Maniglia, Veduta } from './Mappa';
 import { Percorso } from './Percorso';
@@ -25,16 +27,16 @@ const Mappa = lazy(async () => {
 /** Quanti livelli di cartelle servono alla mappa. */
 const STRATI = 5;
 
-type Props = { stato: StatoAnalisi; pulizia: StatoPulizia; /** I byte che Orbita ha spostato nel Cestino e sono ancora lì. */ nelCestino: number; inPulizia: () => void; inRegistro: () => void };
+type Props = { stato: StatoAnalisi; pulizia: StatoPulizia; /** I byte che Orbita ha spostato nel Cestino e sono ancora lì. */ nelCestino: number; /** In prova si guarda soltanto. */ prova: boolean; inPulizia: () => void; inRegistro: () => void; /** Qualcosa si è mosso. */ dopo: () => void };
 
-export function Disco({ stato, pulizia, nelCestino, inPulizia, inRegistro }: Props) {
+export function Disco({ stato, pulizia, nelCestino, prova, inPulizia, inRegistro, dopo }: Props) {
   const { situazione: s, corsa, esito, rileggi, analizza, pausa, annulla } = stato;
   const analisi = s?.analisi ?? null;
   const sistema = s?.sistema ?? '';
   const [ramo, setRamo] = useState<motore.Ramo | null>(null);
   const [scelta, setScelta] = useState<motore.VoceVista | null>(null);
   const [guasto, setGuasto] = useState<string | null>(null);
-  const [foglio, setFoglio] = useState<'dettagli' | 'permesso' | null>(null);
+  const [foglio, setFoglio] = useState<'dettagli' | 'permesso' | Avvio | null>(null);
   const [zitto, setZitto] = useState(false);
   const [voluta, setVoluta] = useState<Forma>(formaRicordata);
   const [senza3D, setSenza3D] = useState(false);
@@ -58,11 +60,17 @@ export function Disco({ stato, pulizia, nelCestino, inPulizia, inRegistro }: Pro
   const [ripetuto] = useState(clicRipetuto);
   const vai = (id: number, poi?: Poi) => (ramo?.nodo.id === id ? setScelta(null) : chiedi(id, poi));
 
-  // Ogni analisi ha i suoi numeri: quando ne arriva un'altra si riparte dal disco.
+  /** La cartella in cui tornare quando il disco è stato riletto dopo un'eliminazione. */
+  const torna = useRef<motore.Ramo['strada']>([]);
+  // Ogni analisi ha i suoi numeri: quando ne arriva un'altra si riparte dal disco, o si ritrova per nome la cartella di prima.
   useEffect(() => {
     setRamo(null);
     setScelta(null);
-    if (analisi) chiedi(analisi.radice);
+    if (!analisi) return;
+    let vale = true;
+    void ritrova(analisi.radice, torna.current, id => motore.ramo(id, 1)).then(id => vale && chiedi(id));
+    torna.current = [];
+    return () => void (vale = false);
   }, [analisi?.quando, analisi?.radice, chiedi]);
 
   useEffect(() => {
@@ -111,6 +119,14 @@ export function Disco({ stato, pulizia, nelCestino, inPulizia, inRegistro }: Pro
     const riga = (e.target as Element).closest('[data-voce]');
     if (e.type === 'focus' && !riga?.matches(':focus-visible')) return;
     mappa.current?.evidenzia(riga ? Number(riga.getAttribute('data-voce')) : null);
+  };
+
+  /** Una cartella si elimina dopo averla aperta, un file o una cartella vuota dopo averli scelti. Gruppi, volumi e «altri file» non sono una cosa sola. */
+  const elimina = (v: motore.VoceVista | null) => {
+    if (!analisi || v?.id == null || (v.genere !== 'cartella' && v.genere !== 'file')) return null;
+    const cosa = { id: v.id, nome: nomeVoce(v, sistema), peso: v.peso };
+    const guardata = v.genere;
+    return <Elimina id={v.id} analisi={analisi.quando} vai={() => setFoglio({ fa: 'sposta', analisi: analisi.quando, scelte: [cosa], prova, guardata })} />;
   };
 
   const finita = corsa ? null : analisi;
@@ -184,6 +200,7 @@ export function Disco({ stato, pulizia, nelCestino, inPulizia, inRegistro }: Pro
                     {aspetta(pronta.nodo, luce, nelCestino) ? <button type="button" className="bottone-primo" onClick={inRegistro}>Guardali nel Registro</button>
                       : accese > 0 && <button type="button" className={luce === 'g' ? 'bottone-primo' : 'bottone'} onClick={inPulizia}>Guardali in Pulizia</button>}
                     <button type="button" className="bottone" onClick={() => setFoglio('dettagli')}>Dettagli</button>
+                    {elimina(aperta)}
                   </>
                 )}
             </Frase>
@@ -209,6 +226,7 @@ export function Disco({ stato, pulizia, nelCestino, inPulizia, inRegistro }: Pro
               <section aria-label="Voce scelta" className="mr-4 ml-3.5 max-h-[62%] flex-none overflow-y-auto border-t border-riga px-2 pt-4">
                 <h3 className="mb-2.5 text-base leading-tight font-medium tracking-[-0.015em] [overflow-wrap:anywhere] select-text"><bdi>{nomeVoce(scelta, sistema)}</bdi></h3>
                 <Scheda voce={scelta} analisi={finita} sistema={sistema} pulizia={pulizia.trova.get(scelta.id!)} stretta />
+                <div className="mt-4 mb-1 flex flex-wrap empty:hidden">{elimina(scelta)}</div>
               </section>
             )}
           </div>
@@ -221,6 +239,7 @@ export function Disco({ stato, pulizia, nelCestino, inPulizia, inRegistro }: Pro
         )}
       </div>
       {foglio === 'dettagli' && finita && <Dettagli voce={aperta} pulizia={pulizia.trova.get(aperta?.id ?? -1)} analisi={finita} sistema={sistema} permesso={manca ? () => setFoglio('permesso') : null} chiudi={() => setFoglio(f => (f === 'dettagli' ? null : f))} />}
+      {foglio && typeof foglio === 'object' && <Foglio avvio={foglio} permesso={sistema === 'macos' ? () => setFoglio('permesso') : null} chiudi={toccato => { setFoglio(f => (f === foglio ? null : f)); if (toccato) { torna.current = ramo?.strada ?? []; dopo(); } }} />}
       {foglio === 'permesso' && <Permesso chiudi={() => setFoglio(null)} />}
     </div>
   );

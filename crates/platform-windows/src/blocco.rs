@@ -34,9 +34,9 @@ pub fn interpreta(mut dati: &[u8], per_ogni: &mut dyn FnMut(Voce)) -> Option<()>
         let nome: Vec<u16> = nome.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
         const PUNTO: u16 = b'.' as u16;
         if nome != [PUNTO] && nome != [PUNTO, PUNTO] {
-            let rimando = attributi & A_REPARSE != 0 && u32_a(dati, ETICHETTA)? & RIMANDA_ALTROVE != 0;
+            let etichetta = if attributi & A_REPARSE != 0 { u32_a(dati, ETICHETTA)? } else { 0 };
             let tipo = match () {
-                () if rimando => Tipo::Collegamento,
+                () if etichetta & RIMANDA_ALTROVE != 0 => Tipo::Collegamento,
                 () if attributi & A_CARTELLA != 0 => Tipo::Cartella,
                 () => Tipo::File,
             };
@@ -49,6 +49,7 @@ pub fn interpreta(mut dati: &[u8], per_ogni: &mut dyn FnMut(Voce)) -> Option<()>
                 id: Some(IdFile { volume: 0, file: u128::from_le_bytes(pezzo(dati, ID)?) }),
                 nomi: 0,
                 solo_cloud: cloud_windows(attributi),
+                sincronizzata: della_nuvola(etichetta),
                 clone: None,
                 privata: None,
             });
@@ -155,8 +156,15 @@ mod prove {
     #[test]
     fn riconosce_i_file_solo_in_onedrive() {
         let v = tutte(&voce("foto.jpg", 0x0040_0420, 0x9000_601A, 3_000_000, 0)).unwrap();
-        assert!(v[0].solo_cloud);
+        assert!(v[0].solo_cloud && v[0].sincronizzata);
         assert_eq!((v[0].tipo, v[0].logica, v[0].occupata), (Tipo::File, 3_000_000, 0));
+    }
+
+    #[test]
+    fn riconosce_una_cartella_sincronizzata_anche_se_e_tutta_qui() {
+        let v = tutte(&in_fila(&[voce("Lavoro", 0x0410, 0x9000_301A, 0, 0), voce("Altro", 0x10, 0x9000_301A, 0, 0), voce("Giro", 0x0410, 0xA000_0003, 0, 0)])).unwrap();
+        // Senza il segno di Windows, il numero dell'etichetta non vuol dire niente.
+        assert_eq!(v.iter().map(|v| (v.sincronizzata, v.solo_cloud, v.tipo)).collect::<Vec<_>>(), [(true, false, Tipo::Cartella), (false, false, Tipo::Cartella), (false, false, Tipo::Collegamento)]);
     }
 
     #[test]

@@ -13,7 +13,7 @@ struct Tante(usize);
 impl Lettore for Tante {
     fn nome(&self) -> &'static str { "tante" }
     fn leggi(&self, c: &Path, f: &mut dyn FnMut(Voce)) -> io::Result<()> {
-        let voce = |nome: OsString, tipo, peso| Voce { nome, tipo, logica: peso, occupata: peso, modificata: -7, id: None, nomi: 1, solo_cloud: false, clone: None, privata: None };
+        let voce = |nome: OsString, tipo, peso| Voce { nome, tipo, logica: peso, occupata: peso, modificata: -7, id: None, nomi: 1, solo_cloud: false, sincronizzata: false, clone: None, privata: None };
         if c == Path::new("/dati") {
             (0..self.0).for_each(|i| f(voce(format!("cartella {i}").into(), Tipo::Cartella, 0)));
             f(voce(nome_difficile(), Tipo::File, 3 * FILE_DA_SOLO));

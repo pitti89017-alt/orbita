@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Ramo } from '../motore';
-import { aperture, clicRipetuto } from './aperture';
+import { aperture, clicRipetuto, ritrova } from './aperture';
 import { voce } from './finti';
 
 const ramo = (id: number): Ramo => ({ strada: [], nodo: voce({ id }) });
@@ -68,4 +68,29 @@ test('un_doppio_clic_apre_una_cartella_sola', () => {
   // Invio e barra spaziatrice arrivano come clic senza puntatore: valgono sempre.
   expect(clic(0, 0, 10, 0)).toBe(false);
   expect(clic(0, 0, 10, 0)).toBe(false);
+});
+
+/** Una nuova analisi: stesse cartelle, altri numeri. */
+const DISCO: Record<number, ReturnType<typeof voce>[]> = {
+  90: [voce({ id: 91, chiave: 'personale', nome: 'anna' }), voce({ id: 92, chiave: 'sistema', nome: '' })],
+  91: [voce({ id: 93, nome: 'Progetti' }), voce({ id: 94, nome: 'Vuota', haFigli: false }), voce({ id: null, genere: 'altri-elementi', nome: '' })],
+  93: [voce({ id: 95, nome: 'sito' }), voce({ id: 96, genere: 'file', nome: 'note', haFigli: false })],
+};
+const passo = (nome: string, chiave: string | null = null) => ({ id: 1, chiave, nome });
+
+test('dopo una nuova analisi si torna nella cartella di prima, o fin dove c’è ancora', async () => {
+  const chieste: number[] = [];
+  const dove = (...strada: Ramo['strada']) => ritrova(90, [passo('Data', 'disco'), ...strada], async id => (chieste.push(id), { strada: [], nodo: voce({ id, figli: DISCO[id] ?? [] }) }));
+  const casa = passo('anna', 'personale');
+  expect(await dove(casa, passo('Progetti'), passo('sito'))).toBe(95);
+  expect(await dove(casa, passo('Progetti'), passo('eliminata'), passo('dentro'))).toBe(93);
+  // Una cartella rimasta vuota non si apre, e un file non è una cartella.
+  expect(await dove(casa, passo('Vuota'))).toBe(91);
+  expect(await dove(casa, passo('Progetti'), passo('note'))).toBe(93);
+  expect(await dove(passo('', 'sistema'))).toBe(92);
+  chieste.length = 0;
+  expect([await dove(), await ritrova(90, [], async () => { throw new Error('non serve'); })]).toEqual([90, 90]);
+  expect(chieste).toEqual([]);
+  // Se il motore non risponde si riparte dal disco.
+  expect(await ritrova(90, [passo('Data'), casa], () => Promise.reject('no'))).toBe(90);
 });

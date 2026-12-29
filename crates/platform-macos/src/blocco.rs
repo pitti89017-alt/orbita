@@ -84,7 +84,7 @@ pub fn una(dati: &[u8]) -> Option<(Voce, u32)> {
         T_COLLEGAMENTO => Tipo::Collegamento,
         _ => Tipo::Altro,
     };
-    Some((Voce { nome: come_nome(nome), tipo, logica, occupata, modificata, id, nomi, solo_cloud: bandiere & SF_DATALESS != 0, clone, privata }, errore))
+    Some((Voce { nome: come_nome(nome), tipo, logica, occupata, modificata, id, nomi, solo_cloud: bandiere & SF_DATALESS != 0, sincronizzata: false, clone, privata }, errore))
 }
 
 /// Su macOS i nomi sono sequenze di byte: si tengono identici, anche se non fossero testo valido.
