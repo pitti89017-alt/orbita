@@ -1,7 +1,7 @@
 //! L'anteprima: cosa succederebbe togliendo quello che è stato scelto. Rilegge il disco adesso, e non tocca niente.
 
 use super::{
-    Divieto, Identita, Motivo, Protetti, Regola, aperte,
+    Divieto, Identita, Livello, Motivo, Protetti, Regola, aperte,
     candidati::{GIORNO, NON_SI_SA, ha_la_prova, recenti},
     guarda, lettore_preciso,
 };
@@ -10,8 +10,11 @@ use orbita_platform::{Aperta, IdFile, Lettore, Tipo, Voce};
 use std::{
     collections::{HashMap, HashSet},
     io,
-    path::Path,
-    sync::Mutex,
+    path::{Path, PathBuf},
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering::Relaxed},
+    },
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -27,17 +30,56 @@ pub enum Salto {
     Cambiato,
     Sparito,
     Vietato(Divieto),
+    /// Dentro c'è un altro disco collegato: andrebbe via anche quello.
+    AltroDisco,
     /// Il sistema non dice quali app sono aperte, e questa voce è di un'app.
     InUso,
-    /// Una parte non si lascia guardare: non si può dire cosa c'è dentro.
+    /// Una parte non si lascia guardare, o il sistema non la lascia spostare.
     SenzaPermesso,
+    /// Un programma lo tiene aperto.
+    Occupato,
+    /// Nel Cestino non ci sta, o ci starebbe solo buttando via quello che c'è già.
+    NonCiSta,
+    /// Il sistema non ha voluto, e non ha detto perché in un modo che si capisca.
+    NonRiuscito,
+    /// Il registro non si lascia scrivere: senza, non si potrebbe rimettere a posto.
+    SenzaRegistro,
+    /// Il Cestino non si lascia guardare: come sopra.
+    SenzaCestino,
+    /// Ci si è fermati prima di arrivarci.
+    Interrotto,
+}
+
+impl Salto {
+    /// Un nome breve, uguale per sempre: sta nel registro, e la finestra ne ricava la frase. Con l'app da chiudere, se è per quello.
+    pub fn chiave(&self) -> (&'static str, Option<&str>) {
+        let chiave = match self {
+            Salto::AppAperta(app) => return ("app-aperta", Some(app)),
+            Salto::Cambiato => "cambiato",
+            Salto::Sparito => "sparito",
+            Salto::Vietato(Divieto::Sincronizzato) => "sincronizzato",
+            Salto::Vietato(_) => "vietato",
+            Salto::AltroDisco => "altro-disco",
+            Salto::InUso => "in-uso",
+            Salto::SenzaPermesso => "senza-permesso",
+            Salto::Occupato => "occupato",
+            Salto::NonCiSta => "non-ci-sta",
+            Salto::NonRiuscito => "non-riuscito",
+            Salto::SenzaRegistro => "senza-registro",
+            Salto::SenzaCestino => "senza-cestino",
+            Salto::Interrotto => "interrotto",
+        };
+        (chiave, None)
+    }
 }
 
 #[derive(Debug, Clone)]
 pub struct VocePiano {
     pub nodo: IdNodo,
-    /// Il posto della regola in [`Vista::regole`]. `None` se l'ha scelta l'utente.
-    pub regola: Option<usize>,
+    /// Dov'è, per il sistema.
+    pub via: PathBuf,
+    /// `None` se l'ha scelta l'utente.
+    pub regola: Option<&'static Regola>,
     /// `None` se si salta.
     pub identita: Option<Identita>,
     /// Quanto pesa adesso, o quanto pesava nell'analisi se si salta.
@@ -119,54 +161,58 @@ pub fn prepara(vista: &Vista, scelti: &[IdNodo], protetti: &Protetti, adesso: &A
     let mut legati = Legati::default();
     let mut voci = Vec::new();
     for nodo in esterni {
-        let regola = di_chi.get(nodo).copied();
-        let voce = |identita, peso, libera: u64, salto| VocePiano { nodo: *nodo, regola, identita, peso, libera, trattenuti: if identita.is_some() { peso - libera } else { 0 }, salto };
-        let esito = una(vista, *nodo, regola.map(|r| &vista.regole()[r]), protetti, adesso, controllo);
+        let Some((n, via)) = a.nodo(*nodo).zip(a.via(*nodo)) else { return Err(NientePiano::NumeroInventato) };
+        let via = vista.analisi().disco.da_fuori(&via);
+        let regola = di_chi.get(nodo).map(|r| &vista.regole()[*r]);
+        let uguale = |i: &Identita| match (n.genere, i.tipo) {
+            (Genere::Cartella, Tipo::Cartella) => true,
+            (Genere::File, Tipo::File) => i.logica == n.totali.logica && i.modificata == n.modificata,
+            _ => false,
+        };
+        let esito = controlla(&via, regola, &uguale, protetti, adesso, controllo);
         // Se si è annullato a metà, quello che si è letto non è tutto.
         if !controllo.si_continua() {
             return Err(NientePiano::Annullato);
         }
-        voci.push(match esito {
+        let (identita, peso, libera, salto) = match esito {
             Ok((identita, pesi)) => {
-                let libera = pesi.libera + legati.unisci(pesi.legati);
-                voce(Some(identita), pesi.peso.max(libera), libera, None)
+                let (peso, libera) = pesi.con(&mut legati);
+                (Some(identita), peso, libera, None)
             }
-            Err(salto) => voce(None, a.nodo(*nodo).map_or(0, |n| n.totali.occupata), 0, Some(salto)),
-        });
+            Err(salto) => (None, n.totali.occupata, 0, Some(salto)),
+        };
+        voci.push(VocePiano { nodo: *nodo, via, regola, identita, peso, libera, trattenuti: if identita.is_some() { peso - libera } else { 0 }, salto });
     }
     Ok(Piano { numero: 0, quando: adesso.quando, voci })
 }
 
-fn una(vista: &Vista, nodo: IdNodo, regola: Option<&Regola>, protetti: &Protetti, adesso: &Adesso, controllo: &Controllo) -> Result<(Identita, Pesi), Salto> {
-    let analisi = vista.analisi();
-    let (n, via) = analisi.albero.nodo(nodo).zip(analisi.albero.via(nodo)).ok_or(Salto::Sparito)?;
-    let via = analisi.disco.da_fuori(&via);
-
-    let identita = protetti.permette(&via, if regola.is_some() { Motivo::Regola } else { Motivo::Scelta }).map_err(|d| match d {
-        Divieto::NonSiLegge(io::ErrorKind::NotFound) => Salto::Sparito,
-        Divieto::NonSiLegge(_) => Salto::SenzaPermesso,
-        d => Salto::Vietato(d),
-    })?;
-    let uguale = match (n.genere, identita.tipo) {
-        (Genere::Cartella, Tipo::Cartella) => true,
-        (Genere::File, Tipo::File) => identita.logica == n.totali.logica && identita.modificata == n.modificata,
-        _ => false,
-    };
-    if !uguale {
-        return Err(Salto::Cambiato);
+impl VocePiano {
+    /// È ancora quella dell'anteprima? Una cache che si ricrea da sola cambia di continuo: basta che sia la stessa cartella.
+    pub(super) fn e_lei(&self, i: &Identita) -> bool {
+        let Some(prima) = self.identita else { return false };
+        let verde = i.tipo == Tipo::Cartella && self.regola.is_some_and(|r| r.livello == Livello::Verde);
+        if verde { (i.id, i.tipo) == (prima.id, prima.tipo) } else { *i == prima }
     }
+}
+
+/// Si può spostare adesso? Guarda tutto da capo: chi è, cosa contiene, chi lo sta usando. `uguale` dice se è ancora quello di prima.
+pub(super) fn controlla(via: &Path, regola: Option<&Regola>, uguale: &dyn Fn(&Identita) -> bool, protetti: &Protetti, adesso: &Adesso, controllo: &Controllo) -> Result<(Identita, Pesi), Salto> {
+    let identita = permesso(via, regola, uguale, protetti)?;
     if let Some(r) = regola {
-        chiusa(r, &n.nome.to_string_lossy(), adesso.aperte.as_deref())?;
-        if !ha_la_prova(&via, r) {
+        chiusa(r, &via.file_name().unwrap_or_default().to_string_lossy(), adesso.aperte.as_deref())?;
+        if !ha_la_prova(via, r) {
             return Err(Salto::Cambiato);
         }
     }
 
-    let pesi = Pesatore { lettore: adesso.lettore, pesi: Mutex::default() };
+    let pesi = Pesatore { lettore: adesso.lettore, pesi: Mutex::default(), altri_dischi: AtomicBool::new(false) };
     let mut ultima = identita.modificata;
     let mut peso = 0;
     if identita.tipo == Tipo::Cartella {
-        let dentro = leggi(&via, &pesi, controllo)?;
+        let dentro = leggi(via, &pesi, controllo)?;
+        if pesi.altri_dischi.load(Relaxed) {
+            return Err(Salto::AltroDisco);
+        }
         let tutto = dentro.nodo(dentro.radice()).map(|n| n.totali).unwrap_or_default();
         if tutto.solo_cloud > 0 {
             return Err(Salto::Vietato(Divieto::Sincronizzato));
@@ -174,7 +220,7 @@ fn una(vista: &Vista, nodo: IdNodo, regola: Option<&Regola>, protetti: &Protetti
         peso = tutto.occupata;
         ultima = ultima.max(recente(&dentro)?);
     } else {
-        let v = guarda(&via).ok().flatten().ok_or(Salto::Sparito)?.voce;
+        let v = guarda(via).ok().flatten().ok_or(Salto::Sparito)?.voce;
         peso += v.occupata;
         blocca(&pesi.pesi).aggiungi(&v);
     }
@@ -189,6 +235,16 @@ fn una(vista: &Vista, nodo: IdNodo, regola: Option<&Regola>, protetti: &Protetti
     }
     let pesi = pesi.pesi.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner);
     Ok((identita, Pesi { peso, ..pesi }))
+}
+
+/// La parte veloce: è fuori dai posti protetti, ed è ancora lui.
+pub(super) fn permesso(via: &Path, regola: Option<&Regola>, uguale: &dyn Fn(&Identita) -> bool, protetti: &Protetti) -> Result<Identita, Salto> {
+    let identita = protetti.permette(via, if regola.is_some() { Motivo::Regola } else { Motivo::Scelta }).map_err(|d| match d {
+        Divieto::NonSiLegge(io::ErrorKind::NotFound) => Salto::Sparito,
+        Divieto::NonSiLegge(_) => Salto::SenzaPermesso,
+        d => Salto::Vietato(d),
+    })?;
+    if uguale(&identita) { Ok(identita) } else { Err(Salto::Cambiato) }
 }
 
 /// Tutta la cartella, com'è adesso. Se anche solo una parte non si legge, si lascia stare.
@@ -224,13 +280,19 @@ fn prende_il_nome(cartella: &str, a: &Aperta) -> bool {
 }
 
 #[derive(Default)]
-struct Pesi {
+pub(super) struct Pesi {
     peso: u64,
     libera: u64,
     legati: Legati,
 }
 
 impl Pesi {
+    /// Quanto pesa e quanto spazio torna, insieme a quello che è già stato contato.
+    pub(super) fn con(self, contati: &mut Legati) -> (u64, u64) {
+        let libera = self.libera + contati.unisci(self.legati);
+        (self.peso.max(libera), libera)
+    }
+
     fn aggiungi(&mut self, v: &Voce) {
         let torna = v.privata.unwrap_or(v.occupata).min(v.occupata);
         match (v.nomi, v.id) {
@@ -251,7 +313,7 @@ struct Legato {
 
 /// I file che hanno più di un nome.
 #[derive(Default)]
-struct Legati(HashMap<IdFile, Legato>);
+pub(super) struct Legati(HashMap<IdFile, Legato>);
 
 impl Legati {
     /// Aggiunge quelli di un'altra voce. Restituisce i byte dei file di cui adesso ci sono tutti i nomi.
@@ -269,10 +331,11 @@ impl Legati {
     }
 }
 
-/// Conta lo spazio che torna mentre l'analisi legge.
+/// Conta lo spazio che torna mentre l'analisi legge, e si accorge se lì dentro è collegato un altro disco.
 struct Pesatore<'a> {
     lettore: &'a dyn Lettore,
     pesi: Mutex<Pesi>,
+    altri_dischi: AtomicBool,
 }
 
 impl Lettore for Pesatore<'_> {
@@ -285,6 +348,9 @@ impl Lettore for Pesatore<'_> {
         let letta = self.lettore.leggi(cartella, &mut |v| {
             if v.tipo == Tipo::File && !v.solo_cloud {
                 qui.push(v.clone());
+            }
+            if v.tipo == Tipo::Montata {
+                self.altri_dischi.store(true, Relaxed);
             }
             per_ogni(v);
         });

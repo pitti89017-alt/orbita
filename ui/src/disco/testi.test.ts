@@ -24,7 +24,7 @@ test('la_data_dell_analisi_si_vede', () => {
 test('ogni stato ha la sua frase', () => {
   const base = { situazione: { ...SITUAZIONE, analisi: null }, corsa: null, esito: null, qui: null, luce: 'g' as const };
   const dice = (x: object) => Object.values(frase({ ...base, ...x }, ORA)).filter(Boolean).join(' ');
-  expect(dice({})).toBe('Cosa occupa il disco? 308,0 GB ancora da leggere. Orbita legge nomi e dimensioni dei file, non il contenuto. Non elimina niente.');
+  expect(dice({})).toBe('Cosa occupa il disco? 308,0 GB ancora da leggere. Orbita legge nomi e dimensioni dei file, non il contenuto. Non tocca niente senza chiedertelo.');
   expect(dice({ corsa: { avanza: null, pausa: false } })).toBe('Leggo il disco. Non tocco niente.');
   expect(dice({ corsa: { avanza: null, pausa: true } })).toBe('In pausa. Riprendi quando vuoi.');
   expect(dice({ esito: 'annullata' })).toContain('Analisi annullata.');
@@ -106,4 +106,16 @@ test('il permesso si chiede solo se manca', () => {
 
 test('i dischi grandi si leggono in TB', () => {
   expect([999.9e9, 1e12, 1.996e12].map(peso)).toEqual(['999,9 GB', '1,00 TB', '2,00 TB']);
+});
+
+test('quello che aspetta nel Cestino si dice prima, ma solo guardando tutto il disco', () => {
+  const dice = (qui: Partial<VoceVista>, nelCestino: number, luce: 'g' | 'y' = 'g') => {
+    const f = frase({ situazione: SITUAZIONE, corsa: null, esito: null, luce, nelCestino, qui: voce({ ...DISCO, verdi: 3e9, gialli: 1e9, ...qui }) }, ORA);
+    return `${f.forte} ${f.piano}`;
+  };
+  expect(dice({}, 5.2e9)).toBe('5,2 GB nel Cestino. Occupano ancora spazio.');
+  expect(dice({}, 0)).toMatch(/^3,0 GB si ricreano da soli\./);
+  expect(dice({}, 4000)).toMatch(/^3,0 GB si ricreano da soli\./);
+  expect(dice({}, 5.2e9, 'y')).toMatch(/^1,0 GB da controllare\./);
+  expect(dice({ genere: 'cartella', chiave: null }, 5.2e9)).toMatch(/^3,0 GB si ricreano da soli\./);
 });

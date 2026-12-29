@@ -2,15 +2,28 @@
 
 App per capire cosa occupa spazio sul computer e fare pulizia senza rischi. Mac con Apple Silicon e Windows 10 e 11. Il nome è provvisorio.
 
-Ora siamo alla **tappa 2, consegna 2a**: oltre a leggere il disco e mostrare dove va lo spazio, l'app dice cosa si potrebbe togliere. Ogni voce ha chi l'ha creata, quanto pesa, cosa succede se la togli e se si recupera. Dalla 0.2.1 Orbita dà anche un consiglio, «Toglilo», «Tienilo» o «Guardaci prima», con il motivo; a scegliere resta chi usa il computer. L'anteprima riguarda il disco e mostra cosa andrebbe nel Cestino. È una **modalità prova**: in questa versione non c'è codice che sposta o cancella file. Lo spostamento nel Cestino arriva con la consegna 2b.
+Ora siamo alla **tappa 2, consegna 2b** (0.3.0). Orbita legge il disco, mostra dove va lo spazio e dice cosa si potrebbe togliere: chi l'ha creato, quanto pesa, cosa succede se lo togli e un consiglio con il motivo. A scegliere resta chi usa il computer.
+
+## Come toglie le cose
+
+1. Si sceglie, e un'anteprima riguarda il disco e dice cosa succederebbe. Con la **modalità prova** accesa ci si ferma qui.
+2. Dopo la conferma le cose vanno **nel Cestino**, una per una. Prima di ognuna Orbita ricontrolla che sia ancora lei, che non sia tra i posti protetti, che dentro non ci sia un altro disco collegato e che nessuno la stia usando.
+3. Lo spazio si libera solo eliminando per sempre. Finché non succede, dal **Registro** si può rimettere tutto a posto.
+4. Orbita elimina per sempre solo quello che ha messo lei nel Cestino, con una conferma a parte. Il resto del Cestino non lo tocca.
+
+Se non riesce a scrivere il registro, o a guardare nel Cestino, non sposta niente. Non usa mai i poteri di amministratore.
+
+I file sincronizzati con un cloud non li tocca, quando li riconosce: da quello che dice il sistema (iCloud, OneDrive e gli altri programmi che usano le sue funzioni), dal nome che la cartella ha di solito, o dai segni che lasciano dentro Dropbox, Google Drive, Nextcloud, ownCloud, Syncthing, Resilio e Synology Drive. Un programma che non lascia segni, in una cartella con un altro nome, non si può riconoscere: per questo prima di spostare un file scelto a mano Orbita lo ricorda.
+
+Sul Mac un file in uso si riconosce se un programma dello stesso utente lo tiene aperto. Se lo ha letto e poi chiuso, macOS non lo dice.
 
 ## Cartelle
 
 | Dove | Cosa |
 |---|---|
 | `crates/platform` | Cosa vuol dire «leggere una cartella», e la lettura normale che funziona ovunque |
-| `crates/platform-macos`, `crates/platform-windows` | La lettura veloce di ciascun sistema, i volumi del disco e le cartelle note |
-| `crates/core` | L'analisi: lettura in parallelo, albero delle cartelle, conto dello spazio, archivio dell'ultima analisi |
+| `crates/platform-macos`, `crates/platform-windows` | La lettura veloce di ciascun sistema, i volumi del disco, le cartelle note e il Cestino |
+| `crates/core` | L'analisi (lettura in parallelo, albero delle cartelle, conto dello spazio, archivio) e la pulizia (percorsi protetti, anteprima, spostamento, ritorno, registro) |
 | `regole` | Le regole della pulizia, in file leggibili: percorsi, fonte, cosa succede se si toglie, quando va guardato prima |
 | `crates/bench` | Cartelle di prova e programma `banco` per misurare velocità, memoria e salvataggio |
 | `app` | L'app (Tauri 2) |
@@ -20,7 +33,7 @@ Ora siamo alla **tappa 2, consegna 2a**: oltre a leggere il disco e mostrare dov
 
 ## Cosa scrive sul computer
 
-Solo la sua cartella dati, leggibile dal solo utente. Dentro c'è `analisi.db`: nomi, dimensioni e date dell'ultima analisi e una riga di storico per ogni analisi fatta. Non esce mai dal computer.
+Solo la sua cartella dati, leggibile dal solo utente. Dentro c'è `analisi.db`, con nomi, dimensioni e date dell'ultima analisi e una riga di storico per ogni analisi fatta, e `registro.db`, con quello che Orbita ha spostato, dov'era e dov'è adesso. Non escono mai dal computer.
 
 | Sistema | Cartella |
 |---|---|
@@ -36,6 +49,8 @@ cd ui && npm ci && npm test
 ```bash
 cargo test --workspace
 ```
+
+Le prove che usano il Cestino vero partono solo con `ORBITA_CESTINO_VERO=1`: lo fanno le macchine di GitHub, non serve farlo sul proprio computer.
 
 ```bash
 ui/node_modules/.bin/tauri dev

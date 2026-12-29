@@ -79,7 +79,7 @@ pub fn una(dati: &[u8]) -> Option<(Voce, u32)> {
 
     let tipo = match tipo {
         T_FILE => Tipo::File,
-        T_CARTELLA if montata => Tipo::Collegamento,
+        T_CARTELLA if montata => Tipo::Montata,
         T_CARTELLA => Tipo::Cartella,
         T_COLLEGAMENTO => Tipo::Collegamento,
         _ => Tipo::Altro,
@@ -229,7 +229,7 @@ mod prove {
 
     #[test]
     fn un_disco_montato_e_un_collegamento() {
-        assert_eq!(tutte(&voce("Esterno", 2, 0, Some(1), None), 1).unwrap()[0].tipo, Tipo::Collegamento);
+        assert_eq!(tutte(&voce("Esterno", 2, 0, Some(1), None), 1).unwrap()[0].tipo, Tipo::Montata);
     }
 
     #[test]

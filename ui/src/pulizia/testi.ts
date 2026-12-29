@@ -1,8 +1,8 @@
 /** Le parole della pagina Pulizia. */
 import type { Riga } from '../disco/Righe';
-import { data, nomeVisibile, quanti } from '../disco/testi';
+import { data, intero, nomeVisibile, quanti } from '../disco/testi';
 import { peso } from '../misure';
-import type { Analisi, Consiglio, Livello, Salto, VoceAnteprima } from '../motore';
+import type { Analisi, Consiglio, Livello, Operazione, Resta, Salto, Tornate, VoceAnteprima, VoceRegistro } from '../motore';
 import { somma, type Voce } from './elenco';
 
 export const LIVELLI = {
@@ -12,7 +12,8 @@ export const LIVELLI = {
   bloccato: { nome: 'Di sistema o delle app', icona: 'lucchettoPieno', colore: 'text-tenue' },
 } as const satisfies Record<Livello, object>;
 
-export const seSiToglie = (v: Pick<Voce, 'seTolgo'>): Riga[] => [['Se lo togli', v.seTolgo], ['Si recupera?', 'Sì, finché resta nel Cestino.']];
+export const RECUPERA: Riga = ['Si recupera?', 'Sì, finché resta nel Cestino.'];
+export const seSiToglie = (v: Pick<Voce, 'seTolgo'>): Riga[] => [['Se lo togli', v.seTolgo], RECUPERA];
 
 const quantoTempo = (giorni: number) =>
   giorni < 60 ? quanti(giorni, 'giorno', 'giorni') : giorni < 365 ? `${Math.floor(giorni / 30)} mesi` : giorni < 730 ? 'un anno' : `${Math.floor(giorni / 365)} anni`;
@@ -44,33 +45,150 @@ export function consiglio({ consiglio: { cosa, perche }, fermo, dubbio, progetto
 const POCO = 1e6;
 const COPIE = 'lo usano anche copie o istantanee del disco.';
 
-/** Cosa succederebbe, in parole. */
-export function riassunto(voci: VoceAnteprima[]) {
+const elementi = (n: number) => quanti(n, 'elemento', 'elementi');
+/** `uno` se è uno solo, altrimenti `piu` dopo il numero. Niente se non ce ne sono. */
+const conta = (n: number, uno: string, piu: string) => (n === 0 ? '' : n === 1 ? uno : `${elementi(n)} ${piu}`);
+
+function fileTuoi(tuoi: number, vanno: number) {
+  if (!tuoi) return '';
+  const inizio = tuoi === vanno ? (tuoi === 1 ? 'È un file tuo' : 'Sono file tuoi') : tuoi === 1 ? 'Uno è un file tuo' : `${intero(tuoi)} sono file tuoi`;
+  return tuoi === 1
+    ? `${inizio}. Se non ne hai una copia altrove, lo perdi quando lo elimini per sempre. Se un programma lo tiene uguale su più computer, sparisce subito anche dagli altri.`
+    : `${inizio}. Se non ne hai una copia altrove, li perdi quando li elimini per sempre. Se un programma li tiene uguali su più computer, spariscono subito anche dagli altri.`;
+}
+
+/** L'anteprima in parole: cosa succederebbe in prova, o cosa si sta per fare. `tuoi`: quanti sono file dell'utente. */
+export function riassunto(voci: VoceAnteprima[], { prova, tuoi = 0 }: { prova: boolean; tuoi?: number }) {
   const [vanno, restano] = [voci.filter(v => !v.salto), voci.filter(v => v.salto)];
+  const [n, uno] = [vanno.length, vanno.length === 1];
   const libera = vanno.reduce((s, v) => s + v.libera, 0);
   const inizio = `Sono ${peso(somma(vanno))}`;
   const solo = 'Lo spazio si libera solo svuotando il Cestino';
+  const spazio = somma(vanno) - libera < POCO ? `${inizio}. ${solo}.`
+    : libera < POCO ? `${inizio}, ma svuotando il Cestino lo spazio non torna: ${COPIE}`
+    : `${inizio}. ${solo}: almeno ${peso(libera)}. Il resto ${COPIE}`;
   return {
     vanno,
     restano,
-    titolo: !vanno.length ? 'Adesso non si sposterebbe niente' : vanno.length === 1 ? 'Andrebbe nel Cestino un elemento' : `Andrebbero nel Cestino ${quanti(vanno.length, 'elemento', 'elementi')}`,
-    spazio: !vanno.length ? ''
-      : somma(vanno) - libera < POCO ? `${inizio}. ${solo}.`
-      : libera < POCO ? `${inizio}, ma svuotando il Cestino lo spazio non torna: ${COPIE}`
-      : `${inizio}. ${solo}: almeno ${peso(libera)}. Il resto ${COPIE}`,
-    resto: !restano.length ? '' : restano.length === 1 ? 'Un elemento resterebbe dov’è' : `${quanti(restano.length, 'elemento', 'elementi')} resterebbero dove sono`,
+    titolo: prova
+      ? !n ? 'Adesso non si sposterebbe niente' : uno ? 'Andrebbe nel Cestino un elemento' : `Andrebbero nel Cestino ${elementi(n)}`
+      : !n ? 'Adesso non si può spostare niente' : uno ? 'Spostare un elemento nel Cestino?' : `Spostare ${elementi(n)} nel Cestino?`,
+    spazio: !n ? '' : prova ? spazio : `${spazio} Fino ad allora puoi ${uno ? 'rimetterlo a posto' : 'rimettere tutto a posto'}.`,
+    tuoi: fileTuoi(tuoi, n),
+    resto: prova ? conta(restano.length, 'Un elemento resterebbe dov’è', 'resterebbero dove sono') : conta(restano.length, 'Un elemento resta dov’è', 'restano dove sono'),
   };
 }
+
+/** Com'è andato lo spostamento. */
+export function spostati(voci: VoceAnteprima[]) {
+  const [fatti, restano] = [voci.filter(v => !v.salto), voci.filter(v => v.salto)];
+  const dubbi = restano.some(v => v.salto!.perche === 'non-so');
+  return {
+    fatti,
+    restano,
+    titolo: fatti.length ? `${peso(somma(fatti))} sono nel Cestino` : 'Nessun elemento spostato',
+    testo: fatti.length ? 'Occupano ancora spazio, finché non li elimini per sempre o svuoti il Cestino.' : dubbi ? '' : 'È rimasto tutto al suo posto.',
+    resto: dubbi ? conta(restano.length, 'Un elemento da guardare', 'da guardare') : conta(restano.length, 'Un elemento è rimasto dov’era', 'sono rimasti dov’erano'),
+  };
+}
+
+const divise = (voci: Tornate['voci']) => ({ fatti: voci.filter(v => !v.resta), restano: voci.filter(v => v.resta) });
+
+export function rimessi(voci: Tornate['voci']) {
+  const { fatti, restano } = divise(voci);
+  return {
+    fatti,
+    restano,
+    titolo: conta(fatti.length, 'Un elemento è tornato al suo posto', 'sono tornati al loro posto') || 'Nessun elemento rimesso a posto',
+    testo: '',
+    resto: conta(restano.length, 'Un elemento non è tornato', 'non sono tornati'),
+  };
+}
+
+/** `ora`: quanto spazio c'è adesso, se si sa. `liberati` è misurato: può essere meno di quello che pesavano. */
+export function eliminati({ voci, liberati }: Tornate, ora: { liberi: number; capienza: number } | null) {
+  const { fatti, restano } = divise(voci);
+  const liberato = fatti.length && (liberati ?? 0) >= POCO ? liberati! : 0;
+  return {
+    fatti,
+    restano,
+    /** I byte da mostrare in grande. Zero se non c'è niente da mostrare. */
+    liberato,
+    titolo: liberato ? `Hai liberato ${peso(liberato)}.` : conta(fatti.length, 'Un elemento eliminato per sempre', 'eliminati per sempre') || 'Nessun elemento eliminato',
+    testo: liberato ? (ora ? `Ora hai ${peso(ora.liberi)} liberi su ${peso(ora.capienza)}.` : '')
+      : somma(fatti) < POCO ? ''
+      : liberati === null ? 'Orbita non ha potuto misurare quanto spazio è tornato.'
+      : 'Lo spazio non è ancora tornato: possono usarlo copie o istantanee del disco.',
+    resto: conta(restano.length, 'Un elemento non è stato eliminato', 'non sono stati eliminati'),
+  };
+}
+
+export const chiedoElimina = (voci: { peso: number }[]) => ({
+  titolo: `Eliminare per sempre ${voci.length === 1 ? 'un elemento' : elementi(voci.length)}?`,
+  testo: `Sono ${peso(somma(voci))}. Dopo non si ${voci.length === 1 ? 'può' : 'possono'} più recuperare. Il resto del Cestino non si tocca.`,
+});
 
 const MOTIVI: Record<Exclude<Salto['perche'], 'app-aperta'>, string> = {
   cambiato: 'È cambiato dopo l’analisi, o è stato usato da poco.',
   sparito: 'Non c’è più.',
   sincronizzato: 'È sincronizzato: sparirebbe anche dagli altri computer.',
   vietato: 'È tra le cose che Orbita non tocca.',
+  'altro-disco': 'Dentro c’è un altro disco collegato, e andrebbe via anche quello: scollegalo e riprova.',
   'in-uso': 'Il sistema non dice se qualcuno lo sta usando.',
-  'senza-permesso': 'Orbita non può guardarne una parte.',
+  'senza-permesso': 'Orbita non ha il permesso di toccarlo, o di guardarlo tutto.',
+  occupato: 'Un programma lo sta usando: chiudilo e riprova.',
+  'non-ci-sta': 'Il Cestino è pieno o spento: il sistema eliminerebbe per sempre qualcosa. Controllalo e riprova.',
+  'non-riuscito': 'Il sistema non è riuscito a spostarlo.',
+  'senza-registro': 'Orbita non riesce a scrivere il suo registro, e senza non sposta niente.',
+  'senza-cestino': 'Orbita non può guardare nel Cestino.',
+  interrotto: 'Orbita si è fermata prima di arrivarci.',
+  'non-so': 'Non è chiaro com’è finita: controlla se è al suo posto o nel Cestino.',
 };
 export const perche = (s: Salto) => (s.perche === 'app-aperta' ? `${nomeVisibile(s.app)} è aperta: chiudila e riprova.` : MOTIVI[s.perche]);
+
+const RESTA: Record<Resta, string> = {
+  'posto-occupato': 'Al suo posto adesso c’è un’altra cosa con lo stesso nome.',
+  'senza-cartella': 'La cartella dove stava non c’è più.',
+  svuotato: 'Nel Cestino non c’è più: l’ha tolto qualcun altro.',
+  occupato: 'Un programma lo sta usando: chiudilo e riprova.',
+  'senza-permesso': 'Il sistema non dà a Orbita il permesso. Puoi provare tu, dal Cestino.',
+  'altro-disco': 'Dentro c’è un altro disco collegato, e si svuoterebbe anche quello: scollegalo e riprova.',
+  'non-riuscito': 'Il sistema non ci è riuscito.',
+  'senza-registro': 'Orbita non riesce a scrivere il suo registro, e senza si ferma.',
+  interrotto: 'Orbita si è fermata prima di arrivarci.',
+};
+export const percheResta = (r: Resta) => RESTA[r];
+
+const STATI: Record<VoceRegistro['stato'], [uno: string, piu: string]> = {
+  'nel-cestino': ['Nel Cestino', 'nel Cestino'],
+  rimesso: ['Rimesso a posto', 'rimessi a posto'],
+  eliminato: ['Eliminato per sempre', 'eliminati per sempre'],
+  elimino: ['Eliminato solo in parte', 'eliminati solo in parte'],
+  svuotato: ['Non più nel Cestino', 'non più nel Cestino'],
+  saltato: ['Rimasto dov’era', 'rimasti dov’erano'],
+  'non-so': ['Da controllare', 'da controllare'],
+};
+const minuscola = (s: string) => s[0]!.toLowerCase() + s.slice(1);
+/** Come sta una voce del registro, e perché se è rimasta dov'era. */
+export const statoVoce = (v: VoceRegistro) => (v.salto ? `${STATI[v.stato][0]}. ${perche(v.salto)}` : `${STATI[v.stato][0]}.`);
+
+/** Quanti sono in ogni stato. Se è uno solo il numero non serve. */
+export function comeSta({ voci }: Operazione): string {
+  if (voci.length === 1) return STATI[voci[0]!.stato][0];
+  return (Object.keys(STATI) as VoceRegistro['stato'][])
+    .map(s => [voci.filter(v => v.stato === s).length, ...STATI[s]] as const)
+    .filter(([n]) => n)
+    .map(([n, uno, piu]) => `${intero(n)} ${n === 1 ? minuscola(uno) : piu}`)
+    .join(', ');
+}
+
+/** Il nome di qualcosa che si è mosso davvero, e quanti altri con lui. */
+export function titoloOperazione({ voci }: Operazione): string {
+  const una = voci.find(v => v.stato !== 'saltato') ?? voci[0];
+  if (!una) return 'Niente';
+  const altri = voci.length - 1;
+  return `${nomeVisibile(una.nome)}${altri === 0 ? '' : altri === 1 ? ' e un altro elemento' : ` e altri ${elementi(altri)}`}`;
+}
 
 /** Da mostrare sopra l'elenco se può non essere giusto. */
 export function avvisoElenco(a: Analisi, incompleta: boolean, ora = new Date()): string | null {

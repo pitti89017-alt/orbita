@@ -102,9 +102,51 @@ export type Pulizia = {
   /** Dalla più pesante. `nome` manca se basta quello della regola. */
   voci: { id: number; regola: number; nome: string | null; via: string; peso: number; modificata: number; /** Da quanti giorni non cambia niente. */ fermo: number | null; consiglio: Consiglio }[];
 };
-export type Salto = { perche: 'app-aperta'; app: string } | { perche: 'cambiato' | 'sparito' | 'sincronizzato' | 'vietato' | 'in-uso' | 'senza-permesso' };
-/** Cosa succederebbe a una voce togliendola adesso. */
+/** Perché una voce resta dov'è. */
+export type Salto =
+  | { perche: 'app-aperta'; app: string }
+  | { perche: 'cambiato' | 'sparito' | 'sincronizzato' | 'vietato' | 'altro-disco' | 'in-uso' | 'senza-permesso' | 'occupato' | 'non-ci-sta' | 'non-riuscito' | 'senza-registro' | 'senza-cestino' | 'interrotto' | 'non-so' };
+/** Cosa succederebbe a una voce togliendola adesso, o com'è andata. */
 export type VoceAnteprima = { id: number; peso: number; libera: number; trattenuti: number; salto: Salto | null };
+export type Anteprima = {
+  /** Il numero da rimandare per eseguirla. Vale per dieci minuti e una volta sola. */
+  piano: number;
+  /** Orbita può guardare nel Cestino? Se no non ci sposta niente. */
+  pronto: boolean;
+  /** Quanti, tra quelli che si sposterebbero, sono file dell'utente. */
+  tuoi: number;
+  voci: VoceAnteprima[];
+};
+/** `operazione` manca se non si è provato a spostare niente. */
+export type Fatte = { operazione: number | null; voci: VoceAnteprima[] };
+/** Perché una voce non è tornata a posto, o non è stata eliminata. */
+export type Resta = 'posto-occupato' | 'senza-cartella' | 'svuotato' | 'occupato' | 'senza-permesso' | 'altro-disco' | 'non-riuscito' | 'senza-registro' | 'interrotto';
+export type Tornate = {
+  voci: { id: number; nome: string; peso: number; resta: Resta | null }[];
+  /** I byte liberi in più, misurati. Manca se non si sa. */
+  liberati: number | null;
+};
+export type VoceRegistro = {
+  id: number;
+  nome: string;
+  /** Dove stava. */
+  via: string;
+  /** Nessuna regola la riconosce: è dell'utente. */
+  tua: boolean;
+  peso: number;
+  stato: 'nel-cestino' | 'saltato' | 'rimesso' | 'elimino' | 'eliminato' | 'svuotato' | 'non-so';
+  salto: Salto | null;
+  /** Secondi dal 1970, dell'ultimo cambiamento. */
+  quando: number;
+};
+export type Operazione = { numero: number; quando: number; voci: VoceRegistro[] };
+/** Dalla più recente. `ricominciato`: quello di prima era rovinato, ed è stato messo da parte. */
+export type Registro = { ricominciato: boolean; operazioni: Operazione[] };
+export type Grandi = {
+  analisi: number;
+  voci: { id: number; nome: string; via: string; peso: number; modificata: number }[];
+  sincronizzati: [quanti: number, peso: number];
+};
 export type Scansione = Omit<Avanzamento, 'dove' | 'gruppi'> & { logica: number; soloCloud: number; riservate: number; ms: number; annullata: boolean; lettore: string; thread: number };
 export type Passo = [nome: string, ms: number];
 /** Quello che il motore ha tenuto da parte mentre la finestra era chiusa. */
@@ -126,7 +168,11 @@ export const situazione = () => invoke<Situazione>('situazione');
 export const ramo = (id: number, strati: number) => invoke<Ramo>('ramo', { id, strati });
 export const pulizia = () => invoke<Pulizia | null>('pulizia');
 /** Riguarda sul disco le voci scelte, senza toccarle. Risponde `null` se è stata annullata. */
-export const anteprima = (analisi: number, scelti: number[]) => invoke<VoceAnteprima[] | null>('anteprima', { analisi, scelti });
+export const anteprima = (analisi: number, scelti: number[]) => invoke<Anteprima | null>('anteprima', { analisi, scelti });
+/** I file grandi dell'utente: nessuna regola li riconosce. */
+export const grandi = () => invoke<Grandi | null>('grandi');
+export const registro = () => invoke<Registro>('registro');
+export const apriCestino = () => invoke<void>('apri_cestino');
 export const via = (id: number) => invoke<string | null>('via', { id });
 export const computer = () => invoke<Computer>('computer');
 export const consumi = () => invoke<Consumi>('consumi');
@@ -149,3 +195,15 @@ export function scansiona(avanza: (a: Avanzamento) => void) {
   canale.onmessage = avanza;
   return invoke<Scansione>('scansiona', { canale });
 }
+
+/** `avanza` riceve quante voci sono fatte. `annulla` ferma il lavoro alla fine di quella in corso. */
+function lavora<T>(comando: string, cosa: Record<string, number>, avanza: (fatte: number) => void) {
+  const canale = new Channel<number>();
+  canale.onmessage = avanza;
+  return invoke<T>(comando, { ...cosa, canale });
+}
+/** Porta nel Cestino quello che c'era in questa anteprima, e nient'altro. */
+export const esegui = (piano: number, avanza: (fatte: number) => void) => lavora<Fatte>('esegui', { piano }, avanza);
+export const rimetti = (operazione: number, avanza: (fatte: number) => void) => lavora<Tornate>('rimetti', { operazione }, avanza);
+/** Per sempre, e solo quello che questa operazione ha messo nel Cestino. */
+export const elimina = (operazione: number, avanza: (fatte: number) => void) => lavora<Tornate>('elimina', { operazione }, avanza);

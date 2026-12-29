@@ -3,11 +3,16 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, expect, test, vi } from 'vitest';
 import type { StatoAnalisi } from '../disco/analisi';
 import { ANALISI, PULIZIA, SITUAZIONE } from '../disco/finti';
-import type { Salto } from '../motore';
-import { Esito } from './Anteprima';
+import type { Grandi as Letti, Operazione, Salto, VoceRegistro } from '../motore';
+import { Grandi } from '../grandi/Grandi';
+import { unite as unisciGrandi } from '../grandi/elenco';
+import { Avanzamento } from './Avanzamento';
+import { Conferma, ConfermaElimina } from './Conferma';
 import { unite } from './elenco';
 import { Lunga } from './Lunga';
 import { Pulizia } from './Pulizia';
+import { Registro } from './Registro';
+import { Eliminati, Spostati } from './Riepilogo';
 import { SchedaVoce } from './SchedaVoce';
 
 beforeAll(() => void vi.stubGlobal('matchMedia', () => ({ matches: false })));
@@ -15,13 +20,18 @@ beforeAll(() => void vi.stubGlobal('matchMedia', () => ({ matches: false })));
 const niente = () => {};
 const VOCI = unite(PULIZIA);
 const testo = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-type Cosa = { stato?: Partial<StatoAnalisi>; pulizia?: Partial<ComponentProps<typeof Pulizia>['pulizia']>; scelti?: number[] };
-const pagina = ({ stato, pulizia, scelti = [] }: Cosa = {}) =>
+const PROVA = { accesa: false, cambia: niente };
+const STATO: StatoAnalisi = { situazione: SITUAZIONE, corsa: null, esito: null, rileggi: async () => {}, analizza: async () => {}, pausa: niente, annulla: async () => {} };
+type Cosa = { stato?: Partial<StatoAnalisi>; prova?: boolean; superata?: boolean; pulizia?: Partial<ComponentProps<typeof Pulizia>['pulizia']>; scelti?: number[] };
+const pagina = ({ stato, pulizia, scelti = [], prova = false, superata = false }: Cosa = {}) =>
   renderToStaticMarkup(
     <Pulizia
-      stato={{ situazione: SITUAZIONE, corsa: null, esito: null, rileggi: async () => {}, analizza: async () => {}, pausa: niente, annulla: async () => {}, ...stato }}
+      stato={{ ...STATO, ...stato }}
       pulizia={{ letto: { analisi: ANALISI.quando, incompleta: false, voci: VOCI }, errore: null, conviene: 5.6e9, trova: new Map(), scelti: new Set(scelti), riprova: niente, scegli: niente, scegliInsieme: niente, deseleziona: niente, ...pulizia }}
+      prova={{ ...PROVA, accesa: prova }}
+      superata={superata}
       alDisco={niente}
+      dopo={niente}
     />,
   );
 const caselle = (html: string) => [...html.matchAll(/<input type="checkbox"[^>]*>/g)].map(([c]) => ({ nome: /aria-label="([^"]*)"/.exec(c)![1], scelta: c.includes('checked') }));
@@ -30,7 +40,7 @@ test('si apre con niente di scelto, e solo i verdi hanno la casella per prenderl
   const c = caselle(pagina());
   expect(c.map(x => x.nome)).toEqual(['Seleziona quelli da togliere che si ricreano da soli', 'Seleziona Cache di Chrome', 'Seleziona monta[U+202E]ggio.tmp', 'Seleziona negozio/node_modules']);
   expect(c.some(x => x.scelta)).toBe(false);
-  expect(pagina()).toMatch(/<button[^>]* disabled=""[^>]*>Guarda l’anteprima/);
+  expect(pagina()).toMatch(/<button[^>]* disabled=""[^>]*>Sposta nel Cestino…/);
 });
 
 test('sotto si legge quanto si è scelto', () => {
@@ -62,13 +72,97 @@ test('la scheda risponde a tutte le domande', () => {
   for (const r of ['negozio/node_modules', '2,1 GB', 'Da controllare Meglio toglierlo Il progetto non cambia da 10 mesi: è probabile che non serva più.', 'Cos’è Pacchetti di un progetto', 'Creato da npm', 'Se lo togli Per riaprire il progetto devi reinstallare i pacchetti.', 'Si recupera? Sì, finché resta nel Cestino.', 'Modificato', 'Dove si trova /Users/anna/Progetti/negozio/node_modules']) expect(t).toContain(r);
 });
 
-test('l’anteprima dice chi andrebbe e chi resta con il motivo, e non offre di farlo', () => {
-  const a = (id: number, salto: Salto | null) => ({ id, peso: 1e9, libera: salto ? 0 : 1e9, trattenuti: 0, salto });
-  const html = renderToStaticMarkup(<Esito voci={[a(1, null), a(2, { perche: 'app-aperta', app: 'Google Chrome' })]} nomi={new Map([[1, 'Uno'], [2, 'Due']])} />);
+test('in modalità prova si guarda e basta, e l’interruttore lo dice', () => {
+  const [spenta, accesa] = [pagina(), pagina({ prova: true })];
+  expect(spenta).toMatch(/role="switch" aria-checked="false"[^>]*>.*Modalità prova/);
+  expect(accesa).toMatch(/role="switch" aria-checked="true"/);
+  expect(testo(accesa)).toContain('Guarda l’anteprima');
+  expect(testo(accesa)).not.toContain('Sposta nel Cestino');
+});
+
+test('se Orbita ha spostato qualcosa dopo l’analisi, l’elenco lo dice', () => {
+  expect(testo(pagina({ superata: true }))).toContain('Dopo questa analisi Orbita ha spostato qualcosa: l’elenco può non essere più giusto. Analizza di nuovo');
+});
+
+const a = (id: number, salto: Salto | null = null) => ({ id, peso: 1e9, libera: salto ? 0 : 1e9, trattenuti: 0, salto });
+const NOMI = new Map([[1, 'Uno'], [2, 'Due']]);
+const APERTA: Salto = { perche: 'app-aperta', app: 'Google Chrome' };
+
+test('l’anteprima dice chi va e chi resta con il motivo', () => {
+  const conferma = (prova: boolean, x = {}) => testo(renderToStaticMarkup(<Conferma prova={prova} nomi={NOMI} anteprima={{ piano: 1, pronto: true, tuoi: 0, voci: [a(1), a(2, APERTA)], ...x }} />));
+  expect(conferma(true)).toMatch(/^Andrebbe nel Cestino un elemento .*Uno 1,0 GB .*resterebbe .*Due 1,0 GB Google Chrome è aperta: chiudila e riprova\./);
+  expect(conferma(false)).toMatch(/^Spostare un elemento nel Cestino\? .*Uno 1,0 GB Un elemento resta dov’è Due /);
+  expect(conferma(false, { tuoi: 1 })).toContain('È un file tuo.');
+  // In prova si promette solo quello che succederebbe davvero.
+  expect(conferma(true, { pronto: false })).toContain('così com’è adesso non sposterebbe niente');
+});
+
+test('l’avanzamento si vede sempre e si annuncia di rado', () => {
+  const voci = Array.from({ length: 100 }, (_, i) => ({ nome: `voce ${i}` }));
+  const html = (fatte: number, fermo = false, v = voci) => renderToStaticMarkup(<Avanzamento fa="sposta" voci={v} fatte={fatte} fermo={fermo} />);
+  expect(html(30)).toContain('max="100" value="30"');
+  expect(testo(html(30))).toBe('Sposto nel Cestino voce 30 30 di 100 Fatto un quarto.');
+  const detto = (n: number) => /role="status"[^>]*>([^<]*)/.exec(html(n))![1];
+  expect(new Set(Array.from({ length: 101 }, (_, i) => detto(i)))).toEqual(new Set(['', 'Fatto un quarto.', 'A metà.', 'Fatti tre quarti.']));
+  expect(testo(html(30, true))).toContain('Mi fermo appena ho finito con questo.');
+  // Con uno solo non si finge di sapere a che punto è.
+  expect(html(0, false, voci.slice(0, 1))).not.toContain('value=');
+});
+
+test('il riepilogo dice cosa è andato e cosa è rimasto', () => {
+  expect(testo(renderToStaticMarkup(<Spostati nomi={NOMI} fatte={{ operazione: 1, voci: [a(1), a(2, APERTA)] }} />))).toMatch(/^1,0 GB sono nel Cestino Occupano ancora spazio.* Uno 1,0 GB Un elemento è rimasto dov’era Due 1,0 GB Google Chrome è aperta/);
+});
+
+test('lo spazio liberato si legge subito intero, anche se la scritta sale', () => {
+  const html = renderToStaticMarkup(<Eliminati ora={{ liberi: 190e9, capienza: 494.4e9 }} tornate={{ liberati: 5.2e9, voci: [{ id: 1, nome: 'Uno', peso: 5.3e9, resta: null }] }} />);
+  expect(html).toContain('<span class="sr-only">Hai liberato 5,2 GB.</span><span aria-hidden="true">');
+  expect(testo(html)).toContain('Ora hai 190,0 GB liberi su 494,4 GB.');
+});
+
+test('eliminare per sempre dice cosa, e che non si torna indietro', () => {
+  expect(testo(renderToStaticMarkup(<ConfermaElimina voci={[{ id: 1, nome: 'Uno', peso: 1e9 }]} />))).toBe('Eliminare per sempre un elemento? Sono 1,0 GB. Dopo non si può più recuperare. Il resto del Cestino non si tocca. Uno 1,0 GB');
+});
+
+const r = (id: number, stato: VoceRegistro['stato'], x: Partial<VoceRegistro> = {}): VoceRegistro => ({ id, nome: `voce ${id}`, via: `/Users/anna/voce ${id}`, tua: false, peso: 1e9, stato, salto: null, quando: 1, ...x });
+const registro = (operazioni: Operazione[], { errore = null, corsa = false, prova = false, ricominciato = false }: { errore?: string | null; corsa?: boolean; prova?: boolean; ricominciato?: boolean } = {}) =>
+  renderToStaticMarkup(<Registro registro={{ letto: { ricominciato, operazioni }, errore, nelCestino: 1e9, superata: false, rileggi: async () => {} }} corsa={corsa} prova={{ ...PROVA, accesa: prova }} dopo={niente} />);
+
+test('il registro dice com’è andata, dov’era ogni cosa, e lascia tornare indietro', () => {
+  const op: Operazione = { numero: 7, quando: 1798468320, voci: [r(1, 'nel-cestino'), r(2, 'saltato', { salto: APERTA })] };
+  const html = registro([op]);
   const t = testo(html);
-  expect(t).toContain('Andrebbe nel Cestino un elemento');
-  expect(t).toMatch(/Uno 1,0 GB .*resterebbe .*Due Google Chrome è aperta: chiudila e riprova\. 1,0 GB/);
-  expect(html).not.toContain('<button');
+  expect(t).toMatch(/^Registro\. 1,0 GB ancora nel Cestino\. Apri il Cestino voce 1 e un altro elemento 1 nel Cestino, 1 rimasto dov’era /);
+  expect(t).toContain('voce 1 Nel Cestino. Era in /Users/anna/voce 1 1,0 GB');
+  expect(t).toContain('voce 2 Rimasto dov’era. Google Chrome è aperta: chiudila e riprova. Era in');
+  expect(t).toMatch(/Rimetti a posto Elimina per sempre…$/);
+  // Mentre si legge il disco, e in modalità prova, non si tocca niente.
+  for (const x of [{ corsa: true }, { prova: true }]) expect(registro([op], x).match(/disabled=""/g)?.length).toBe(2);
+  expect(testo(registro([op], { prova: true }))).toContain('spegnila');
+  expect(testo(registro([op], { corsa: true }))).toContain('Aspetta che l’analisi finisca.');
+});
+
+test('dal registro si può fare solo quello che ha ancora senso', () => {
+  const uno = (stato: VoceRegistro['stato']) => testo(registro([{ numero: 1, quando: 1, voci: [r(1, stato)] }]));
+  for (const s of ['rimesso', 'eliminato', 'svuotato', 'saltato', 'non-so'] as const) expect(uno(s)).not.toMatch(/Rimetti a posto|Elimina per sempre…/);
+  // Una cartella eliminata a metà non torna: si può solo finire.
+  expect(uno('elimino')).toMatch(/Era in \S+ \d 1,0 GB Elimina per sempre…$/);
+});
+
+test('il registro vuoto, rotto o ricominciato lo dice', () => {
+  expect(testo(registro([]))).toContain('Ancora niente');
+  expect(testo(registro([], { errore: 'Non si apre.' }))).toBe('Il registro non si apre. Non si apre. Riprova');
+  expect(testo(registro([], { ricominciato: true }))).toContain('ne ha cominciato uno nuovo');
+});
+
+const LETTI: Letti = { analisi: 1, voci: [{ id: 5, nome: 'mare.mov', via: '/Users/anna/Film/mare.mov', peso: 3e9, modificata: 1790000000 }], sincronizzati: [2, 4e9] };
+const grandi = (letti: Letti, scelti: number[] = []) =>
+  renderToStaticMarkup(<Grandi stato={STATO} prova={PROVA} superata={false} alDisco={niente} dopo={niente} grandi={{ letto: { ...letti, voci: unisciGrandi(letti) }, errore: null, scelti: new Set(scelti), trova: new Map(), setScelti: niente, riprova: niente, scegli: niente, deseleziona: niente }} />);
+
+test('i file grandi si aprono senza niente di scelto, e dicono dove stanno', () => {
+  const html = grandi(LETTI);
+  expect(caselle(html)).toEqual([{ nome: 'Seleziona mare.mov', scelta: false }]);
+  expect(testo(html)).toMatch(/^File grandi\. 3,0 GB in 1 file\. Tutti Video Archivi .*mare\.mov \/Users\/anna\/Film .* Altri 2 file grandi \(4,0 GB\) sono in cartelle sincronizzate/);
+  expect(testo(grandi({ ...LETTI, voci: [] }))).toContain('Nella tua cartella non ci sono file da 100 MB in su. Altri 2 file grandi');
 });
 
 test('diecimila righe: se ne disegnano poche, e chi ascolta sa quante sono', () => {
@@ -80,7 +174,7 @@ test('diecimila righe: se ne disegnano poche, e chi ascolta sa quante sono', () 
 
 // Senza pallini WebKit, su Mac, non dice più a VoiceOver che è un elenco: va scritto.
 test('gli elenchi restano elenchi per chi ascolta', () => {
-  for (const [ul] of pagina().matchAll(/<[uo]l[^>]*>/g)) expect(ul).toContain('role="list"');
+  for (const [ul] of [pagina(), grandi(LETTI), registro([{ numero: 1, quando: 1, voci: [r(1, 'nel-cestino')] }])].join('').matchAll(/<[uo]l[^>]*>/g)) expect(ul).toContain('role="list"');
 });
 
 test('la pagina dice quanto conviene togliere, e ogni riga cosa farne', () => {

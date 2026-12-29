@@ -53,7 +53,7 @@ pub fn guarda(via: &Path) -> io::Result<Option<Guardata>> {
     let dati = unsafe { std::slice::from_raw_parts(spazio.as_ptr().cast::<u8>(), size_of_val(&spazio)) };
     let lunghi = u32::from_ne_bytes([dati[0], dati[1], dati[2], dati[3]]) as usize;
     let (voce, _) = dati.get(..lunghi).and_then(una).ok_or(io::ErrorKind::InvalidData)?;
-    if voce.tipo == Tipo::Collegamento {
+    if matches!(voce.tipo, Tipo::Collegamento | Tipo::Montata) {
         return Ok(None);
     }
     let via = PathBuf::from(OsString::from_vec(vera[..lunga].to_vec())).join(&voce.nome);

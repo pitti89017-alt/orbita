@@ -15,6 +15,12 @@ fn main() {
         "tieni",
         "pulizia",
         "anteprima",
+        "grandi",
+        "esegui",
+        "rimetti",
+        "elimina",
+        "registro",
+        "apri_cestino",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(comandi)).expect("configurazione di Tauri non valida");
 }

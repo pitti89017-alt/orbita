@@ -1,8 +1,14 @@
-//! Contratto comune ai due sistemi: come si legge una cartella, senza mai modificarla.
+//! Contratto comune ai due sistemi: come si legge una cartella, senza mai modificarla, e come si usa il Cestino.
 
+mod cestino;
+mod data;
 mod disco;
 mod identita;
 
+#[cfg(unix)]
+pub use cestino::elimina_da_qui;
+pub use cestino::{Cestino, Rifiuto};
+pub use data::DataCartella;
 pub use disco::{Dettagli, Disco, Ruolo, Volume};
 pub use identita::{Guardata, guarda_normale};
 use std::{ffi::OsString, fs, io, path::Path, time::{Duration, UNIX_EPOCH}};
@@ -11,8 +17,10 @@ use std::{ffi::OsString, fs, io, path::Path, time::{Duration, UNIX_EPOCH}};
 pub enum Tipo {
     File,
     Cartella,
-    /// Collegamento simbolico, junction o punto di montaggio: si conta ma non si segue mai.
+    /// Collegamento simbolico o junction: si conta ma non si segue mai.
     Collegamento,
+    /// Una cartella su cui è collegato un altro disco: si conta ma non ci si entra mai. Su Windows è una junction.
+    Montata,
     Altro,
 }
 
@@ -21,6 +29,14 @@ pub enum Tipo {
 pub struct IdFile {
     pub volume: u64,
     pub file: u128,
+}
+
+impl IdFile {
+    /// È lo stesso file anche se in mezzo il computer si è riavviato? Su Mac il numero del disco vale solo finché il disco
+    /// resta collegato: si guarda quello del file, che non viene mai riusato. Su Windows restano tutti e due.
+    pub fn e_ancora(self, prima: IdFile) -> bool {
+        self.file == prima.file && (cfg!(not(windows)) || self.volume == prima.volume)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -98,7 +114,7 @@ impl Lettore for LettoreNormale {
                 Ok(m) => {
                     let mut v = da_metadati(voce.file_name(), &m);
                     if v.tipo == Tipo::Cartella && volume(&m) != disco {
-                        v.tipo = Tipo::Collegamento;
+                        v.tipo = Tipo::Montata;
                     }
                     per_ogni(v);
                 }

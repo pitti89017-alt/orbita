@@ -16,6 +16,12 @@
     "allow-riposa",
     "allow-tieni",
     "allow-pulizia",
-    "allow-anteprima"
+    "allow-anteprima",
+    "allow-grandi",
+    "allow-esegui",
+    "allow-rimetti",
+    "allow-elimina",
+    "allow-registro",
+    "allow-apri-cestino"
   ]
 }

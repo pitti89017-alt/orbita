@@ -1,6 +1,7 @@
-//! Motore di Orbita. In questa tappa sa solo guardare: percorre una cartella e ne somma il peso.
+//! Motore di Orbita: percorre il disco, ne somma il peso, e sposta nel Cestino solo quello che l'utente ha scelto.
 
 mod albero;
+mod archivio;
 mod conto;
 mod indice;
 pub mod pulizia;
@@ -10,10 +11,13 @@ mod linux;
 
 pub use albero::{Albero, FILE_DA_SOLO, Genere, IdNodo, Lettura, Nodo};
 pub use conto::{Conto, Dettagli, Riga, conto};
-pub use indice::{Analisi, Guasto, Indice, Punto};
+pub use archivio::Guasto;
+pub use indice::{Analisi, Indice, Punto};
+#[cfg(not(any(target_os = "macos", windows)))]
+pub use linux::CestinoDiSistema;
 pub use orbita_platform::{Disco, Filo, Ruolo, Uso, Volume};
 pub use vista::{ContoVista, Gruppo, LetteMale, Luoghi, Passo, Ramo, Vista, VoceVista};
-use orbita_platform::{IdFile, Lettore, Tipo, Voce};
+use orbita_platform::{Cestino, IdFile, Lettore, Tipo, Voce};
 use std::{
     collections::HashSet,
     ffi::OsString,
@@ -35,6 +39,26 @@ pub fn lettore_del_sistema() -> &'static dyn Lettore {
     return &orbita_platform_windows::LettoreBlocco;
     #[cfg(not(any(target_os = "macos", windows)))]
     &orbita_platform::LettoreNormale
+}
+
+/// Il Cestino dell'utente.
+pub fn cestino_del_sistema() -> &'static dyn Cestino {
+    #[cfg(target_os = "macos")]
+    return &orbita_platform_macos::CestinoDiSistema;
+    #[cfg(windows)]
+    return &orbita_platform_windows::CestinoDiSistema;
+    #[cfg(not(any(target_os = "macos", windows)))]
+    &linux::CestinoDiSistema
+}
+
+/// Lo mostra all'utente, nel Finder o in Esplora file.
+pub fn apri_cestino() -> io::Result<()> {
+    #[cfg(target_os = "macos")]
+    return orbita_platform_macos::apri_cestino();
+    #[cfg(windows)]
+    return orbita_platform_windows::apri_cestino();
+    #[cfg(not(any(target_os = "macos", windows)))]
+    Err(io::ErrorKind::Unsupported.into())
 }
 
 /// Il disco su cui sta il sistema, con i suoi volumi.
@@ -373,7 +397,7 @@ impl Comune<'_> {
                 }
                 false
             }
-            Tipo::Collegamento | Tipo::Altro => false,
+            Tipo::Collegamento | Tipo::Montata | Tipo::Altro => false,
         }
     }
 

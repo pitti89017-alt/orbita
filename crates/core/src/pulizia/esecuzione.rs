@@ -1,0 +1,169 @@
+//! L'esecuzione: porta nel Cestino quello che l'utente ha confermato.
+//!
+//! Dall'anteprima può essere cambiato tutto. Perciò ogni voce si scrive nel registro, si riguarda da capo, si sposta,
+//! e poi si controlla che nel Cestino sia finita proprio lei. Se una di queste cose non riesce, resta dov'era.
+
+use super::{
+    Adesso, Piano, Protetti, Registro, Salto, Stato, VocePiano, chi_c_e,
+    piano::{Legati, controlla, permesso},
+    registro::Nuova,
+};
+use crate::{Controllo, IdNodo};
+use orbita_platform::{Cestino, DataCartella, IdFile, Rifiuto, Tipo};
+use std::path::PathBuf;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Esito {
+    NelCestino,
+    /// È rimasta dov'era.
+    Saltato(Salto),
+    /// Non è più al suo posto, e nel Cestino non c'è o non è lei. Quello che si sa è nel registro.
+    NonSo,
+}
+
+#[derive(Debug, Clone)]
+pub struct VoceFatta {
+    pub nodo: IdNodo,
+    pub via: PathBuf,
+    /// Un attimo prima di spostarla. Se è rimasta dov'era, quello dell'anteprima.
+    pub peso: u64,
+    /// Lo spazio che torna svuotando il Cestino.
+    pub libera: u64,
+    pub trattenuti: u64,
+    pub esito: Esito,
+}
+
+#[derive(Debug, Clone)]
+pub struct Riepilogo {
+    /// Il numero nel registro. `None` se non si è provato a spostare niente.
+    pub operazione: Option<u64>,
+    /// Nello stesso ordine del piano.
+    pub voci: Vec<VoceFatta>,
+}
+
+/// `adesso` si chiede per ogni voce: un'app può essere stata aperta mentre si spostava quella prima. `avanza` dice quante sono fatte.
+pub fn esegui(piano: Piano, cestino: &dyn Cestino, registro: &mut Registro, protetti: &Protetti, adesso: &dyn Fn() -> Adesso<'static>, controllo: &Controllo, avanza: &dyn Fn(usize)) -> Riepilogo {
+    let mut giro = Giro { cestino, registro, protetti, adesso, controllo, legati: Legati::default(), operazione: None, basta: None };
+    let voci = piano.voci.into_iter().enumerate().map(|(i, v)| {
+        let (peso, libera, esito) = giro.una(&v);
+        avanza(i + 1);
+        VoceFatta { nodo: v.nodo, via: v.via, peso, libera, trattenuti: if esito == Esito::NelCestino { peso - libera } else { 0 }, esito }
+    });
+    let voci = voci.collect();
+    Riepilogo { operazione: giro.operazione, voci }
+}
+
+struct Giro<'a> {
+    cestino: &'a dyn Cestino,
+    registro: &'a mut Registro,
+    protetti: &'a Protetti,
+    adesso: &'a dyn Fn() -> Adesso<'static>,
+    controllo: &'a Controllo,
+    /// I file con più nomi, delle voci già spostate.
+    legati: Legati,
+    operazione: Option<u64>,
+    /// Perché da qui in poi non si sposta più niente.
+    basta: Option<Salto>,
+}
+
+impl Giro<'_> {
+    /// Il peso, quanto si libera e com'è andata.
+    fn una(&mut self, v: &VocePiano) -> (u64, u64, Esito) {
+        let resta = |s: Salto| (v.peso, 0, Esito::Saltato(s));
+        let (None, Some(prima)) = (&v.salto, v.identita) else { return resta(v.salto.clone().unwrap_or(Salto::Cambiato)) };
+        if self.basta.is_none() {
+            self.basta = self.si_ferma();
+        }
+        if let Some(basta) = &self.basta {
+            return resta(basta.clone());
+        }
+
+        let quando = (self.adesso)().quando;
+        let nuova = Nuova { via: &v.via, regola: v.regola.map(|r| r.id.as_str()), id: prima.id, cartella: prima.tipo == Tipo::Cartella, peso: v.peso, libera: v.libera };
+        let operazione = match self.operazione {
+            Some(o) => Ok(o),
+            None => self.registro.comincia(quando),
+        };
+        let Ok((operazione, voce)) = operazione.and_then(|o| Ok((o, self.registro.annota(o, &nuova, quando)?))) else {
+            self.basta = Some(Salto::SenzaRegistro);
+            return resta(Salto::SenzaRegistro);
+        };
+        self.operazione = Some(operazione);
+
+        match self.sposta(v, prima.id, voce) {
+            Ok((peso, libera)) => (peso, libera, Esito::NelCestino),
+            Err(Esito::Saltato(perche)) => {
+                let (chiave, app) = perche.chiave();
+                if self.registro.salta(voce, chiave, app, quando).is_err() {
+                    self.basta = Some(Salto::SenzaRegistro);
+                }
+                resta(perche)
+            }
+            Err(esito) => (v.peso, 0, esito),
+        }
+    }
+
+    fn si_ferma(&self) -> Option<Salto> {
+        if !self.controllo.si_continua() {
+            return Some(Salto::Interrotto);
+        }
+        self.cestino.pronto().is_err().then_some(Salto::SenzaCestino)
+    }
+
+    fn sposta(&mut self, v: &VocePiano, id: IdFile, voce: u64) -> Result<(u64, u64), Esito> {
+        let adesso = (self.adesso)();
+        let guardata = controlla(&v.via, v.regola, &|i| v.e_lei(i), self.protetti, &adesso, self.controllo);
+        if !self.controllo.si_continua() {
+            self.basta = Some(Salto::Interrotto);
+            return Err(Esito::Saltato(Salto::Interrotto));
+        }
+        let (_, pesi) = guardata.map_err(Esito::Saltato)?;
+        // Guardare una cartella grande può durare secondi: chi è e dov'è si richiede un attimo prima di toccarla.
+        permesso(&v.via, v.regola, &|i| v.e_lei(i), self.protetti).map_err(Esito::Saltato)?;
+
+        let data = DataCartella::di(&v.via);
+        let dove = match self.cestino.sposta(&v.via) {
+            Ok(dove) => dove,
+            Err(no) => self.dov_e(v, id, no)?,
+        };
+        if !matches!(self.cestino.chi(&dove), Ok(Some(chi)) if chi == id) {
+            // In quell'attimo il suo posto l'ha preso un altro. Qualcuno sta lavorando proprio lì: ci si ferma.
+            self.basta = Some(Salto::Interrotto);
+            return Err(match self.cestino.rimetti(&dove, &v.via) {
+                Ok(()) => Esito::Saltato(Salto::Cambiato),
+                Err(_) => {
+                    // Se non si può scrivere, il registro resta a «sto per spostarla»: lo chiarisce la prossima apertura.
+                    let _ = self.registro.segna(voce, Stato::NonSo, Some(&dove), adesso.quando);
+                    Esito::NonSo
+                }
+            });
+        }
+        if let Some(data) = data {
+            data.rimetti();
+        }
+        let (peso, libera) = pesi.con(&mut self.legati);
+        if self.registro.spostata(voce, &dove, peso, libera, adesso.quando).is_err() {
+            self.basta = Some(Salto::SenzaRegistro);
+            // Il registro non saprebbe dov'è. Se non si può nemmeno rimettere, è nel Cestino: alla prossima apertura lo si ritrova lì.
+            if self.cestino.rimetti(&dove, &v.via).is_ok() {
+                return Err(Esito::Saltato(Salto::SenzaRegistro));
+            }
+        }
+        Ok((peso, libera))
+    }
+
+    /// Il sistema ha detto di no: di solito la voce è ancora al suo posto. Se non c'è più, conta dove si trova davvero.
+    fn dov_e(&mut self, v: &VocePiano, id: IdFile, no: Rifiuto) -> Result<PathBuf, Esito> {
+        match chi_c_e(&v.via) {
+            Ok(Some(chi)) if chi == id => Err(Esito::Saltato(match no {
+                Rifiuto::InUso => Salto::Occupato,
+                Rifiuto::SenzaPermesso => Salto::SenzaPermesso,
+                Rifiuto::NonCiSta => Salto::NonCiSta,
+                Rifiuto::AltroDisco => Salto::AltroDisco,
+                Rifiuto::Sparito | Rifiuto::Occupato | Rifiuto::Altro(_) => Salto::NonRiuscito,
+            })),
+            // Un attimo prima c'era, e adesso non è né lì né nel Cestino: non si può dire che è rimasta dov'era.
+            _ => self.cestino.cerca(id, &v.via).ok_or(Esito::NonSo),
+        }
+    }
+}

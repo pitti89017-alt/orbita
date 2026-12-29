@@ -1,17 +1,13 @@
 //! Le regole confrontate con l'analisi: cosa si può proporre di togliere. È una proposta: prima di toccare qualcosa si riguarda il disco.
 
-use super::{
-    Livello, Posti, Regola,
-    protetti::Nomi,
-    regole::posto,
-    sincronizzato,
-};
+use super::{Livello, Posti, Regola, protetti::Nomi, regole::posto};
 use crate::{Albero, Disco, FILE_DA_SOLO, Genere, IdNodo, Lettura};
 use std::{
+    cell::RefCell,
     cmp::Reverse,
     collections::{HashMap, HashSet},
     fs,
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 pub(super) const GIORNO: i64 = 86_400;
@@ -36,7 +32,7 @@ pub struct Candidato {
 ///
 /// `adesso` è il momento dell'analisi: da quanto una cartella è ferma si conta fino a lì.
 pub fn candidati(a: &Albero, disco: &Disco, posti: &Posti, regole: &[Regola], adesso: i64) -> Vec<Candidato> {
-    let c = Cerca { a, disco, posti, regole, nomi: Nomi::nuovi(posti), recenti: recenti(a), adesso };
+    let c = Cerca { a, disco, posti, regole, nomi: Nomi::nuovi(posti), recenti: recenti(a), adesso, viste: RefCell::default() };
     let mut trovati = c.nei_posti();
     c.nei_progetti(&mut trovati);
 
@@ -97,6 +93,8 @@ struct Cerca<'a> {
     nomi: Nomi,
     recenti: Vec<i64>,
     adesso: i64,
+    /// Le cartelle già guardate per sapere se sono sincronizzate.
+    viste: RefCell<HashMap<PathBuf, bool>>,
 }
 
 impl Cerca<'_> {
@@ -157,7 +155,7 @@ impl Cerca<'_> {
 
     /// Un progetto di chi usa il computer, e solo su questo computer.
     fn e_un_progetto(&self, id: IdNodo, r: &Regola) -> bool {
-        self.a.via(id).map(|v| self.disco.da_fuori(&v)).is_some_and(|via| ha_la_prova(&via, r) && !sincronizzato(&via).unwrap_or(false))
+        self.a.via(id).map(|v| self.disco.da_fuori(&v)).is_some_and(|via| ha_la_prova(&via, r) && !self.nomi.sincronizzata(&via, &mut self.viste.borrow_mut()).unwrap_or(false))
     }
 
     /// L'ultimo cambiamento. Di una cartella dentro un progetto conta quando si è lavorato al progetto.

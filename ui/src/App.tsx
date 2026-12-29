@@ -1,22 +1,31 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useAnalisi } from './disco/analisi';
 import { Disco } from './disco/Disco';
+import { Grandi } from './grandi/Grandi';
+import { useGrandi } from './grandi/stato';
 import { Icona, type NomeIcona } from './icone';
 import { peso } from './misure';
 import * as motore from './motore';
+import { useProva } from './pulizia/prova';
 import { Pulizia } from './pulizia/Pulizia';
+import { useRegistro } from './pulizia/storia';
+import { Registro } from './pulizia/Registro';
 import { usePulizia } from './pulizia/stato';
 
 // Le prove servono di rado: si caricano solo quando si aprono.
 const Prove = lazy(() => import('./prove/Prove'));
-type Pagina = 'disco' | 'pulizia' | 'prove';
+type Pagina = 'disco' | 'pulizia' | 'grandi' | 'registro' | 'prove';
 
 export function App() {
   const [pagina, setPagina] = useState<Pagina>('disco');
   const [prima, setPrima] = useState<motore.Pronta | null>(null);
   const stato = useAnalisi();
   const s = stato.situazione;
-  const pulizia = usePulizia(s?.analisi ?? null);
+  const analisi = s?.analisi ?? null;
+  const pulizia = usePulizia(analisi);
+  const grandi = useGrandi(analisi, pagina === 'grandi');
+  const registro = useRegistro(analisi);
+  const prova = useProva();
   /** Si cambia pagina con un pulsante che sta dentro la pagina: sparisce con lei, e il fuoco passa al nuovo titolo. */
   const daDentro = useRef(false);
   const porta = (p: Pagina) => () => {
@@ -27,6 +36,22 @@ export function App() {
     if (daDentro.current) document.querySelector<HTMLElement>('main h1')?.focus();
     daDentro.current = false;
   }, [pagina]);
+
+  // Qualcosa si è mosso: i pesi si rileggono dal disco, non si calcolano.
+  const { analizza } = stato;
+  const { rileggi } = registro;
+  const mossi = useRef(false);
+  const dopo = useCallback(() => {
+    mossi.current = true;
+    void rileggi();
+    void analizza();
+  }, [rileggi, analizza]);
+  const inCorso = !!stato.corsa;
+  useEffect(() => {
+    // Intanto la pagina cambia sotto le dita: se il pulsante che aveva il fuoco non c'è più, si riparte dal titolo.
+    if (mossi.current && document.activeElement === document.body) document.querySelector<HTMLElement>('main h1')?.focus();
+    if (!inCorso) mossi.current = false;
+  }, [inCorso]);
 
   useEffect(() => {
     // Il primo fotogramma è sullo schermo quando arriva il secondo.
@@ -45,7 +70,9 @@ export function App() {
     <div className="grid h-full grid-cols-[186px_minmax(0,1fr)] max-[999px]:grid-cols-[62px_minmax(0,1fr)]">
       <nav aria-label="Sezioni" className="flex min-w-0 flex-col px-2.5 pt-3 pb-[18px]">
         <Sezione nome="Disco" icona="disco" piena="discoPieno" qui={pagina === 'disco'} vai={() => setPagina('disco')} />
-        <Sezione nome="Pulizia" icona="pulizia" piena="puliziaPiena" qui={pagina === 'pulizia'} vai={() => setPagina('pulizia')} accanto={!stato.corsa && pulizia.conviene ? peso(pulizia.conviene) : ''} />
+        <Sezione nome="Pulizia" icona="pulizia" piena="puliziaPiena" qui={pagina === 'pulizia'} vai={() => setPagina('pulizia')} accanto={!stato.corsa && pulizia.conviene ? peso(pulizia.conviene) : ''} cosa="da togliere" luce />
+        <Sezione nome="File grandi" icona="grandi" piena="grandiPieno" qui={pagina === 'grandi'} vai={() => setPagina('grandi')} />
+        <Sezione nome="Registro" icona="registro" piena="registroPieno" qui={pagina === 'registro'} vai={() => setPagina('registro')} accanto={registro.nelCestino ? peso(registro.nelCestino) : ''} cosa="nel Cestino" />
         <Sezione nome="Prove tecniche" icona="prove" piena="provePieno" qui={pagina === 'prove'} vai={() => setPagina('prove')} ferma={!!stato.corsa} />
         {s && (
           <div className="mt-auto grid gap-px px-2.5 tabular-nums max-[999px]:sr-only">
@@ -58,16 +85,18 @@ export function App() {
         )}
       </nav>
       <main className="corpo mt-2.5 mr-2.5 mb-2.5 flex min-h-0 min-w-0 flex-col overflow-hidden">
-        {pagina === 'disco' ? <Disco stato={stato} pulizia={pulizia} inPulizia={porta('pulizia')} />
-          : pagina === 'pulizia' ? <Pulizia stato={stato} pulizia={pulizia} alDisco={porta('disco')} />
+        {pagina === 'disco' ? <Disco stato={stato} pulizia={pulizia} nelCestino={registro.nelCestino} inPulizia={porta('pulizia')} inRegistro={porta('registro')} />
+          : pagina === 'pulizia' ? <Pulizia stato={stato} pulizia={pulizia} prova={prova} superata={registro.superata} alDisco={porta('disco')} dopo={dopo} />
+          : pagina === 'grandi' ? <Grandi stato={stato} grandi={grandi} prova={prova} superata={registro.superata} alDisco={porta('disco')} dopo={dopo} />
+          : pagina === 'registro' ? <Registro registro={registro} corsa={inCorso} prova={prova} dopo={dopo} />
           : <Suspense><Prove prima={prima} /></Suspense>}
       </main>
     </div>
   );
 }
 
-type Voce = { nome: string; icona: NomeIcona; piena: NomeIcona; qui: boolean; vai: () => void; ferma?: boolean; /** I byte che si ricreano da soli, già scritti. */ accanto?: string };
-const Sezione = ({ nome, icona, piena, qui, vai, ferma, accanto }: Voce) => (
+type Voce = { nome: string; icona: NomeIcona; piena: NomeIcona; qui: boolean; vai: () => void; ferma?: boolean; /** Un peso già scritto, e cosa vuol dire per chi ascolta. */ accanto?: string; cosa?: string; luce?: boolean };
+const Sezione = ({ nome, icona, piena, qui, vai, ferma, accanto, cosa, luce }: Voce) => (
   <button
     type="button"
     title={ferma ? 'Disponibile quando l’analisi è finita' : nome}
@@ -77,6 +106,6 @@ const Sezione = ({ nome, icona, piena, qui, vai, ferma, accanto }: Voce) => (
     className="flex h-[38px] w-full items-center gap-[11px] rounded-[10px] px-2.5 text-tenue enabled:hover:text-testo disabled:opacity-50 aria-[current]:bg-scelta aria-[current]:text-testo max-[999px]:justify-center max-[999px]:px-0"
   >
     <Icona nome={qui ? piena : icona} /><span className="whitespace-nowrap max-[999px]:sr-only">{nome}</span>
-    {accanto && <span className="ml-auto text-[13px] whitespace-nowrap text-luce-testo tabular-nums max-[999px]:sr-only">{accanto}<span className="sr-only"> si ricreano da soli</span></span>}
+    {accanto && <span className={`ml-auto text-[13px] whitespace-nowrap tabular-nums max-[999px]:sr-only ${luce ? 'text-luce-testo' : ''}`}>{accanto}<span className="sr-only"> {cosa}</span></span>}
   </button>
 );
