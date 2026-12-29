@@ -51,6 +51,9 @@ jobs:
       - name: Interfaccia
         working-directory: ui
         run: npm ci && npm test && npm run build
+      - name: Script del rilascio
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y -q minisign && .github/prove.sh
       - name: Test del motore e dell'app
         # Qui, e solo qui, si prova anche il Cestino vero.
         env:

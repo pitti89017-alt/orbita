@@ -240,14 +240,17 @@ impl Aggiornatore {
     ///
     /// Su Windows, se riesce, non torna: l'installatore parte e l'app esce.
     pub fn installa(&self, fermo: bool) {
-        if fermo && !orbita_core::computer_in_spegnimento() && self.unica() {
-            if let Some((nuova, pacchetto)) = apri(&self.pronta).take().filter(|_| qui_si_puo()) {
-                // Senza questo appunto non si saprebbe se è andata male: niente appunto, niente installazione.
-                let volte = self.andate_male(&nuova.version) + 1;
-                let esito = fs::write(&self.tentata, format!("{} {volte}", nuova.version)).map_err(Error::from).and_then(|()| nuova.restart_after_install(self.riapri.load(Relaxed)).install(pacchetto));
-                if let Err(e) = esito {
-                    eprintln!("aggiornamento non installato: {e}");
-                }
+        if fermo
+            && !orbita_core::computer_in_spegnimento()
+            && self.unica()
+            && qui_si_puo()
+            && let Some((nuova, pacchetto)) = apri(&self.pronta).take()
+        {
+            // Senza questo appunto non si saprebbe se è andata male: niente appunto, niente installazione.
+            let volte = self.andate_male(&nuova.version) + 1;
+            let esito = fs::write(&self.tentata, format!("{} {volte}", nuova.version)).map_err(Error::from).and_then(|()| nuova.restart_after_install(self.riapri.load(Relaxed)).install(pacchetto));
+            if let Err(e) = esito {
+                eprintln!("aggiornamento non installato: {e}");
             }
         }
         // Su Mac quella nuova può partire prima che questa sia uscita del tutto, e deve trovare il file libero.

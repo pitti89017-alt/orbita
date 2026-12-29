@@ -19,9 +19,9 @@ Sul Mac un file in uso si riconosce se un programma dello stesso utente lo tiene
 
 ## Aggiornamenti
 
-Orbita si aggiorna da sola: cerca una versione nuova su GitHub, la scarica, controlla che sia firmata e la installa quando si chiude. Si può spegnere aprendo il numero di versione in fondo alla barra. **È l'unica cosa per cui usa la rete**, e non manda niente di quello che c'è sul computer. Le copie compilate in casa non si aggiornano e non usano la rete.
+Orbita si aggiorna da sola: cerca una versione nuova su GitHub, la scarica, controlla che sia firmata e la installa quando si chiude. Si può spegnere aprendo il numero di versione in fondo alla barra: da spenta controlla e scarica solo quando glielo si chiede. **È l'unica cosa per cui usa la rete**, e non manda niente di quello che c'è sul computer. Le copie compilate in casa non si aggiornano e non usano la rete.
 
-Per pubblicare una versione si alza il numero in `app/Cargo.toml`: quando arriva su `main` con i controlli verdi, `.github/workflows/rilascio.yml` fa il resto. La prima volta chi possiede il repository deve creare la firma, sul suo computer, con `strumenti/crea-firma.sh`. Il perché delle scelte è in [docs/piani/2026-12-29-aggiornamenti.md](docs/piani/2026-12-29-aggiornamenti.md).
+Per pubblicare una versione si alza il numero in `app/Cargo.toml`: quando arriva su `main` con i controlli verdi, `.github/workflows/rilascio.yml` fa il resto. Prima della prima volta chi possiede il repository deve creare la firma, sul suo computer, con `strumenti/crea-firma.sh`: senza, il flusso si ferma e lo dice. Il perché delle scelte è in [docs/piani/2026-12-29-aggiornamenti.md](docs/piani/2026-12-29-aggiornamenti.md).
 
 ## Cartelle
 
@@ -39,7 +39,7 @@ Per pubblicare una versione si alza il numero in `app/Cargo.toml`: quando arriva
 
 ## Cosa scrive sul computer
 
-Solo la sua cartella dati, leggibile dal solo utente. Dentro c'è `analisi.db`, con nomi, dimensioni e date dell'ultima analisi e una riga di storico per ogni analisi fatta, e `registro.db`, con quello che Orbita ha spostato, dov'era e dov'è adesso. Non escono mai dal computer. Un file vuoto, `aggiornamenti-spenti`, ricorda se non si vogliono gli aggiornamenti; `aggiornamento-tentato` c'è solo mentre se ne installa uno.
+Solo la sua cartella dati, leggibile dal solo utente. Dentro c'è `analisi.db`, con nomi, dimensioni e date dell'ultima analisi e una riga di storico per ogni analisi fatta, e `registro.db`, con quello che Orbita ha spostato, dov'era e dov'è adesso. Non escono mai dal computer. Un file vuoto, `aggiornamenti-spenti`, ricorda se non si vogliono gli aggiornamenti; `aggiornamento-tentato` c'è solo finché una versione nuova non è installata, con il numero di tentativi. `aperta`, vuoto, serve a sapere se ci sono due Orbita aperte.
 
 | Sistema | Cartella |
 |---|---|

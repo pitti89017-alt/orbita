@@ -24,45 +24,74 @@ env:
   COMMIT: ${{ github.event.workflow_run.head_sha }}
 
 jobs:
+  # Non nomina l'ambiente della firma: prima guarda che sia chiuso come deve.
   decide:
     name: C'è una versione nuova?
     # Un ramo di un altro può chiamarsi «main»: qui conta solo quello che è stato inviato al nostro.
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-24.04
-    environment: rilascio
+    permissions:
+      contents: read
+      actions: read
     outputs:
       versione: ${{ steps.guarda.outputs.versione }}
-      chiave: ${{ steps.chiave.outputs.chiave }}
+      ultima: ${{ steps.guarda.outputs.ultima }}
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.COMMIT }}
           persist-credentials: false
       - id: guarda
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           versione=$(sed -n 's/^version = "\([0-9]*\.[0-9]*\.[0-9]*\)"$/\1/p' app/Cargo.toml | head -1)
           [[ -n "$versione" ]] || { echo "::error::In app/Cargo.toml non c'è un numero di versione"; exit 1; }
-          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$versione" --silent 2>/dev/null; then
-            echo "La $versione è già pubblicata: niente da fare." | tee -a "$GITHUB_STEP_SUMMARY"
-          else
-            echo "versione=$versione" >> "$GITHUB_OUTPUT"
-          fi
-      - id: chiave
+          { read -r com; read -r ultima || true; } < <(.github/pubblicate.sh "$versione")
+          case "${com:-}" in
+            nuova) printf 'versione=%s\nultima=%s\n' "$versione" "$ultima" >> "$GITHUB_OUTPUT" ;;
+            pubblicata) echo "La $versione è già pubblicata: niente da fare." | tee -a "$GITHUB_STEP_SUMMARY" ;;
+            vecchia) echo "::warning::La $versione è più vecchia della $ultima, che è già pubblicata: non la pubblico." ;;
+            *) echo "::error::Non so quali versioni sono già pubblicate"; exit 1 ;;
+          esac
+      - name: La firma è al sicuro?
         if: steps.guarda.outputs.versione
+        run: .github/ambiente.sh
+
+  chiave:
+    name: La chiave è sempre quella?
+    needs: decide
+    if: needs.decide.outputs.versione
+    runs-on: ubuntu-24.04
+    environment: rilascio
+    outputs:
+      chiave: ${{ steps.chiave.outputs.chiave }}
+    steps:
+      - id: chiave
         env:
           ORBITA_FIRMA: ${{ secrets.ORBITA_FIRMA }}
+          GH_TOKEN: ${{ github.token }}
+          ULTIMA: ${{ needs.decide.outputs.ultima }}
         # Solo la metà pubblica: è quella che finisce dentro l'app.
         run: |
           [[ -n "$ORBITA_FIRMA" ]] || { echo "::error::Manca la firma: va creata una volta con strumenti/crea-firma.sh"; exit 1; }
-          echo "chiave=$(printf %s "$ORBITA_FIRMA" | openssl base64 -d -A | tar -xOf - aggiornamenti.key.pub)" >> "$GITHUB_OUTPUT"
+          chiave=$(printf %s "$ORBITA_FIRMA" | openssl base64 -d -A | tar -xOf - aggiornamenti.key.pub)
+          if [[ -n "$ULTIMA" ]]; then
+            # Le Orbita installate hanno dentro la chiave di prima, e accettano solo quella.
+            file=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$ULTIMA" --jq '.assets[].name')
+            if ! grep -qx chiave.pub <<<"$file"; then
+              echo "::warning::Nella $ULTIMA non c'è chiave.pub: non posso dire se la firma è cambiata, e vado avanti."
+            elif [[ "$(gh release download "$ULTIMA" --repo "$GITHUB_REPOSITORY" --pattern chiave.pub --output -)" != "$chiave" ]]; then
+              echo "::error::La firma non è quella della $ULTIMA: le Orbita installate non accetterebbero questa versione. Se quella vecchia è persa, togli chiave.pub dalla $ULTIMA in Releases e rilancia: poi Orbita va reinstallata a mano."
+              exit 1
+            fi
+          fi
+          echo "chiave=$chiave" >> "$GITHUB_OUTPUT"
 
   # Qui gira il codice di centinaia di pacchetti: la firma non c'è.
   compila:
     name: Compila, ${{ matrix.nome }}
-    needs: decide
-    if: needs.decide.outputs.versione
+    needs: [decide, chiave]
     runs-on: ${{ matrix.su }}
     timeout-minutes: 45
     strategy:
@@ -83,10 +112,13 @@ jobs:
         working-directory: ui
       - name: App
         env:
-          CHIAVE: ${{ needs.decide.outputs.chiave }}
+          CHIAVE: ${{ needs.chiave.outputs.chiave }}
         run: |
           .github/con-la-chiave.sh "$CHIAVE" > chiave.conf.json
           ui/node_modules/.bin/tauri build --no-bundle --config app/rilascio.conf.json --config chiave.conf.json -- --locked
+      # Proprio il programma che si sta per pubblicare, e non uno uguale.
+      - name: Si avvia
+        run: .github/avvio.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: programma-${{ matrix.nome }}
@@ -97,7 +129,7 @@ jobs:
   # Qui la firma c'è: si impacchetta soltanto, senza compilare e senza far partire gli script dei pacchetti.
   firma:
     name: Firma, ${{ matrix.nome }}
-    needs: [decide, compila]
+    needs: [decide, chiave, compila]
     runs-on: ${{ matrix.su }}
     timeout-minutes: 20
     environment: rilascio
@@ -126,12 +158,13 @@ jobs:
         run: .github/firma.sh
       - name: Pacchetti firmati
         env:
-          CHIAVE: ${{ needs.decide.outputs.chiave }}
+          CHIAVE: ${{ needs.chiave.outputs.chiave }}
           VERSIONE: ${{ needs.decide.outputs.versione }}
         run: |
           .github/con-la-chiave.sh "$CHIAVE" > chiave.conf.json
-          chmod +x target/release/orbita-app* 
-          ui/node_modules/.bin/tauri bundle --bundles ${{ matrix.pacchetti }} --config app/rilascio.conf.json --config chiave.conf.json
+          chmod +x target/release/orbita-app*
+          # Il programma di Tauri, chiamato per nome: una scorciatoia in .bin potrebbe averla messa un altro pacchetto.
+          node ui/node_modules/@tauri-apps/cli/tauri.js bundle --bundles ${{ matrix.pacchetti }} --config app/rilascio.conf.json --config chiave.conf.json
           .github/raccogli.sh "$VERSIONE" pronti
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -142,7 +175,7 @@ jobs:
 
   pubblica:
     name: Pubblica
-    needs: [decide, firma]
+    needs: [decide, chiave, firma]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -156,12 +189,27 @@ jobs:
           pattern: pronti-*
           merge-multiple: true
           path: pronti
-      - env:
+      - name: Le Orbita installate li accetterebbero?
+        env:
+          VERSIONE: ${{ needs.decide.outputs.versione }}
+          CHIAVE: ${{ needs.chiave.outputs.chiave }}
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q minisign
+          .github/controlla.sh "$VERSIONE" "$CHIAVE" pronti
+          printf '%s\n' "$CHIAVE" > pronti/chiave.pub
+      - name: Pubblica
+        env:
           GH_TOKEN: ${{ github.token }}
           VERSIONE: ${{ needs.decide.outputs.versione }}
-        # Prima in bozza, con tutti i file; poi visibile. Così nessuna Orbita trova una versione a metà.
         run: |
+          # Di nuovo, e per ultimo: chi rilancia un flusso di settimane fa non deve rendere «ultima» una versione vecchia.
+          com=$(.github/pubblicate.sh "$VERSIONE" | sed -n 1p)
+          [[ "$com" == nuova ]] || { echo "::error::La $VERSIONE non si può più pubblicare: $com"; exit 1; }
           .github/annuncio.sh "$VERSIONE" "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSIONE" pronti > latest.json
           cat latest.json
+          # Le bozze lasciate da un tentativo interrotto.
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.draft and .tag_name == \"v$VERSIONE\") | .id" |
+            while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
+          # Prima in bozza, con tutti i file; poi visibile. Così nessuna Orbita trova una versione a metà.
           gh release create "v$VERSIONE" --repo "$GITHUB_REPOSITORY" --target "$COMMIT" --draft --title "Orbita $VERSIONE" --notes "Le Orbita già installate si aggiornano da sole. Per installarla la prima volta: il file .dmg su Mac, quello che finisce per -setup.exe su Windows." latest.json pronti/*
           gh release edit "v$VERSIONE" --repo "$GITHUB_REPOSITORY" --draft=false --latest
