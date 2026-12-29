@@ -1,0 +1,49 @@
+name: Sonda firma creata sul Mac
+on: { push: { branches: [sonda-firma] } }
+permissions: { contents: read }
+jobs:
+  crea:
+    runs-on: ${{ matrix.su }}
+    strategy: { fail-fast: false, matrix: { su: [macos-15, macos-26] } }
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - name: Come sul Mac di una persona
+        run: |
+          set +e; set -uo pipefail
+          sw_vers; export PATH=/usr/bin:/bin:/usr/sbin:/sbin:$PATH; /bin/bash --version | head -1; openssl version; tar --version
+          sed 's#^  open "https.*#  echo APRE-LA-PAGINA#' strumenti/crea-firma.sh > prova.sh
+          printf '' | pbcopy; mkfifo tasti
+          giro() { # $1 il tasto da premere quando la firma è negli appunti
+            rm -f esito uscita.txt; ( exec 3<> tasti; script -q uscita.txt /bin/bash prova.sh <&3 >/dev/null 2>&1; echo "esce $?" > esito ) &
+            for i in $(seq 90); do [[ -n "$(pbpaste)" ]] && break; sleep 1; done
+            pbpaste > dagli-appunti; echo "appunti: $(wc -c < dagli-appunti) caratteri"
+            printf "$1" > tasti; sleep 4; cat esito; echo "APPUNTI DOPO: $(pbpaste | wc -c)"; cat uscita.txt
+          }
+          echo "### si interrompe con Ctrl-C"; giro '\003'
+          echo "### fino in fondo"; giro '\n'
+          openssl base64 -d -A < dagli-appunti | tar -tvf -
+          ls -d "$TMPDIR"/tmp.* 2>/dev/null; echo "### dritto"
+          ORBITA_FIRMA_IN=firma-dal-mac /bin/bash strumenti/crea-firma.sh; echo "dritto: $?"
+          wc -c dagli-appunti firma-dal-mac
+      - name: Si apre come fa il rilascio
+        run: |
+          ORBITA_FIRMA=$(cat dagli-appunti) .github/firma.sh && security find-identity -p codesigning | tail -5
+          cp /bin/ls app-finta; id=$(sed -n 's/^APPLE_SIGNING_IDENTITY=//p' "$GITHUB_ENV" | tail -1); codesign -f -s "$id" app-finta && codesign -dvv app-finta 2>&1 | grep Authority
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: "firma-${{ matrix.su }}", path: firma-dal-mac, retention-days: 1 }
+  usa:
+    needs: crea
+    if: always()
+    runs-on: ${{ matrix.su }}
+    strategy: { fail-fast: false, matrix: { su: [ubuntu-24.04, windows-2025] } }
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with: { pattern: "firma-*", path: da }
+      - run: |
+          set -euo pipefail; for f in da/*/firma-dal-mac; do echo "== $f"; ORBITA_FIRMA=$(cat $f) .github/firma.sh; rm -f pacchetto*; echo ciao > pacchetto
+          env -u TAURI_SIGNING_PRIVATE_KEY npx --yes @tauri-apps/cli@2.13.1 signer sign -f "$RUNNER_TEMP/firma/aggiornamenti.key" -p "" --app-version 0.4.0 pacchetto; ls pacchetto*; done
