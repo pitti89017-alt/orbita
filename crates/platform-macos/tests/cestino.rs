@@ -9,6 +9,7 @@ use std::{
     os::unix::fs::{OpenOptionsExt, symlink},
     path::Path,
     process::{Child, Command},
+    sync::{Mutex, MutexGuard},
     time::Instant,
 };
 
@@ -18,6 +19,7 @@ mod prove;
 #[test]
 fn quello_che_l_utente_ha_bloccato_resta() {
     let Some(_solo) = si_puo() else { return };
+    let _altre = da_sola();
     let (_d, casa) = casa();
     let via = casa.join("bloccato");
     fs::write(&via, "x").unwrap();
@@ -48,6 +50,13 @@ fn non_si_rimette_a_posto_passando_da_un_collegamento() {
     CestinoDiSistema.elimina(&dove).unwrap();
 }
 
+/// Un programma appena avviato ha in mano per un attimo tutti i file aperti di chi lo avvia: le prove che ne avviano uno vanno una alla volta.
+static PROGRAMMI: Mutex<()> = Mutex::new(());
+
+fn da_sola() -> MutexGuard<'static, ()> {
+    PROGRAMMI.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// Un altro programma che tiene aperto questo file.
 struct Altro(Child);
 
@@ -66,6 +75,7 @@ impl Drop for Altro {
 
 #[test]
 fn si_vede_se_un_altro_programma_tiene_aperto_un_file() {
+    let _altre = da_sola();
     let (_d, casa) = casa();
     let (cartella, file) = (casa.join("cartella"), casa.join("cartella/sotto/x"));
     fs::create_dir_all(cartella.join("sotto")).unwrap();
@@ -91,6 +101,7 @@ fn si_vede_se_un_altro_programma_tiene_aperto_un_file() {
 
 #[test]
 fn un_programma_in_funzione_non_si_toglie() {
+    let _altre = da_sola();
     let (_d, casa) = casa();
     let suo = casa.join("programma");
     fs::copy("/bin/sleep", &suo).unwrap();
@@ -103,6 +114,7 @@ fn un_programma_in_funzione_non_si_toglie() {
 #[test]
 fn quello_che_un_programma_sta_usando_resta() {
     let Some(_solo) = si_puo() else { return };
+    let _altre = da_sola();
     let (_d, casa) = casa();
     let via = casa.join("cartella");
     fs::create_dir(&via).unwrap();

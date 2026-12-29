@@ -9,9 +9,13 @@ use std::{
     fs, io,
     os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
+    thread,
+    time::Duration,
 };
 
 pub struct CestinoDiSistema;
+
+const UN_ATTIMO: Duration = Duration::from_millis(400);
 
 /// Rifiuta un percorso con un collegamento in qualunque punto. Manca in `libc`: sta in `sys/stdio.h`, da macOS 12.
 const RENAME_NOFOLLOW_ANY: libc::c_uint = 0x10;
@@ -84,10 +88,15 @@ fn dentro(dove: &Path) -> Result<(), Rifiuto> {
 
 /// Il Finder rifiuta solo quello che i programmi vecchi hanno chiuso con una chiave: gli altri file aperti li sposterebbe.
 fn libero(via: &Path) -> Result<(), Rifiuto> {
-    match guarda(via)? {
-        Some(g) if in_uso(&g.via)? => Err(Rifiuto::InUso),
-        _ => Ok(()),
+    let Some(g) = guarda(via)? else { return Ok(()) };
+    if in_uso(&g.via)? {
+        // Spotlight e gli antivirus aprono i file solo per un attimo. Se dopo una pausa è ancora aperto, si lascia stare.
+        thread::sleep(UN_ATTIMO);
+        if in_uso(&g.via)? {
+            return Err(Rifiuto::InUso);
+        }
     }
+    Ok(())
 }
 
 /// I numeri sono quelli di `FoundationErrors.h` e, sotto, di `MacErrors.h`.
