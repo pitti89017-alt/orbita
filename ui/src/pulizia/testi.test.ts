@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
 import { PULIZIA, SITUAZIONE, ANALISI } from '../disco/finti';
-import type { Salto, VoceAnteprima } from '../motore';
+import type { Consiglio, Salto, VoceAnteprima } from '../motore';
 import { aGruppi, cerca, inBlocco, quantiScelti, unite } from './elenco';
-import { avvisoElenco, perche, riassunto } from './testi';
+import { avvisoElenco, consiglio, perche, riassunto } from './testi';
 
 const voci = unite(PULIZIA);
 const [chrome, pacchetti, temporaneo] = [11, 12, 13];
@@ -91,4 +91,39 @@ test('un’analisi vecchia o incompleta si dice sopra l’elenco', () => {
   expect(con(7)).toBe(null);
   expect(con(8)).toMatch(/^L’analisi è del .+: da allora qualcosa può essere cambiato\.$/);
   expect(con(0, true)).toBe('Questa analisi l’ha fatta una Orbita precedente, che non segnava tutte le date: qui può mancare qualcosa.');
+});
+
+const con = (id: number, cosa: Consiglio['cosa'], perche: Consiglio['perche'], fermo: number | null = 5) => ({ ...voci.find(v => v.id === id)!, consiglio: { cosa, perche }, fermo });
+
+test('ogni consiglio dice cosa fare e perché, in breve e per intero', () => {
+  const dice = (...x: Parameters<typeof con>) => { const c = consiglio(con(...x)); return [c.breve, c.nome, c.perche]; };
+  expect(dice(chrome, 'togli', 'si-ricrea')).toEqual(['Toglilo: si ricrea da solo', 'Meglio toglierlo', 'Le app lo rifanno da sole quando serve. Di tuo non va perso niente.']);
+  expect(dice(chrome, 'tieni', 'pesa-poco')).toEqual(['Tienilo: pesa poco', 'Meglio tenerlo', 'Pesa poco ed è cambiato 5 giorni fa: tornerebbe subito.']);
+  expect(dice(pacchetti, 'togli', 'senza-app', 64)).toEqual(['Toglilo: l’app non si trova', 'Meglio toglierlo', 'Non cambia da 2 mesi, e macOS non trova nessuna app con questo nome.']);
+  expect(dice(pacchetti, 'togli', 'fermo', 400)).toEqual(['Toglilo: fermo da un anno', 'Meglio toglierlo', 'Il progetto non cambia da un anno: è probabile che non serva più.']);
+  // Fuori da un progetto si parla della voce.
+  expect(consiglio({ ...con(pacchetti, 'togli', 'fermo', 400), progetto: false }).perche).toBe('Non cambia da un anno: è probabile che non serva più.');
+  expect(dice(pacchetti, 'tieni', 'usato', 0)).toEqual(['Tienilo: cambiato oggi', 'Meglio tenerlo', 'È cambiato oggi: probabilmente serve ancora, e tornerebbe.']);
+  expect(dice(pacchetti, 'guarda', 'dubbio')).toEqual(['Guardaci prima', 'Guardaci prima', 'Manca il file con le versioni esatte dei pacchetti.']);
+  expect(dice(pacchetti, 'guarda', 'non-si-sa', null)).toEqual(['Guardaci prima', 'Guardaci prima', 'Orbita non ha potuto guardare tutto: non sa da quanto è fermo.']);
+});
+
+test('il tempo si dice come lo direbbe una persona', () => {
+  const da = (g: number) => /da (.+):/.exec(consiglio(con(pacchetti, 'togli', 'fermo', g)).perche)![1];
+  expect([30, 59, 60, 90, 364, 365, 729, 730].map(da)).toEqual(['30 giorni', '59 giorni', '2 mesi', '3 mesi', '12 mesi', 'un anno', 'un anno', '2 anni']);
+  const fa = (g: number) => /cambiato (.+):/.exec(consiglio(con(pacchetti, 'tieni', 'usato', g)).perche)![1];
+  expect([0, 1, 2, 75].map(fa)).toEqual(['oggi', 'ieri', '2 giorni fa', '2 mesi fa']);
+});
+
+test('prima quello che conviene togliere, poi quello da guardare, e in ogni parte dal più pesante', () => {
+  const [a, b, c] = PULIZIA.voci;
+  const ordine = unite({ ...PULIZIA, voci: [{ ...a!, consiglio: { cosa: 'tieni', perche: 'usato' } }, { ...b!, consiglio: { cosa: 'guarda', perche: 'dubbio' } }, c!, { ...c!, id: 14, peso: 1 }] });
+  expect(ordine.map(v => v.id)).toEqual([temporaneo, 14, pacchetti, chrome]);
+});
+
+test('insieme si scelgono solo i verdi che conviene togliere', () => {
+  const miste = [con(chrome, 'tieni', 'pesa-poco'), con(temporaneo, 'togli', 'si-ricrea'), con(pacchetti, 'togli', 'fermo', 400)];
+  expect([...inBlocco(new Set(), miste, true)]).toEqual([temporaneo]);
+  // Togliendo la spunta non resta scelto nessun verde, nemmeno quelli presi a mano.
+  expect([...inBlocco(new Set([chrome, temporaneo, pacchetti]), miste, false)]).toEqual([pacchetti]);
 });

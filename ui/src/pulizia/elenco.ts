@@ -1,6 +1,6 @@
 /** Le voci che si possono togliere e quelle scelte. Qui non c'è niente di grafico: si prova da solo. */
 import { nomeVisibile } from '../disco/testi';
-import type { Pulizia } from '../motore';
+import type { Consiglio, Pulizia } from '../motore';
 
 export type Voce = {
   id: number;
@@ -13,14 +13,22 @@ export type Voce = {
   via: string;
   peso: number;
   modificata: number;
+  /** Da quanti giorni non cambia niente. */
+  fermo: number | null;
+  consiglio: Consiglio;
+  dubbio: string | null;
+  progetto: boolean;
 };
 export type Scelti = ReadonlySet<number>;
 
+const ORDINE = { togli: 0, guarda: 1, tieni: 2 };
+
+/** Ogni voce con la sua regola. Prima quelle che conviene togliere; in ogni parte dalla più pesante, come arrivano. */
 export const unite = ({ regole, voci }: Pulizia): Voce[] =>
   voci.map(({ regola, nome, via, ...v }) => {
     const { nome: cosa, ...r } = regole[regola]!;
     return { ...v, ...r, nome: nome === null ? cosa : nomeVisibile(nome), cosa: nome === null ? null : cosa, via: nomeVisibile(via) };
-  });
+  }).sort((a, b) => ORDINE[a.consiglio.cosa] - ORDINE[b.consiglio.cosa]);
 
 export function cerca(voci: Voce[], testo: string): Voce[] {
   const q = testo.trim().toLowerCase();
@@ -29,10 +37,13 @@ export function cerca(voci: Voce[], testo: string): Voce[] {
 
 export const aGruppi = (voci: Voce[]) => ({ verdi: voci.filter(v => v.livello === 'verde'), gialli: voci.filter(v => v.livello === 'giallo') });
 
-/** Mette o toglie insieme le voci mostrate. Quelle da controllare si scelgono solo una per una: qui non passano mai. */
+export const daTogliere = <V extends { consiglio: Consiglio }>(voci: V[]) => voci.filter(v => v.consiglio.cosa === 'togli');
+
+/** Mette insieme i verdi che conviene togliere, o leva tutti i verdi mostrati. Quelli da controllare si scelgono solo uno per uno: qui non passano mai. */
 export function inBlocco(scelti: Scelti, mostrate: Voce[], si: boolean): Scelti {
   const nuovi = new Set(scelti);
-  for (const v of aGruppi(mostrate).verdi) si ? nuovi.add(v.id) : nuovi.delete(v.id);
+  const { verdi } = aGruppi(mostrate);
+  for (const v of si ? daTogliere(verdi) : verdi) si ? nuovi.add(v.id) : nuovi.delete(v.id);
   return nuovi;
 }
 

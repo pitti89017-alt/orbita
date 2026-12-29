@@ -28,6 +28,8 @@ pub struct Candidato {
     pub peso: u64,
     /// L'ultima volta che è cambiato qualcosa lì dentro, in secondi dal 1970.
     pub modificata: i64,
+    /// Da quanti giorni lì dentro, o nel progetto, non cambia niente. `None` se l'analisi non ha potuto guardare tutto.
+    pub fermo: Option<u32>,
 }
 
 /// Dal più pesante. Nessuno sta dentro a un altro, e niente è sotto il megabyte.
@@ -57,7 +59,7 @@ pub fn candidati(a: &Albero, disco: &Disco, posti: &Posti, regole: &[Regola], ad
         .filter_map(|(nodo, r)| {
             let n = a.nodo(*nodo)?;
             let modificata = Some(c.recenti[nodo.0 as usize]).filter(|m| *m != NON_SI_SA).unwrap_or(n.modificata);
-            Some(Candidato { nodo: *nodo, regola: *r, livello: regole[*r].livello, peso: n.totali.occupata, modificata })
+            Some(Candidato { nodo: *nodo, regola: *r, livello: regole[*r].livello, peso: n.totali.occupata, modificata, fermo: c.fermo(*nodo, &regole[*r]) })
         })
         .collect();
     candidati.sort_unstable_by_key(|c| (Reverse(c.peso), c.nodo.0));
@@ -158,12 +160,20 @@ impl Cerca<'_> {
         self.a.via(id).map(|v| self.disco.da_fuori(&v)).is_some_and(|via| ha_la_prova(&via, r) && !sincronizzato(&via).unwrap_or(false))
     }
 
+    /// L'ultimo cambiamento. Di una cartella dentro un progetto conta quando si è lavorato al progetto.
+    fn ultima(&self, id: IdNodo, r: &Regola) -> i64 {
+        let guardato = self.a.nodo(id).and_then(|n| n.su).filter(|_| r.ovunque.is_some()).unwrap_or(id);
+        self.recenti[guardato.0 as usize]
+    }
+
+    fn fermo(&self, id: IdNodo, r: &Regola) -> Option<u32> {
+        Some(self.ultima(id, r)).filter(|u| *u != NON_SI_SA).map(|u| u32::try_from((self.adesso - u).max(0) / GIORNO).unwrap_or(u32::MAX))
+    }
+
     /// Le altre condizioni della regola, e il motore deve essere d'accordo.
     fn vale(&self, id: IdNodo, r: &Regola) -> bool {
         let Some(n) = self.a.nodo(id).filter(|n| n.genere != Genere::AltriFile && n.lettura != Lettura::SoloCloud) else { return false };
-        // Di una cartella dentro un progetto conta quando si è lavorato al progetto.
-        let guardato = if r.ovunque.is_some() { n.su.unwrap_or(id) } else { id };
-        let fermo = r.fermo_da_giorni.is_none_or(|g| self.recenti[guardato.0 as usize] <= self.adesso - i64::from(g) * GIORNO);
+        let fermo = r.fermo_da_giorni.is_none_or(|g| self.ultima(id, r) <= self.adesso - i64::from(g) * GIORNO);
         n.totali.occupata >= FILE_DA_SOLO
             && fermo
             && !r.lascia(&n.nome.to_string_lossy())

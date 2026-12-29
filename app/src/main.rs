@@ -9,7 +9,7 @@ use analisi::{Analista, AnalisiVista, Avanzamento, Situazione, con_avanzamento};
 use consumi::Consumi;
 use orbita_core::{
     Controllo, Luoghi, Progresso, Ramo, analizza, disco_di_sistema, lavoratori, lettore_del_sistema, prepara,
-    pulizia::{Adesso, Posti, Protetti},
+    pulizia::{Adesso, Posti, Protetti, installata},
 };
 use pulizia::{Pulizia, VoceAnteprima};
 use serde::Serialize;
@@ -258,7 +258,7 @@ fn via(a: State<'_, Analista>, id: u32) -> Option<String> {
 /// Cosa si può togliere, secondo l'ultima analisi. Vuoto se non ce n'è una.
 #[tauri::command]
 async fn pulizia(app: AppHandle) -> Result<Option<Pulizia>, String> {
-    in_disparte(move || Ok(app.state::<Analista>().vista().map(|v| pulizia::elenco(&v)))).await
+    in_disparte(move || Ok(app.state::<Analista>().vista().map(|v| pulizia::elenco(&v, &installata)))).await
 }
 
 /// Riguarda sul disco le voci scelte e dice cosa succederebbe togliendole. Non tocca niente. Risponde vuoto se è stata annullata.

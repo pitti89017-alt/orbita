@@ -2,7 +2,7 @@
 
 [[regola]]
 id = "node-modules"
-versione = 1
+versione = 2
 sistema = "tutti"
 livello = "giallo"
 nome = "Pacchetti di un progetto"
@@ -11,6 +11,9 @@ ovunque = "node_modules"
 accanto = "package.json"
 fermo_da_giorni = 90
 se_tolgo = "Per riaprire il progetto devi reinstallare i pacchetti."
+# Uno di questi file dice le versioni esatte: npm, Yarn, pnpm e Bun li scrivono da soli.
+dubbio = "Accanto non c’è il file con le versioni esatte dei pacchetti: reinstallandoli potrebbero essere diversi."
+salvo_accanto = ["package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb"]
 fonte = "https://github.com/npm/cli/blob/latest/docs/lib/content/configuring-npm/folders.md"
 
 [[regola]]
@@ -28,7 +31,7 @@ fonte = "https://github.com/vercel/next.js/blob/canary/docs/01-app/03-api-refere
 
 [[regola]]
 id = "dist"
-versione = 1
+versione = 2
 sistema = "tutti"
 livello = "giallo"
 nome = "Versione compilata di un progetto"
@@ -36,7 +39,8 @@ chi = "Lo strumento che compila il progetto"
 ovunque = "dist"
 accanto = "package.json"
 fermo_da_giorni = 90
-se_tolgo = "Va compilata di nuovo. Controlla che dentro non ci sia niente di fatto a mano."
+se_tolgo = "Va compilata di nuovo."
+dubbio = "Di solito si rifà da sola, ma dentro può esserci qualcosa di fatto a mano."
 fonte = "https://github.com/vitejs/vite/blob/main/docs/config/build-options.md"
 
 [[regola]]

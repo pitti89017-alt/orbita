@@ -19,6 +19,9 @@ fn ogni_regola_e_completa() {
         }
         assert!(r.se_tolgo.ends_with('.'), "{dove}: «{}»", r.se_tolgo);
         assert!(r.fonte.starts_with("https://"), "{dove}: serve la pagina da cui viene");
+        // Chi chiede di guardare prima dice perché.
+        assert!(r.dubbio.as_ref().is_none_or(|d| d.ends_with('.') && d.trim() == d), "{dove}: {:?}", r.dubbio);
+        assert!(r.salvo_accanto.is_empty() || r.dubbio.is_some(), "{dove}");
         // Un posto preciso oppure una cartella da cercare nei progetti, mai tutti e due.
         assert!(r.dove.is_empty() != r.ovunque.is_none(), "{dove}");
         assert!(matches!(r.livello, Livello::Verde | Livello::Giallo), "{dove}");

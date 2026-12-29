@@ -2,7 +2,7 @@
 //! Quello che serve prima di proporre di togliere qualcosa.
 
 use orbita_platform::{Lettore, Voce};
-use orbita_platform_macos::{LettoreBlocco, LettorePreciso, aperte, guarda, sincronizzato};
+use orbita_platform_macos::{LettoreBlocco, LettorePreciso, aperte, guarda, installata, sincronizzato};
 use std::{collections::BTreeMap, ffi::OsString, fs, path::Path, process::Command};
 
 const MB: u64 = 1 << 20;
@@ -45,6 +45,15 @@ fn si_vedono_le_app_aperte() {
     let aperte = aperte();
     // Il Finder c'è sempre, anche se nessuno lo ha aperto.
     assert!(aperte.iter().any(|a| a.chi == "com.apple.finder" && !a.nome.is_empty()), "{aperte:?}");
+}
+
+#[test]
+fn si_sa_se_un_app_c_e() {
+    assert!(installata("com.apple.finder"));
+    assert!(installata("com.apple.Safari"));
+    for no in ["com.orbita.non.esiste", "", "perché 🪐"] {
+        assert!(!installata(no), "{no}");
+    }
 }
 
 /// Su una macchina di prova non c'è iCloud: qui si controlla che la domanda abbia risposta, e che sia no.

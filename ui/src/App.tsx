@@ -45,7 +45,7 @@ export function App() {
     <div className="grid h-full grid-cols-[186px_minmax(0,1fr)] max-[999px]:grid-cols-[62px_minmax(0,1fr)]">
       <nav aria-label="Sezioni" className="flex min-w-0 flex-col px-2.5 pt-3 pb-[18px]">
         <Sezione nome="Disco" icona="disco" piena="discoPieno" qui={pagina === 'disco'} vai={() => setPagina('disco')} />
-        <Sezione nome="Pulizia" icona="pulizia" piena="puliziaPiena" qui={pagina === 'pulizia'} vai={() => setPagina('pulizia')} accanto={!stato.corsa && pulizia.verdi ? peso(pulizia.verdi) : ''} />
+        <Sezione nome="Pulizia" icona="pulizia" piena="puliziaPiena" qui={pagina === 'pulizia'} vai={() => setPagina('pulizia')} accanto={!stato.corsa && pulizia.conviene ? peso(pulizia.conviene) : ''} />
         <Sezione nome="Prove tecniche" icona="prove" piena="provePieno" qui={pagina === 'prove'} vai={() => setPagina('prove')} ferma={!!stato.corsa} />
         {s && (
           <div className="mt-auto grid gap-px px-2.5 tabular-nums max-[999px]:sr-only">

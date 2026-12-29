@@ -59,6 +59,11 @@ pub struct Regola {
     pub accanto: Option<String>,
     /// Un file che deve esserci dentro.
     pub dentro: Option<String>,
+    /// Perché prima di toglierlo va guardato: Orbita da sola non può dire se conviene.
+    pub dubbio: Option<String>,
+    /// Il dubbio cade se accanto c'è uno di questi file.
+    #[serde(default)]
+    pub salvo_accanto: Vec<String>,
     /// Nomi da lasciare stare. In fondo può esserci «*».
     #[serde(default)]
     pub tranne: Vec<String>,
@@ -127,6 +132,9 @@ impl Regola {
         }
         if self.ovunque.as_ref().is_some_and(|n| n.is_empty() || n.contains(['/', '\\', '*'])) {
             return Err("«ovunque» è un nome solo".into());
+        }
+        if !self.salvo_accanto.is_empty() && self.dubbio.is_none() {
+            return Err("«salvo_accanto» vuole un «dubbio»".into());
         }
         match self.dove.iter().find(|via| posto(via).is_none()) {
             Some(via) => Err(format!("«{via}» non è un posto che una regola può indicare")),

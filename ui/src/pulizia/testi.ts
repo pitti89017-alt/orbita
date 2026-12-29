@@ -2,7 +2,7 @@
 import type { Riga } from '../disco/Righe';
 import { data, nomeVisibile, quanti } from '../disco/testi';
 import { peso } from '../misure';
-import type { Analisi, Livello, Salto, VoceAnteprima } from '../motore';
+import type { Analisi, Consiglio, Livello, Salto, VoceAnteprima } from '../motore';
 import { somma, type Voce } from './elenco';
 
 export const LIVELLI = {
@@ -13,6 +13,32 @@ export const LIVELLI = {
 } as const satisfies Record<Livello, object>;
 
 export const seSiToglie = (v: Pick<Voce, 'seTolgo'>): Riga[] => [['Se lo togli', v.seTolgo], ['Si recupera?', 'Sì, finché resta nel Cestino.']];
+
+const quantoTempo = (giorni: number) =>
+  giorni < 60 ? quanti(giorni, 'giorno', 'giorni') : giorni < 365 ? `${Math.floor(giorni / 30)} mesi` : giorni < 730 ? 'un anno' : `${Math.floor(giorni / 365)} anni`;
+const quandoFu = (giorni: number) => ['oggi', 'ieri'][giorni] ?? `${quantoTempo(giorni)} fa`;
+
+const COSE = {
+  togli: { nome: 'Meglio toglierlo', verbo: 'Toglilo', icona: 'ok', colore: 'text-luce', scritta: 'text-luce-testo' },
+  tieni: { nome: 'Meglio tenerlo', verbo: 'Tienilo', icona: 'lucchettoPieno', colore: 'text-tenue', scritta: 'text-testo' },
+  guarda: { nome: 'Guardaci prima', verbo: 'Guardaci prima', icona: 'avviso', colore: 'text-attento', scritta: 'text-attento' },
+} as const satisfies Record<Consiglio['cosa'], object>;
+
+/** Il consiglio del motore, in parole: cosa fare, il motivo in due parole per la riga e per intero per la scheda. */
+export function consiglio({ consiglio: { cosa, perche }, fermo, dubbio, progetto }: Pick<Voce, 'consiglio' | 'fermo' | 'dubbio' | 'progetto'>) {
+  const giorni = fermo ?? 0;
+  const [corto, lungo] = {
+    'si-ricrea': ['si ricrea da solo', 'Le app lo rifanno da sole quando serve. Di tuo non va perso niente.'],
+    'pesa-poco': ['pesa poco', `Pesa poco ed è cambiato ${quandoFu(giorni)}: tornerebbe subito.`],
+    'senza-app': ['l’app non si trova', `Non cambia da ${quantoTempo(giorni)}, e macOS non trova nessuna app con questo nome.`],
+    fermo: [`fermo da ${quantoTempo(giorni)}`, `${progetto ? 'Il progetto non' : 'Non'} cambia da ${quantoTempo(giorni)}: è probabile che non serva più.`],
+    usato: [`cambiato ${quandoFu(giorni)}`, `È cambiato ${quandoFu(giorni)}: probabilmente serve ancora, e tornerebbe.`],
+    dubbio: ['', dubbio ?? ''],
+    'non-si-sa': ['', 'Orbita non ha potuto guardare tutto: non sa da quanto è fermo.'],
+  }[perche] as [string, string];
+  const c = COSE[cosa];
+  return { ...c, corto, perche: lungo, breve: corto ? `${c.verbo}: ${corto}` : c.verbo };
+}
 
 /** Sotto il megabyte la differenza è nei blocchi del disco, non in una copia. */
 const POCO = 1e6;

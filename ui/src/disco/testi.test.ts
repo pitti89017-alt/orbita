@@ -40,12 +40,12 @@ test('la frase dice quanto si può liberare, con i numeri veri', () => {
   };
   const cartella = { genere: 'cartella', chiave: null, nome: 'Caches', peso: 5e9, file: 9, cartelle: 0 } as const;
   // La data dell'analisi non sparisce: si sposta sotto.
-  expect(dice({ verdi: 32.7e9, gialli: 4e9 })).toEqual(['32,7 GB da liberare.', 'Il resto resta dov’è.', 'Analisi fatta ieri alle 09:05.']);
-  expect(dice({ ...cartella, verdi: 2e9 })).toEqual(['2,0 GB da liberare.', 'Il resto resta dov’è.', '9 file.']);
-  expect(dice({ ...cartella, verdi: 5e9 })).toEqual(['5,0 GB da liberare.', 'Le app li ricreano da sole.', '9 file.']);
+  expect(dice({ verdi: 32.7e9, gialli: 4e9 })).toEqual(['32,7 GB si ricreano da soli.', 'Il resto resta dov’è.', 'Analisi fatta ieri alle 09:05.']);
+  expect(dice({ ...cartella, verdi: 2e9 })).toEqual(['2,0 GB si ricreano da soli.', 'Il resto resta dov’è.', '9 file.']);
+  expect(dice({ ...cartella, verdi: 5e9 })).toEqual(['5,0 GB si ricreano da soli.', 'Le app li rifanno quando servono.', '9 file.']);
   expect(dice({ verdi: 32.7e9, gialli: 4e9 }, 'y')).toEqual(['4,0 GB da controllare.', 'Decidi tu, uno per uno.', 'Analisi fatta ieri alle 09:05.']);
   expect(dice({ verdi: 32.7e9 }, 'y')).toEqual(['Qui non c’è niente da controllare.', '', 'Analisi fatta ieri alle 09:05.']);
-  // Dove non c'è niente da liberare resta la frase di sempre.
+  // Dove non c'è niente che si ricrei da solo resta la frase di sempre.
   expect(dice({ gialli: 4e9 })).toEqual(['186,4 GB liberi.', 'Analisi fatta ieri alle 09:05.', '']);
   expect(dice({ ...cartella, gialli: 5e9 })[0]).toBe('5,0 GB');
 });

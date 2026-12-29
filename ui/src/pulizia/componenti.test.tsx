@@ -20,7 +20,7 @@ const pagina = ({ stato, pulizia, scelti = [] }: Cosa = {}) =>
   renderToStaticMarkup(
     <Pulizia
       stato={{ situazione: SITUAZIONE, corsa: null, esito: null, rileggi: async () => {}, analizza: async () => {}, pausa: niente, annulla: async () => {}, ...stato }}
-      pulizia={{ letto: { analisi: ANALISI.quando, incompleta: false, voci: VOCI }, errore: null, verdi: 3.5e9, trova: new Map(), scelti: new Set(scelti), riprova: niente, scegli: niente, scegliInsieme: niente, deseleziona: niente, ...pulizia }}
+      pulizia={{ letto: { analisi: ANALISI.quando, incompleta: false, voci: VOCI }, errore: null, conviene: 5.6e9, trova: new Map(), scelti: new Set(scelti), riprova: niente, scegli: niente, scegliInsieme: niente, deseleziona: niente, ...pulizia }}
       alDisco={niente}
     />,
   );
@@ -28,7 +28,7 @@ const caselle = (html: string) => [...html.matchAll(/<input type="checkbox"[^>]*
 
 test('si apre con niente di scelto, e solo i verdi hanno la casella per prenderli tutti', () => {
   const c = caselle(pagina());
-  expect(c.map(x => x.nome)).toEqual(['Seleziona tutti quelli che si ricreano da soli', 'Seleziona Cache di Chrome', 'Seleziona monta[U+202E]ggio.tmp', 'Seleziona negozio/node_modules']);
+  expect(c.map(x => x.nome)).toEqual(['Seleziona quelli da togliere che si ricreano da soli', 'Seleziona Cache di Chrome', 'Seleziona monta[U+202E]ggio.tmp', 'Seleziona negozio/node_modules']);
   expect(c.some(x => x.scelta)).toBe(false);
   expect(pagina()).toMatch(/<button[^>]* disabled=""[^>]*>Guarda l’anteprima/);
 });
@@ -52,14 +52,14 @@ test('ogni stato dice cosa succede e cosa fare', () => {
   expect(t({ stato: { situazione: { ...SITUAZIONE, analisi: null } } })).toMatch(/^Prima serve un’analisi\. .+ Analizza il disco$/);
   expect(t({ stato: { situazione: null, esito: { errore: 'x' } } })).toBe('Pulizia Orbita non riesce a misurare il disco. Riprova');
   expect(t({ pulizia: { letto: null, errore: 'Il disco non risponde.' } })).toBe('L’elenco non è riuscito. Il disco non risponde. Riprova');
-  expect(t({ pulizia: { letto: { analisi: 1, incompleta: false, voci: [] }, verdi: 0 } })).toContain('Niente che si ricrei da solo.');
-  expect(t({ pulizia: { letto: { analisi: 1, incompleta: false, voci: [] }, verdi: 0 } })).toContain('Qui non c’è niente da togliere');
+  expect(t({ pulizia: { letto: { analisi: 1, incompleta: false, voci: [] }, conviene: 0 } })).toContain('Niente che convenga togliere.');
+  expect(t({ pulizia: { letto: { analisi: 1, incompleta: false, voci: [] }, conviene: 0 } })).toContain('Qui non c’è niente da togliere');
   expect(t({ pulizia: { letto: { analisi: 1, incompleta: true, voci: VOCI } } })).toContain('Analizza di nuovo');
 });
 
 test('la scheda risponde a tutte le domande', () => {
   const t = testo(renderToStaticMarkup(<SchedaVoce voce={VOCI[1]!} />));
-  for (const r of ['negozio/node_modules', '2,1 GB', 'Da controllare', 'Cos’è Pacchetti di un progetto', 'Creato da npm', 'Se lo togli Per riaprire il progetto devi reinstallare i pacchetti.', 'Si recupera? Sì, finché resta nel Cestino.', 'Modificato', 'Dove si trova /Users/anna/Progetti/negozio/node_modules']) expect(t).toContain(r);
+  for (const r of ['negozio/node_modules', '2,1 GB', 'Da controllare Meglio toglierlo Il progetto non cambia da 10 mesi: è probabile che non serva più.', 'Cos’è Pacchetti di un progetto', 'Creato da npm', 'Se lo togli Per riaprire il progetto devi reinstallare i pacchetti.', 'Si recupera? Sì, finché resta nel Cestino.', 'Modificato', 'Dove si trova /Users/anna/Progetti/negozio/node_modules']) expect(t).toContain(r);
 });
 
 test('l’anteprima dice chi andrebbe e chi resta con il motivo, e non offre di farlo', () => {
@@ -81,4 +81,15 @@ test('diecimila righe: se ne disegnano poche, e chi ascolta sa quante sono', () 
 // Senza pallini WebKit, su Mac, non dice più a VoiceOver che è un elenco: va scritto.
 test('gli elenchi restano elenchi per chi ascolta', () => {
   for (const [ul] of pagina().matchAll(/<[uo]l[^>]*>/g)) expect(ul).toContain('role="list"');
+});
+
+test('la pagina dice quanto conviene togliere, e ogni riga cosa farne', () => {
+  const t = testo(pagina());
+  expect(t).toMatch(/^Pulizia\. Conviene togliere 5,6 GB\./);
+  expect(t).toContain('negozio/node_modules Toglilo : fermo da 10 mesi npm');
+  const tieni = VOCI.map(v => ({ ...v, consiglio: { cosa: 'tieni', perche: 'usato' } as const }));
+  const html = pagina({ pulizia: { letto: { analisi: 1, incompleta: false, voci: tieni }, conviene: 0 } });
+  expect(testo(html)).toMatch(/^Pulizia\. Niente che convenga togliere\./);
+  // Niente da consigliare, niente casella per prenderli insieme.
+  expect(caselle(html).map(c => c.nome)).not.toContain('Seleziona quelli da togliere che si ricreano da soli');
 });
