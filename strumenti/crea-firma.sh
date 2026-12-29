@@ -66,29 +66,43 @@ creo openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 7300 -config "$d/ce
 
 tar -C "$d" -cf - aggiornamenti.key aggiornamenti.key.pub certificato.key certificato.pem | base64 | tr -d '\n' > "$d/firma"
 
-if [[ -n "${ORBITA_FIRMA_IN:-}" ]]; then
-  cp "$d/firma" "$ORBITA_FIRMA_IN"
-elif command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then
+# Il programma gh, se c'è ed è entrato con un account che può cambiare le impostazioni del repository. Se no dice perché no.
+puo_gh() {
+  command -v gh >/dev/null && gh auth status >/dev/null 2>&1 || return 1
+  [[ "$(gh api "repos/$REPO" --jq .permissions.admin 2>/dev/null)" == true ]] && return 0
+  dice "Il programma gh qui è entrato come «$(gh api user --jq .login 2>/dev/null || echo '?')», che non può cambiare le impostazioni di $REPO. Allora si fa a mano."
+  return 1
+}
+
+manda_con_gh() {
+  local a="repos/$REPO/environments/$AMBIENTE"
   dice "La mando a GitHub…"
   # Solo il ramo main può usarla: un ramo di prova, o una proposta di altri, non la vede.
-  gh api -X PUT "repos/$REPO/environments/$AMBIENTE" --input - >/dev/null \
-    <<<'{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}'
-  gh api "repos/$REPO/environments/$AMBIENTE/deployment-branch-policies" --jq '.branch_policies[].name' | grep -x main >/dev/null ||
-    gh api -X POST "repos/$REPO/environments/$AMBIENTE/deployment-branch-policies" -f name=main >/dev/null
-  gh secret set "$SEGRETO" --repo "$REPO" --env "$AMBIENTE" < "$d/firma"
+  gh api -X PUT "$a" --input - >/dev/null <<<'{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' &&
+    { gh api "$a/deployment-branch-policies" --jq '.branch_policies[].name' | grep -x main >/dev/null ||
+      gh api -X POST "$a/deployment-branch-policies" -f name=main >/dev/null; } &&
+    gh secret set "$SEGRETO" --repo "$REPO" --env "$AMBIENTE" < "$d/firma" && return 0
+  dice "Con gh non ci sono riuscita: il perché è qui sopra. Allora si fa a mano."
+  return 1
+}
+
+if [[ -n "${ORBITA_FIRMA_IN:-}" ]]; then
+  cp "$d/firma" "$ORBITA_FIRMA_IN"
+elif puo_gh && manda_con_gh; then
+  :
 else
   appunti=si
   pbcopy < "$d/firma"
   dice "La firma è negli appunti: non incollarla in chat né altrove, solo su GitHub.
-Si apre la pagina degli ambienti. Lì:
+Si apre la pagina degli ambienti. Se dà errore 404, nel browser entra prima con l'account ${REPO%%/*}. Lì:
   1. Se nell'elenco c'è già  $AMBIENTE  aprilo. Se no premi «New environment», scrivi  $AMBIENTE  e premi «Configure environment».
   2. In «Deployment branches and tags» scegli «Selected branches and tags», premi «Add deployment branch or tag rule», scrivi  main  e premi «Add rule». Deve esserci solo quella.
   3. In «Environment secrets» premi «Add environment secret».
      Nome:   $SEGRETO
      Valore: incolla (Cmd+V)
-     Poi premi «Add secret»."
+     Poi premi «Add secret», e guarda che  $SEGRETO  compaia nell'elenco."
   open "https://github.com/$REPO/settings/environments"
-  printf '\nQuando hai salvato premi Invio, così svuoto gli appunti. '
+  printf '\nSolo quando l'"'"'hai salvata premi Invio, così svuoto gli appunti. '
   read -r _ </dev/tty
   pbcopy </dev/null
   appunti=
