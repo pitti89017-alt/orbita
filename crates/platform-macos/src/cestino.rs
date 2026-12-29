@@ -1,6 +1,7 @@
 //! Il Cestino di macOS. Ci si va con la funzione di Apple, si torna con una rinomina che non scrive mai sopra.
 
 use crate::guarda;
+use objc2_app_kit::NSWorkspace;
 use objc2_foundation::{NSCocoaErrorDomain, NSError, NSFileManager, NSOSStatusErrorDomain, NSSearchPathDirectory, NSSearchPathDomainMask, NSURL, NSUnderlyingErrorKey};
 use orbita_platform::{Cestino, IdFile, Rifiuto};
 use std::{
@@ -59,6 +60,12 @@ impl Cestino for CestinoDiSistema {
     fn cerca(&self, id: IdFile, _: &Path) -> Option<PathBuf> {
         fs::read_dir(cartella().ok()?).ok()?.flatten().map(|v| v.path()).find(|v| self.chi(v).ok().flatten() == Some(id))
     }
+}
+
+/// Lo mostra nel Finder.
+pub fn apri_cestino() -> io::Result<()> {
+    let aperto = cartella().ok().and_then(NSURL::from_directory_path).is_some_and(|c| NSWorkspace::sharedWorkspace().openURL(&c));
+    if aperto { Ok(()) } else { Err(io::Error::other("Il Finder non risponde.")) }
 }
 
 /// Quello dell'utente, sul disco della sua cartella personale. Il percorso è quello vero, senza collegamenti.

@@ -1,8 +1,8 @@
-//! Quello che la finestra sa della pulizia: l'elenco di cosa si può togliere, e cosa succederebbe togliendolo. Qui non si sposta e non si elimina niente.
+//! Quello che la finestra sa della pulizia: l'elenco di cosa si può togliere, i file grandi, e cosa succederebbe togliendoli. Qui non si sposta e non si elimina niente.
 
 use orbita_core::{
     Controllo, IdNodo, Vista,
-    pulizia::{Adesso, Consiglio, Livello, NientePiano, Protetti, Salto, consiglia, prepara},
+    pulizia::{Adesso, Consiglio, Livello, NientePiano, Piano, Posti, Protetti, Salto, VocePiano, consiglia, grandi, prepara},
 };
 use serde::Serialize;
 
@@ -46,6 +46,39 @@ pub struct VocePulizia {
     pub consiglio: Consiglio,
 }
 
+/// Da quanti byte un file si mostra tra quelli grandi.
+const GRANDE: u64 = 100_000_000;
+
+#[derive(Debug, Serialize)]
+pub struct Grandi {
+    pub analisi: i64,
+    /// Dal più pesante.
+    pub voci: Vec<VoceGrande>,
+    /// Quanti altri sono in cartelle sincronizzate, e quanto pesano.
+    pub sincronizzati: (usize, u64),
+}
+
+#[derive(Debug, Serialize)]
+pub struct VoceGrande {
+    pub id: u32,
+    pub nome: String,
+    pub via: String,
+    pub peso: u64,
+    pub modificata: i64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Anteprima {
+    /// Il numero da rimandare per eseguirla.
+    pub piano: u64,
+    /// Orbita può guardare nel Cestino? Se no non ci sposta niente.
+    pub pronto: bool,
+    /// Quanti, tra quelli che si sposterebbero, sono file dell'utente.
+    pub tuoi: usize,
+    pub voci: Vec<VoceAnteprima>,
+}
+
+/// Una voce scelta: com'è nell'anteprima, o com'è andata.
 #[derive(Debug, Serialize)]
 pub struct VoceAnteprima {
     pub id: u32,
@@ -87,13 +120,29 @@ pub fn elenco(v: &Vista, installata: &dyn Fn(&str) -> Option<bool>) -> Pulizia {
     }
 }
 
+impl From<&VocePiano> for VoceAnteprima {
+    fn from(v: &VocePiano) -> VoceAnteprima {
+        VoceAnteprima { id: v.nodo.0, peso: v.peso, libera: v.libera, trattenuti: v.trattenuti, salto: v.salto.as_ref().map(Perche::from) }
+    }
+}
+
+pub fn elenco_grandi(v: &Vista, posti: &Posti) -> Grandi {
+    let a = v.analisi();
+    let g = grandi(v, posti, GRANDE);
+    let voci = g.file.iter().filter_map(|f| {
+        let via = a.disco.da_fuori(&a.albero.via(f.nodo)?);
+        Some(VoceGrande { id: f.nodo.0, nome: via.file_name()?.to_string_lossy().into_owned(), via: via.to_string_lossy().into_owned(), peso: f.peso, modificata: f.modificata })
+    });
+    Grandi { analisi: a.quando, voci: voci.collect(), sincronizzati: (g.sincronizzati, g.peso_sincronizzati) }
+}
+
 /// Cosa succederebbe adesso togliendo le voci `scelti`. `None` se è stata annullata.
-pub fn anteprima(v: Option<&Vista>, analisi: i64, scelti: &[u32], protetti: &Protetti, adesso: &Adesso, controllo: &Controllo) -> Result<Option<Vec<VoceAnteprima>>, String> {
+pub fn anteprima(v: Option<&Vista>, analisi: i64, scelti: &[u32], protetti: &Protetti, adesso: &Adesso, controllo: &Controllo) -> Result<Option<Piano>, String> {
     // I numeri di un'altra analisi indicherebbero altri file.
     let v = v.filter(|v| v.analisi().quando == analisi).ok_or("C’è un’analisi più nuova: riguarda l’elenco e scegli di nuovo.")?;
     let scelti: Vec<_> = scelti.iter().map(|id| IdNodo(*id)).collect();
     match prepara(v, &scelti, protetti, adesso, controllo) {
-        Ok(p) => Ok(Some(p.voci.into_iter().map(|v| VoceAnteprima { id: v.nodo.0, peso: v.peso, libera: v.libera, trattenuti: v.trattenuti, salto: v.salto.as_ref().map(Perche::from) }).collect())),
+        Ok(p) => Ok(Some(p)),
         Err(NientePiano::Annullato) => Ok(None),
         Err(NientePiano::NumeroInventato) => Err("Una delle voci scelte non c’è più nell’analisi.".into()),
     }
@@ -102,7 +151,7 @@ pub fn anteprima(v: Option<&Vista>, analisi: i64, scelti: &[u32], protetti: &Pro
 /// Il computer di prova del motore: cartelle vere con file veri.
 #[cfg(test)]
 #[path = "../../crates/core/tests/comune/mod.rs"]
-mod comune;
+pub(crate) mod comune;
 
 #[cfg(test)]
 mod prove {
@@ -159,7 +208,7 @@ mod prove {
         let prova = |analisi, scelti: &[u32]| anteprima(Some(&v), analisi, scelti, &protetti, &ora(), &Controllo::default());
         let primo = p.voci[0].id;
         let buona = prova(p.analisi, &[primo]).unwrap().unwrap();
-        assert_eq!((buona.len(), buona[0].id, &buona[0].salto), (1, primo, &None));
+        assert_eq!((buona.voci.len(), buona.voci[0].nodo.0, &buona.voci[0].salto), (1, primo, &None));
         assert!(prova(p.analisi - 1, &[primo]).is_err());
         assert!(anteprima(None, p.analisi, &[primo], &protetti, &ora(), &Controllo::default()).is_err(), "nessuna analisi in memoria");
         // Numeri mai esistiti, e quelli che nella finestra indicano il disco, un gruppo o un volume.
@@ -168,7 +217,7 @@ mod prove {
         }
         // Un numero vero che non è nell'elenco passa comunque dai percorsi protetti.
         let tutto = prova(p.analisi, &[0]).unwrap().unwrap();
-        assert_eq!(tutto[0].salto.as_ref().unwrap().perche, "vietato");
+        assert_eq!(VoceAnteprima::from(&tutto.voci[0]).salto.unwrap().perche, "vietato");
     }
 
     #[test]

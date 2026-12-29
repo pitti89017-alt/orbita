@@ -16,7 +16,7 @@ mod identita;
 #[cfg(target_os = "macos")]
 pub use aperte::{aperte, installata};
 #[cfg(target_os = "macos")]
-pub use cestino::CestinoDiSistema;
+pub use cestino::{CestinoDiSistema, apri_cestino};
 #[cfg(target_os = "macos")]
 pub use consumi::{fili, uso};
 #[cfg(target_os = "macos")]

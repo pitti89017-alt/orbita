@@ -76,7 +76,9 @@ fn va_e_torna_uguale() {
         let dove = CestinoDiSistema.sposta(&via).unwrap_or_else(|e| panic!("{via:?}: {e:?}"));
         assert!(via.symlink_metadata().is_err(), "{via:?} è ancora al suo posto");
         assert_eq!((CestinoDiSistema.chi(&dove).unwrap(), &albero(&dove)), (Some(chi), &prima), "{via:?} nel Cestino");
-        assert_eq!(CestinoDiSistema.cerca(chi, &via).as_ref(), Some(&dove));
+        // Il percorso può cambiare scrittura: su alcuni Mac «é» torna in due pezzi. Conta chi c'è.
+        let trovata = CestinoDiSistema.cerca(chi, &via).unwrap_or_else(|| panic!("{via:?} non si ritrova"));
+        assert_eq!(CestinoDiSistema.chi(&trovata).unwrap(), Some(chi), "{trovata:?}");
         CestinoDiSistema.rimetti(&dove, &via).unwrap_or_else(|e| panic!("{via:?}: {e:?}"));
         assert_eq!((id(&via), albero(&via)), (chi, prima), "{via:?} dopo il ritorno");
         assert_eq!((CestinoDiSistema.chi(&dove).unwrap(), CestinoDiSistema.cerca(chi, &via)), (None, None));

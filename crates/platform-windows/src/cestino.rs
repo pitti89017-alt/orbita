@@ -10,6 +10,7 @@ use std::{
     fs, io,
     os::windows::ffi::OsStrExt,
     path::{Component, Path, PathBuf},
+    ptr::{null, null_mut},
     thread,
     time::Duration,
 };
@@ -25,17 +26,29 @@ use windows::{
     },
     core::{Error, HSTRING, PCWSTR},
 };
+use windows_sys::w;
 use windows_sys::Win32::{
     Foundation::{ERROR_LOCK_VIOLATION, ERROR_SHARING_VIOLATION, ERROR_SUCCESS},
     Storage::FileSystem::{GetVolumeNameForVolumeMountPointW, GetVolumePathNameW},
     System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW},
-    UI::Shell::{SHQUERYRBINFO, SHQueryRecycleBinW},
+    UI::{
+        Shell::{SHQUERYRBINFO, SHQueryRecycleBinW, ShellExecuteW},
+        WindowsAndMessaging::SW_SHOWNORMAL,
+    },
 };
 
 pub struct CestinoDiSistema;
 
 /// Quanto si aspetta prima di riprovare con un file che un altro programma tiene aperto.
 const ANTIVIRUS: Duration = Duration::from_millis(400);
+
+/// Lo mostra in Esplora file. Va chiamata dal thread della finestra, dove la shell è già pronta.
+pub fn apri_cestino() -> io::Result<()> {
+    // SAFETY: due testi fissi che finiscono con zero, e nessun parametro. Il primo è il nome del posto per la shell, non un comando.
+    let esito = unsafe { ShellExecuteW(null_mut(), w!("open"), w!("shell:RecycleBinFolder"), null(), null(), SW_SHOWNORMAL) };
+    // Per vecchia abitudine risponde con un numero: da 33 in su è andata bene.
+    if esito as usize > 32 { Ok(()) } else { Err(io::Error::other("Esplora file non risponde.")) }
+}
 
 impl Cestino for CestinoDiSistema {
     fn pronto(&self) -> Result<(), Rifiuto> {
@@ -220,7 +233,7 @@ fn posto_rimasto(via: &Path) -> Option<u64> {
     let chiave = zero(OsStr::new(&format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\{guid}")));
     let (mut mega, mut grande) = (0_u32, 4_u32);
     // SAFETY: come sopra, e `mega` è grande i quattro byte che si dichiarano.
-    let letto = unsafe { RegGetValueW(HKEY_CURRENT_USER, chiave.as_ptr(), zero(OsStr::new("MaxCapacity")).as_ptr(), RRF_RT_REG_DWORD, std::ptr::null_mut(), (&raw mut mega).cast(), &mut grande) };
+    let letto = unsafe { RegGetValueW(HKEY_CURRENT_USER, chiave.as_ptr(), zero(OsStr::new("MaxCapacity")).as_ptr(), RRF_RT_REG_DWORD, null_mut(), (&raw mut mega).cast(), &mut grande) };
     if letto != ERROR_SUCCESS {
         return None;
     }

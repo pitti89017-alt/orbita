@@ -235,6 +235,15 @@ impl Nomi {
         scritto_bene(via) && pezzi(via).is_some_and(|p| matches!(self.zona(&p), Zona::Aperta | Zona::Libera { .. }))
     }
 
+    /// Come sopra, per un file che nessuna regola riconosce.
+    pub(super) fn si_puo_scegliere(&self, via: &Path) -> Result<(), Divieto> {
+        match pezzi(via).filter(|_| scritto_bene(via)).map(|p| self.zona(&p)) {
+            Some(Zona::Libera { nascosta: false }) => Ok(()),
+            Some(Zona::Chiusa(divieto)) => Err(divieto),
+            _ => Err(Divieto::NonPermesso),
+        }
+    }
+
     fn dentro_una_base(&self, via: &Path) -> bool {
         pezzi(via).is_some_and(|p| self.basi.iter().any(|(_, b)| p.starts_with(b)))
     }

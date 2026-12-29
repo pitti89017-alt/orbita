@@ -4,6 +4,7 @@
 mod candidati;
 mod consiglio;
 mod esecuzione;
+mod grandi;
 mod piano;
 mod posti;
 mod protetti;
@@ -14,6 +15,7 @@ mod ritorno;
 pub use candidati::{Candidato, candidati};
 pub use consiglio::{Consiglio, Cosa, Perche, consiglia};
 pub use esecuzione::{Esito, Riepilogo, VoceFatta, esegui};
+pub use grandi::{Grande, Grandi, grandi};
 pub(crate) use protetti::di_chi_e;
 pub use piano::{Adesso, NientePiano, Piani, Piano, Salto, VocePiano, prepara};
 pub use posti::{Posti, percorso_vero};

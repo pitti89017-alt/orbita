@@ -15,7 +15,7 @@ use orbita_core::{
     Controllo, IdNodo, lettore_del_sistema,
     pulizia::{Adesso, Divieto, Esito, Identita, Motivo, Piano, Regola, Registro, Riepilogo, Salto, Stato, VocePiano, chi_c_e, esegui},
 };
-use orbita_platform::{Lettore, Rifiuto, Tipo, Voce};
+use orbita_platform::{IdFile, Lettore, Rifiuto, Tipo, Voce};
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -374,8 +374,9 @@ fn quello_che_e_protetto_resta_identico_anche_con_regole_sbagliate() {
         let voci = tutto.iter().map(|via| {
             let m = fs::symlink_metadata(via).unwrap();
             let modificata = m.modified().unwrap().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
-            // Un piano che sembra buono in tutto: l'identità è quella vera.
-            let identita = Identita { id: chi_c_e(via).unwrap().unwrap(), tipo: if m.is_dir() { Tipo::Cartella } else { Tipo::File }, logica: if m.is_dir() { 0 } else { m.len() }, modificata };
+            // Un piano che sembra buono in tutto: l'identità è quella vera. La radice del disco su Mac non la dice.
+            let id = if via.parent().is_some() { chi_c_e(via).unwrap().unwrap() } else { IdFile { volume: 0, file: 0 } };
+            let identita = Identita { id, tipo: if m.is_dir() { Tipo::Cartella } else { Tipo::File }, logica: if m.is_dir() { 0 } else { m.len() }, modificata };
             VocePiano { nodo: IdNodo(0), via: via.clone(), regola, identita: Some(identita), peso: 1, libera: 1, trattenuti: 0, salto: None }
         });
         let piano = Piano { numero: 1, quando: 0, voci: voci.collect() };

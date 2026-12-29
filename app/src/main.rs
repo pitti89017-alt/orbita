@@ -1,17 +1,19 @@
-//! Orbita. In questa versione legge il disco e mostra dove va lo spazio e cosa si potrebbe togliere: non sposta, non cancella e non modifica niente.
+//! Orbita. Legge il disco e mostra dove va lo spazio. Sposta nel Cestino solo quello che è stato scelto e confermato, ed elimina per sempre solo quello che ci ha messo lei.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod analisi;
+mod cestino;
 mod consumi;
 mod pulizia;
 
 use analisi::{Analista, AnalisiVista, Avanzamento, Situazione, con_avanzamento};
+use cestino::{Cestinaio, Fatte, RegistroVisto, Tornate};
 use consumi::Consumi;
 use orbita_core::{
-    Controllo, Luoghi, Progresso, Ramo, analizza, disco_di_sistema, lavoratori, lettore_del_sistema, prepara,
+    Controllo, Luoghi, Progresso, Ramo, analizza, cestino_del_sistema, disco_di_sistema, lavoratori, lettore_del_sistema, prepara,
     pulizia::{Adesso, Posti, Protetti, installata},
 };
-use pulizia::{Pulizia, VoceAnteprima};
+use pulizia::{Anteprima, Grandi, Pulizia};
 use serde::Serialize;
 use std::{
     sync::{
@@ -30,6 +32,8 @@ const ASSESTA: Duration = Duration::from_secs(5);
 const MISURA: Duration = Duration::from_secs(10);
 /// Appena chiusa la finestra il sistema sta ancora riprendendo la memoria: la prima misura dice com'è, l'ultima vale.
 const GIRI: usize = 4;
+/// Quanto si aspetta, uscendo, che finisca la voce che si sta spostando. Se non basta, alla riapertura lo chiarisce il registro.
+const SALUTO: Duration = Duration::from_secs(10);
 
 struct Stato {
     partenza: Instant,
@@ -85,6 +89,15 @@ impl Stato {
 fn abbandona(scansione: &Mutex<Option<Arc<Controllo>>>) {
     if let Some(c) = &*apri(scansione) {
         c.annulla();
+    }
+}
+
+/// Si esce: ferma quello che c'è in corso, e aspetta che sia fermo davvero.
+fn aspetta(scansione: &Mutex<Option<Arc<Controllo>>>, al_massimo: Duration) {
+    let inizio = Instant::now();
+    abbandona(scansione);
+    while apri(scansione).is_some() && inizio.elapsed() < al_massimo {
+        thread::sleep(Duration::from_millis(10));
     }
 }
 
@@ -238,7 +251,9 @@ async fn analizza_disco(app: AppHandle, canale: Channel<Avanzamento>) -> Result<
     una_alla_volta(&app, move |controllo| {
         let luoghi = disco_di_sistema().and_then(|d| Luoghi::del_sistema(&d)).map_err(|e| e.to_string())?;
         let avanza = |v| canale.send(v).is_ok();
-        a.state::<Analista>().analizza(&disco_di_sistema, &luoghi, lettore_del_sistema(), controllo, avanza).map_err(|e| e.to_string())
+        let fatta = a.state::<Analista>().analizza(&disco_di_sistema, &luoghi, lettore_del_sistema(), controllo, avanza).map_err(|e| e.to_string());
+        a.state::<Cestinaio>().scade();
+        fatta
     })
     .await
 }
@@ -261,15 +276,76 @@ async fn pulizia(app: AppHandle) -> Result<Option<Pulizia>, String> {
     in_disparte(move || Ok(app.state::<Analista>().vista().map(|v| pulizia::elenco(&v, &installata)))).await
 }
 
+/// I file grandi della cartella personale che nessuna regola riconosce. Vuoto se non c'è un'analisi.
+#[tauri::command]
+async fn grandi(app: AppHandle) -> Result<Option<Grandi>, String> {
+    in_disparte(move || {
+        let posti = Posti::del_sistema().map_err(|e| e.to_string())?;
+        Ok(app.state::<Analista>().vista().map(|v| pulizia::elenco_grandi(&v, &posti)))
+    })
+    .await
+}
+
 /// Riguarda sul disco le voci scelte e dice cosa succederebbe togliendole. Non tocca niente. Risponde vuoto se è stata annullata.
 #[tauri::command]
-async fn anteprima(app: AppHandle, analisi: i64, scelti: Vec<u32>) -> Result<Option<Vec<VoceAnteprima>>, String> {
+async fn anteprima(app: AppHandle, analisi: i64, scelti: Vec<u32>) -> Result<Option<Anteprima>, String> {
     let a = app.clone();
     una_alla_volta(&app, move |controllo| {
         let posti = Posti::del_sistema().map_err(|e| e.to_string())?;
-        pulizia::anteprima(a.state::<Analista>().vista().as_deref(), analisi, &scelti, &Protetti::del_sistema(&posti), &Adesso::del_sistema(), controllo)
+        let piano = pulizia::anteprima(a.state::<Analista>().vista().as_deref(), analisi, &scelti, &Protetti::del_sistema(&posti), &Adesso::del_sistema(), controllo)?;
+        Ok(piano.map(|p| {
+            let voci: Vec<_> = p.voci.iter().map(Into::into).collect();
+            let tuoi = p.voci.iter().filter(|v| v.regola.is_none() && v.salto.is_none()).count();
+            Anteprima { piano: a.state::<Cestinaio>().metti(p), pronto: cestino_del_sistema().pronto().is_ok(), tuoi, voci }
+        }))
     })
     .await
+}
+
+/// Porta nel Cestino quello che c'era nell'ultima anteprima. `annulla` la ferma dopo la voce a cui è arrivata.
+#[tauri::command]
+async fn esegui(app: AppHandle, piano: u64, canale: Channel<usize>) -> Result<Fatte, String> {
+    let a = app.clone();
+    una_alla_volta(&app, move |controllo| {
+        let posti = Posti::del_sistema().map_err(|e| e.to_string())?;
+        a.state::<Cestinaio>().esegui(piano, cestino_del_sistema(), &Protetti::del_sistema(&posti), &Adesso::del_sistema, controllo, &dice(canale))
+    })
+    .await
+}
+
+/// Rimette dov'era quello che un'operazione ha spostato, se è ancora nel Cestino.
+#[tauri::command]
+async fn rimetti(app: AppHandle, operazione: u64, canale: Channel<usize>) -> Result<Tornate, String> {
+    let a = app.clone();
+    una_alla_volta(&app, move |controllo| a.state::<Cestinaio>().rimetti(operazione, cestino_del_sistema(), controllo, Adesso::del_sistema().quando, &dice(canale))).await
+}
+
+/// Elimina per sempre quello che un'operazione ha spostato, se è ancora nel Cestino. Il resto del Cestino non si tocca.
+#[tauri::command]
+async fn elimina(app: AppHandle, operazione: u64, canale: Channel<usize>) -> Result<Tornate, String> {
+    let a = app.clone();
+    una_alla_volta(&app, move |controllo| {
+        let liberi = || disco_di_sistema().ok().map(|d| d.liberi);
+        a.state::<Cestinaio>().elimina(operazione, cestino_del_sistema(), controllo, Adesso::del_sistema().quando, &liberi, &dice(canale))
+    })
+    .await
+}
+
+/// Quante voci sono fatte. Se la finestra non ascolta più, il lavoro va avanti lo stesso.
+fn dice(canale: Channel<usize>) -> impl Fn(usize) {
+    move |fatte| drop(canale.send(fatte))
+}
+
+/// Cosa ha spostato Orbita, e dov'è adesso.
+#[tauri::command]
+async fn registro(app: AppHandle) -> Result<RegistroVisto, String> {
+    in_disparte(move || app.state::<Cestinaio>().registro(cestino_del_sistema(), Adesso::del_sistema().quando)).await
+}
+
+/// Apre il Cestino nel Finder o in Esplora file.
+#[tauri::command]
+fn apri_cestino() -> Result<(), String> {
+    orbita_core::apri_cestino().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -348,24 +424,24 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             pronta, situazione, analizza_disco, ramo, via, pausa, annulla, computer, consumi, scansiona, riposa, tieni, pulizia,
-            anteprima
+            grandi, anteprima, esegui, rimetti, elimina, registro, apri_cestino
         ])
         .setup(|app| {
             segna(app.handle(), "Programma partito");
             // Quella locale: l'altra, su Windows, nelle reti aziendali viene copiata su un server.
-            app.manage(Analista::nuovo(app.path().app_local_data_dir()?.join("analisi.db")));
+            let dati = app.path().app_local_data_dir()?;
+            app.manage(Analista::nuovo(dati.join("analisi.db")));
+            app.manage(Cestinaio::nuovo(dati.join("registro.db")));
             mostra(app.handle())?;
             segna(app.handle(), "Finestra creata");
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("Orbita non riesce a partire")
-        .run(|app, evento| {
-            if let RunEvent::ExitRequested { api, code: None, .. } = evento
-                && app.state::<Stato>().a_riposo.load(Relaxed)
-            {
-                api.prevent_exit();
-            }
+        .run(|app, evento| match evento {
+            RunEvent::ExitRequested { api, code: None, .. } if app.state::<Stato>().a_riposo.load(Relaxed) => api.prevent_exit(),
+            RunEvent::Exit => aspetta(&app.state::<Stato>().scansione, SALUTO),
+            _ => {}
         });
 }
 
@@ -385,6 +461,29 @@ mod prove {
         let e = analizza(d.path(), lettore_del_sistema(), 1, &controllo, &Progresso::default()).unwrap();
         assert!(e.annullata);
         abbandona(&Mutex::new(None));
+    }
+
+    #[test]
+    fn uscendo_si_aspetta_la_voce_che_si_sta_spostando() {
+        let controllo = Arc::new(Controllo::default());
+        controllo.pausa(true);
+        let scansione = Arc::new(Mutex::new(Some(controllo.clone())));
+        let (altrove, finito) = (scansione.clone(), Arc::new(AtomicBool::new(false)));
+        let detto = finito.clone();
+        thread::spawn(move || {
+            let d = tempfile::tempdir().unwrap();
+            // In pausa: finisce solo quando chi esce la annulla.
+            analizza(d.path(), lettore_del_sistema(), 1, &controllo, &Progresso::default()).unwrap();
+            thread::sleep(Duration::from_millis(50));
+            detto.store(true, Relaxed);
+            apri(&altrove).take();
+        });
+        aspetta(&scansione, Duration::from_secs(5));
+        assert!(finito.load(Relaxed));
+        // Se non finisce mai, si esce lo stesso.
+        let inizio = Instant::now();
+        aspetta(&Mutex::new(Some(Arc::default())), Duration::from_millis(50));
+        assert!(inizio.elapsed() < Duration::from_secs(2));
     }
 
     #[test]
