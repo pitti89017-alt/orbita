@@ -250,6 +250,7 @@ impl Aggiornatore {
             let volte = self.andate_male(&nuova.version) + 1;
             let esito = fs::write(&self.tentata, format!("{} {volte}", nuova.version)).map_err(Error::from).and_then(|()| nuova.restart_after_install(self.riapri.load(Relaxed)).install(pacchetto));
             if let Err(e) = esito {
+                sonda(format!("NON INSTALLATO {e}"));
                 eprintln!("aggiornamento non installato: {e}");
             }
         }
@@ -284,14 +285,34 @@ fn perche(e: Error) -> Perche {
     }
 }
 
+/// Solo nella sonda: lascia scritto cosa succede, e fa quello che farebbe una persona.
+fn sonda(cosa: String) {
+    use std::io::Write;
+    let f = fs::OpenOptions::new().create(true).append(true).open(std::env::temp_dir().join("orbita-sonda.log"));
+    let _ = f.and_then(|mut f| writeln!(f, "{cosa}"));
+}
+
 /// Cerca da sola, poco dopo l'avvio e poi ogni sei ore. Nel frattempo dorme.
 pub fn avvia(app: AppHandle) {
     thread::spawn(move || {
+        let v = app.state::<Aggiornatore>().visto();
+        sonda(format!("PARTITA {} passo {:?} cestino {:?}", v.versione, v.passo, orbita_core::cestino_del_sistema().pronto().is_ok()));
         thread::sleep(DOPO_L_AVVIO);
         loop {
             let a = app.state::<Aggiornatore>();
             if a.visto().da_sola {
                 block_on(a.cerca(&app, false));
+                sonda(format!("CERCATO {:?}", a.visto().passo));
+                match std::env::var("ORBITA_SONDA").as_deref() {
+                    Ok("chiudi") => app.exit(0),
+                    Ok("resta") => { thread::sleep(Duration::from_secs(40)); sonda("ESCO PER ULTIMA".into()); app.exit(0) }
+                    Ok("riavvia") => {
+                        let r = a.riaprendo();
+                        sonda(format!("RIAPRENDO {r:?}"));
+                        if r == Ok(true) { app.request_restart() } else { app.exit(0) }
+                    }
+                    _ => {}
+                }
             }
             thread::sleep(OGNI);
         }
