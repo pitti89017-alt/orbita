@@ -11,7 +11,7 @@ Ora siamo alla **tappa 2, consegna 2a**: oltre a leggere il disco e mostrare dov
 | `crates/platform` | Cosa vuol dire «leggere una cartella», e la lettura normale che funziona ovunque |
 | `crates/platform-macos`, `crates/platform-windows` | La lettura veloce di ciascun sistema, i volumi del disco e le cartelle note |
 | `crates/core` | L'analisi: lettura in parallelo, albero delle cartelle, conto dello spazio, archivio dell'ultima analisi |
-| `crates/core/regole` | Le regole della pulizia, in file leggibili: percorsi, fonte, cosa succede se si toglie |
+| `regole` | Le regole della pulizia, in file leggibili: percorsi, fonte, cosa succede se si toglie |
 | `crates/bench` | Cartelle di prova e programma `banco` per misurare velocità, memoria e salvataggio |
 | `app` | L'app (Tauri 2) |
 | `ui` | L'interfaccia (React, TypeScript, Tailwind) |

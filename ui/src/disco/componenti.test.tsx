@@ -4,6 +4,7 @@ import { Conto } from './Conto';
 import { Elenco } from './Elenco';
 import { unite } from '../pulizia/elenco';
 import { ANALISI, PULIZIA, voce } from './finti';
+import { Percorso } from './Percorso';
 import { Scheda } from './Scheda';
 
 const niente = () => {};
@@ -71,4 +72,11 @@ test('nella mappa una voce che si può togliere dice le stesse cose che in Puliz
   for (const r of ['Si ricrea da solo', 'Cos’è Cache di Chrome', 'Creato da Google Chrome', 'Se lo togli Le pagine già viste si ricaricano dalla rete.', 'Si recupera? Sì, finché resta nel Cestino.']) expect(t).toContain(r);
   // Un file dell'utente dice solo di chi è: nessun invito a toglierlo.
   expect(con({ genere: 'file', haFigli: false })).not.toContain('Se lo togli');
+});
+
+test('gli elenchi restano elenchi per chi ascolta', () => {
+  const html = renderToStaticMarkup(<><Elenco nodo={{ genere: 'cartella', chiave: null, nome: 'Foto', figli: [voce({ nome: 'uno' })] }} sistema="macos" scelto={null} scegli={() => {}} liberi={null} /><Percorso strada={[{ id: 1, chiave: null, nome: 'Foto' }]} sistema="macos" vai={() => {}} /></>);
+  const elenchi = [...html.matchAll(/<[uo]l[^>]*>/g)];
+  expect(elenchi).toHaveLength(2);
+  for (const [e] of elenchi) expect(e).toContain('role="list"');
 });

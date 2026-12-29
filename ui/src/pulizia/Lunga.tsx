@@ -56,7 +56,7 @@ export function Lunga<T>({ voci, alta, aperta = null, riga }: Props<T>) {
   const [da, a] = [Math.min(visto[0], n), Math.min(visto[1], n)];
   const vuoto = (dalla: number, alla: number) => (alla - dalla) * alta + (aperta !== null && aperta >= dalla && aperta < alla ? extra : 0);
   return (
-    <ul ref={elenco} onFocus={() => void (dentro.current = true)} onBlur={() => void (dentro.current = false)} style={{ paddingTop: vuoto(0, da), paddingBottom: vuoto(a, n) }}>
+    <ul role="list" ref={elenco} onFocus={() => void (dentro.current = true)} onBlur={() => void (dentro.current = false)} style={{ paddingTop: vuoto(0, da), paddingBottom: vuoto(a, n) }}>
       {voci.slice(da, a).map((v, i) => riga(v, { 'aria-setsize': n, 'aria-posinset': da + i + 1, 'data-riga': da + i }))}
     </ul>
   );

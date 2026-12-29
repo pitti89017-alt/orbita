@@ -126,7 +126,8 @@
   background: var(--foglio);
   color: var(--testo);
   box-shadow: var(--filo), 0 30px 80px rgb(0 0 0 / 0.6);
-  &[open] { display: grid; gap: 12px; }
+  /* Non una griglia: WebKit, su Mac, la stira fino all'altezza massima. */
+  &[open] { display: flex; flex-direction: column; gap: 12px; }
   &::backdrop { background: rgb(4 5 6 / 0.6); }
 }
 

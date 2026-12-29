@@ -77,3 +77,8 @@ test('diecimila righe: se ne disegnano poche, e chi ascolta sa quante sono', () 
   expect(html).toContain('aria-setsize="10000" aria-posinset="1"');
   expect(html).toContain(`padding-bottom:${(10_000 - 40) * 52}px`);
 });
+
+// Senza pallini WebKit, su Mac, non dice più a VoiceOver che è un elenco: va scritto.
+test('gli elenchi restano elenchi per chi ascolta', () => {
+  for (const [ul] of pagina().matchAll(/<[uo]l[^>]*>/g)) expect(ul).toContain('role="list"');
+});

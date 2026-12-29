@@ -25,7 +25,7 @@ export function Elenco({ nodo, sistema, scelto, scegli, liberi, luce = 'g', ref 
     <>
       <h2 className="sr-only">Contenuto di {nomeVoce(nodo, sistema)}</h2>
       {!nodo.figli.length && <p className="px-3 py-2 text-tenue">Questa cartella è vuota.</p>}
-      <ul ref={ref} onKeyDown={frecce}>
+      <ul role="list" ref={ref} onKeyDown={frecce}>
         {nodo.figli.map(v => {
           const nome = nomeVoce(v, sistema);
           const accesi = luce === 'g' ? v.verdi : v.gialli;
