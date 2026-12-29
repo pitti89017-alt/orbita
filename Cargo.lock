@@ -2080,6 +2080,7 @@ dependencies = [
  "orbita-core",
  "orbita-platform",
  "tempfile",
+ "windows",
  "windows-sys 0.101.0",
 ]
 

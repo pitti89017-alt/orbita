@@ -1,13 +1,12 @@
 //! L'ultima analisi e lo storico, in un file SQLite nella cartella dei dati di Orbita. Non esce mai dal computer.
 
-use crate::{Albero, Conto, Disco, Genere, IdNodo, Lettura, Nodo, Ruolo, Totali, Volume, conto::Dettagli};
-use rusqlite::{Connection, ErrorCode, OptionalExtension, Row, params};
-use std::{
-    ffi::OsStr,
-    fs, io,
-    path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
+use crate::{
+    Albero, Conto, Disco, Genere, IdNodo, Lettura, Nodo, Ruolo, Totali, Volume,
+    archivio::{self, Guasto, da_byte, in_byte, numeri},
+    conto::Dettagli,
 };
+use rusqlite::{Connection, OptionalExtension, Row, params};
+use std::{io, path::Path};
 
 const VERSIONE: u32 = 1;
 
@@ -47,33 +46,6 @@ pub struct Punto {
     pub primi: Vec<(String, u64)>,
 }
 
-#[derive(Debug)]
-pub enum Guasto {
-    /// Il file non si capisce: va messo da parte e si ricomincia.
-    Rovinato,
-    /// L'ha scritto una versione di Orbita più nuova: non si tocca.
-    VersioneNuova(u32),
-    /// Disco pieno, permessi, file occupato.
-    Disco(io::Error),
-}
-
-impl From<io::Error> for Guasto {
-    fn from(e: io::Error) -> Self {
-        Guasto::Disco(e)
-    }
-}
-
-impl From<rusqlite::Error> for Guasto {
-    fn from(e: rusqlite::Error) -> Self {
-        use rusqlite::Error::{FromSqlConversionFailure, IntegralValueOutOfRange, InvalidColumnType, QueryReturnedNoRows};
-        match (e.sqlite_error_code(), &e) {
-            (Some(ErrorCode::NotADatabase | ErrorCode::DatabaseCorrupt), _) => Guasto::Rovinato,
-            (_, FromSqlConversionFailure(..) | IntegralValueOutOfRange(..) | InvalidColumnType(..) | QueryReturnedNoRows) => Guasto::Rovinato,
-            _ => Guasto::Disco(io::Error::other(e)),
-        }
-    }
-}
-
 pub struct Indice {
     db: Connection,
     ricominciato: bool,
@@ -82,33 +54,7 @@ pub struct Indice {
 impl Indice {
     /// Apre l'archivio, o lo crea. Se il file non si capisce lo mette da parte e ricomincia da uno vuoto.
     pub fn apri(dove: &Path) -> Result<Indice, Guasto> {
-        match Self::prova_ad_aprire(dove) {
-            Err(Guasto::Rovinato) => {
-                Self::metti_da_parte(dove)?;
-                Self::prova_ad_aprire(dove).map(|i| Indice { ricominciato: true, ..i })
-            }
-            altro => altro,
-        }
-    }
-
-    fn prova_ad_aprire(dove: &Path) -> Result<Indice, Guasto> {
-        solo_per_l_utente(dove)?;
-        let mut db = Connection::open(dove)?;
-        let versione: u32 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
-        if versione > VERSIONE {
-            return Err(Guasto::VersioneNuova(versione));
-        }
-        if versione == 0 {
-            let tabelle: u32 = db.query_row("SELECT count(*) FROM sqlite_schema", [], |r| r.get(0))?;
-            if tabelle > 0 {
-                return Err(Guasto::Rovinato);
-            }
-            let t = db.transaction()?;
-            t.execute_batch(TABELLE)?;
-            t.pragma_update(None, "user_version", VERSIONE)?;
-            t.commit()?;
-        }
-        Ok(Indice { db, ricominciato: false })
+        archivio::apri(dove, VERSIONE, TABELLE).map(|(db, ricominciato)| Indice { db, ricominciato })
     }
 
     /// Vero se all'apertura l'archivio non si capiva ed è stato messo da parte.
@@ -118,20 +64,7 @@ impl Indice {
 
     /// Rinomina il file senza cancellarlo: dentro potrebbe esserci lo storico. Da usare quando [`Indice::ultima`] dice `Rovinato`.
     pub fn metti_da_parte(dove: &Path) -> io::Result<()> {
-        let adesso = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis());
-        let accanto = |fine: &str| -> PathBuf {
-            let mut n = dove.as_os_str().to_owned();
-            n.push(fine);
-            n.into()
-        };
-        // Il diario di SQLite va con il suo archivio: lasciato lì, verrebbe applicato a quello nuovo.
-        for coda in ["-journal", ""] {
-            match fs::rename(accanto(coda), accanto(&format!(".rovinato-{adesso}{coda}"))) {
-                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
-                _ => {}
-            }
-        }
-        Ok(())
+        archivio::metti_da_parte(dove)
     }
 
     /// Sostituisce l'ultima analisi e aggiunge una riga allo storico. O tutto o niente.
@@ -239,54 +172,6 @@ fn nodo(r: &Row) -> Result<Nodo, Guasto> {
     Ok(Nodo::nuovo(da_byte(r.get(1)?)?.into(), su, genere_da_numero(r.get(2)?)?, lettura_da_numero(r.get(3)?)?, totali, r.get(4)?))
 }
 
-/// Crea il file se manca. Su Windows la cartella dei dati è già riservata all'utente.
-fn solo_per_l_utente(dove: &Path) -> io::Result<()> {
-    let mut come = fs::OpenOptions::new();
-    come.append(true).create(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-        come.mode(0o600).open(dove)?.set_permissions(fs::Permissions::from_mode(0o600))
-    }
-    #[cfg(not(unix))]
-    come.open(dove).map(drop)
-}
-
-// I nomi dei file possono non essere testo valido: si salvano i byte come sono.
-
-#[cfg(unix)]
-fn in_byte(n: &OsStr) -> &[u8] {
-    std::os::unix::ffi::OsStrExt::as_bytes(n)
-}
-
-#[cfg(unix)]
-fn da_byte(b: Vec<u8>) -> Result<std::ffi::OsString, Guasto> {
-    Ok(std::os::unix::ffi::OsStringExt::from_vec(b))
-}
-
-#[cfg(windows)]
-fn in_byte(n: &OsStr) -> Vec<u8> {
-    std::os::windows::ffi::OsStrExt::encode_wide(n).flat_map(u16::to_le_bytes).collect()
-}
-
-#[cfg(windows)]
-fn da_byte(b: Vec<u8>) -> Result<std::ffi::OsString, Guasto> {
-    let (coppie, []) = b.as_chunks::<2>() else { return Err(Guasto::Rovinato) };
-    let larghi: Vec<u16> = coppie.iter().map(|c| u16::from_le_bytes(*c)).collect();
-    Ok(std::os::windows::ffi::OsStringExt::from_wide(&larghi))
-}
-
-/// I numeri nell'archivio sono fissi: cambiarli vuol dire cambiare `VERSIONE`.
-macro_rules! numeri {
-    ($in_numero:ident, $da_numero:ident, $tipo:ident, $($nome:ident = $n:literal),+) => {
-        fn $in_numero(v: $tipo) -> u8 {
-            match v { $($tipo::$nome => $n),+ }
-        }
-        fn $da_numero(n: u8) -> Result<$tipo, Guasto> {
-            match n { $($n => Ok($tipo::$nome),)+ _ => Err(Guasto::Rovinato) }
-        }
-    };
-}
 numeri!(ruolo_in_numero, ruolo_da_numero, Ruolo, Dati = 0, Sistema = 1, Servizio = 2);
 numeri!(genere_in_numero, genere_da_numero, Genere, Cartella = 0, File = 1, AltriFile = 2);
 numeri!(lettura_in_numero, lettura_da_numero, Lettura, Completa = 0, InParte = 1, Chiusa = 2, Protetta = 3, SoloCloud = 4);

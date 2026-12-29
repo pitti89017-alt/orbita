@@ -5,6 +5,7 @@ mod consiglio;
 mod piano;
 mod posti;
 mod protetti;
+mod registro;
 mod regole;
 
 pub use candidati::{Candidato, candidati};
@@ -13,10 +14,20 @@ pub(crate) use protetti::di_chi_e;
 pub use piano::{Adesso, NientePiano, Piani, Piano, Salto, VocePiano, prepara};
 pub use posti::{Posti, percorso_vero};
 pub use protetti::{Divieto, Identita, Motivo, Protetti};
+pub use registro::{Nuova, Operazione, Registro, Stato, VoceRegistro};
 pub use regole::{Lette, Livello, Regola, Sistema, leggi_regole, regole, tutte_le_regole};
 
-use orbita_platform::{Aperta, Guardata, Lettore};
+use orbita_platform::{Aperta, Guardata, IdFile, Lettore};
 use std::{io, path::Path};
+
+/// Chi c'è adesso in quel posto. `None` se non c'è niente, o se per arrivarci si passa da un collegamento.
+pub fn chi_c_e(via: &Path) -> io::Result<Option<IdFile>> {
+    match guarda(via) {
+        Ok(g) => Ok(g.and_then(|g| g.voce.id)),
+        Err(e) if matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
 
 /// Un file com'è adesso, senza seguire collegamenti. `None` se nel percorso ce n'è uno.
 fn guarda(via: &Path) -> io::Result<Option<Guardata>> {

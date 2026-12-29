@@ -1,6 +1,7 @@
-//! Motore di Orbita. In questa tappa sa solo guardare: percorre una cartella e ne somma il peso.
+//! Motore di Orbita: percorre il disco, ne somma il peso, e sposta nel Cestino solo quello che l'utente ha scelto.
 
 mod albero;
+mod archivio;
 mod conto;
 mod indice;
 pub mod pulizia;
@@ -10,7 +11,10 @@ mod linux;
 
 pub use albero::{Albero, FILE_DA_SOLO, Genere, IdNodo, Lettura, Nodo};
 pub use conto::{Conto, Dettagli, Riga, conto};
-pub use indice::{Analisi, Guasto, Indice, Punto};
+pub use archivio::Guasto;
+pub use indice::{Analisi, Indice, Punto};
+#[cfg(not(any(target_os = "macos", windows)))]
+pub use linux::CestinoDiSistema;
 pub use orbita_platform::{Disco, Filo, Ruolo, Uso, Volume};
 pub use vista::{ContoVista, Gruppo, LetteMale, Luoghi, Passo, Ramo, Vista, VoceVista};
 use orbita_platform::{IdFile, Lettore, Tipo, Voce};

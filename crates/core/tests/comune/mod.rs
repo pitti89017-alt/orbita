@@ -3,12 +3,12 @@
 
 use orbita_core::{
     Albero, Analisi, Controllo, Dettagli, Disco, Luoghi, Progresso, Ruolo, Vista, Volume, analizza, conto, lettore_del_sistema,
-    pulizia::{Candidato, Posti, Regola, Sistema, candidati, percorso_vero, tutte_le_regole},
+    pulizia::{Candidato, Posti, Regola, Sistema, candidati, chi_c_e, percorso_vero, tutte_le_regole},
 };
-use orbita_platform::Lettore;
+use orbita_platform::{Cestino, IdFile, Lettore, Rifiuto};
 use std::{
     collections::BTreeSet,
-    fs,
+    fs, io,
     path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -125,5 +125,62 @@ impl Banco {
 
     pub fn nome(&self, via: &Path) -> String {
         via.strip_prefix(&self.radice).unwrap().components().map(|c| c.as_os_str().to_str().unwrap()).collect::<Vec<_>>().join("/")
+    }
+}
+
+type Gancio = Box<dyn Fn(&Path) + Send + Sync>;
+
+/// Un Cestino di prova: una cartella vera, con spostamenti veri. Quello del sistema si prova a parte, sulle macchine di GitHub.
+pub struct CestinoDiProva {
+    pub dove: PathBuf,
+    /// Quello che succede un attimo prima e un attimo dopo ogni spostamento nel Cestino.
+    pub prima: Gancio,
+    pub dopo: Gancio,
+    pub rifiuta: fn(&Path) -> Option<Rifiuto>,
+}
+
+impl CestinoDiProva {
+    pub fn nuovo(dove: PathBuf) -> CestinoDiProva {
+        fs::create_dir_all(&dove).unwrap();
+        CestinoDiProva { dove, prima: Box::new(|_| ()), dopo: Box::new(|_| ()), rifiuta: |_| None }
+    }
+
+    pub fn dentro(&self) -> BTreeSet<String> {
+        fs::read_dir(&self.dove).unwrap().map(|v| v.unwrap().file_name().into_string().unwrap()).collect()
+    }
+}
+
+impl Cestino for CestinoDiProva {
+    fn sposta(&self, via: &Path) -> Result<PathBuf, Rifiuto> {
+        (self.prima)(via);
+        if let Some(no) = (self.rifiuta)(via) {
+            return Err(no);
+        }
+        let nome = via.file_name().unwrap().to_str().unwrap();
+        // Come il Mac: se il nome c'è già, ne sceglie un altro.
+        let dove = (1..).map(|i| self.dove.join(if i == 1 { nome.to_string() } else { format!("{nome} {i}") })).find(|d| d.symlink_metadata().is_err()).unwrap();
+        fs::rename(via, &dove)?;
+        (self.dopo)(&dove);
+        Ok(dove)
+    }
+
+    fn rimetti(&self, dove: &Path, via: &Path) -> Result<(), Rifiuto> {
+        if via.symlink_metadata().is_ok() {
+            return Err(Rifiuto::Occupato);
+        }
+        Ok(fs::rename(dove, via)?)
+    }
+
+    fn elimina(&self, dove: &Path) -> Result<(), Rifiuto> {
+        assert_eq!(dove.parent(), Some(self.dove.as_path()), "fuori dal Cestino");
+        Ok(if dove.symlink_metadata()?.is_dir() { fs::remove_dir_all(dove) } else { fs::remove_file(dove) }?)
+    }
+
+    fn chi(&self, dove: &Path) -> io::Result<Option<IdFile>> {
+        chi_c_e(dove)
+    }
+
+    fn cerca(&self, id: IdFile, _: &Path) -> Option<PathBuf> {
+        fs::read_dir(&self.dove).ok()?.flatten().map(|v| v.path()).find(|v| chi_c_e(v).ok().flatten() == Some(id))
     }
 }

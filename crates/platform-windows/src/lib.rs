@@ -5,12 +5,16 @@
 mod aperte;
 mod blocco;
 #[cfg(windows)]
+mod cestino;
+#[cfg(windows)]
 mod disco;
 #[cfg(windows)]
 mod identita;
 
 #[cfg(windows)]
 pub use aperte::aperte;
+#[cfg(windows)]
+pub use cestino::CestinoDiSistema;
 #[cfg(windows)]
 pub use disco::{cartelle_note, disco_di_sistema};
 #[cfg(windows)]
