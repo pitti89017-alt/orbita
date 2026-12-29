@@ -17,7 +17,20 @@ Dopo il ritorno contenuto, date e identità sono uguali a prima, su tutti e due 
 
 ## L'app vera, usata dall'inizio alla fine
 
-@@GIRO@@
+Sulle macchine di GitHub, con l'app compilata come quella da consegnare più un pilota che preme i pulsanti al posto di una persona. Il pilota sta solo su un ramo di prova. Cose di prova: un progetto fermo dal 2024 (`node_modules`, 301 file) e un filmato da 130 MB.
+
+| Passo | macOS 26.7.3 | Windows Server 2025 |
+|---|---|---|
+| Analisi, elenco e anteprima | sì | sì |
+| `node_modules` nel Cestino, poi «Rimetti a posto» | identico, con la data del progetto di prima | identico, con la data del progetto di prima |
+| Il filmato nel Cestino, poi «Elimina per sempre» dal Registro | liberati 130 MB | liberati 130 MB |
+| Prima di eliminare, il fuoco è su «Annulla» | sì | sì |
+| Alla fine il progetto è identico | sì | sì |
+| Prima analisi del disco, e quella dopo (con qualche secondo di attesa del pilota) | circa 64 s, poi 53 s | circa 281 s, poi 26 s |
+
+Il primo giro ha fatto trovare due difetti di impaginazione, poi corretti: su uno schermo di 1024×768 la finestra finiva sotto la barra di Windows, e a finestra stretta il nome delle voci non si leggeva.
+
+Windows 11 ARM: al primo giro l'analisi non era finita dopo 400 secondi e la prova si è fermata lì. Da rifare con più tempo.
 
 ## Computer dell'utente
 
