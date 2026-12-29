@@ -80,7 +80,7 @@ export function Grandi({ stato, grandi, prova, superata, alDisco, dopo }: Props)
             {nota && voci.length > 0 && <p className="max-w-[68ch] px-6 pt-4 pb-2 text-tenue">{nota}</p>}
           </div>
           {!stretto && (
-            <aside aria-label="Dettagli" className="mt-2 mb-3.5 overflow-y-auto border-l border-riga px-[22px] py-1">
+            <aside tabIndex={0} aria-label="Dettagli" className="mt-2 mb-3.5 overflow-y-auto focus-visible:-outline-offset-2 border-l border-riga px-[22px] py-1">
               {vista ? <Scheda voce={vista} /> : <p className="text-tenue">Sono file tuoi: Orbita non sa se ti servono ancora. Scegline uno per vedere dov’è.</p>}
             </aside>
           )}

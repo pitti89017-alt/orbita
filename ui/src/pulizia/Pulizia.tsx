@@ -90,7 +90,7 @@ export function Pulizia({ stato, pulizia, prova, superata, alDisco, dopo }: Prop
             )}
           </div>
           {!stretto && (
-            <aside aria-label="Dettagli" className="mt-2 mb-3.5 overflow-y-auto border-l border-riga px-[22px] py-1">
+            <aside tabIndex={0} aria-label="Dettagli" className="mt-2 mb-3.5 overflow-y-auto focus-visible:-outline-offset-2 border-l border-riga px-[22px] py-1">
               {vista ? <SchedaVoce voce={vista} /> : <p className="text-tenue">Scegli una voce per vedere cos’è, chi l’ha creata e cosa succede se la togli.</p>}
             </aside>
           )}

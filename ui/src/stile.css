@@ -309,7 +309,8 @@
   & .col-chi { width: 150px; flex: none; color: var(--tenue); }
   & .col-quando { width: 124px; flex: none; color: var(--tenue); }
   & .col-peso { width: 80px; flex: none; text-align: right; font-variant-numeric: tabular-nums; }
-  @media (max-width: 999px) { & .col-chi { display: none; } }
+  /* Il nome viene prima: chi l'ha creato è anche nella scheda. */
+  @media (max-width: 1119px) { & .col-chi { display: none; } }
   @media (max-width: 719px) {
     & .col-quando, & .colonne { display: none; }
     & .col-peso { width: auto; }
