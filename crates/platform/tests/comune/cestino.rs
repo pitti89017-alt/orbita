@@ -126,7 +126,8 @@ fn rimettere_non_scrive_mai_sopra() {
         }
     }
     // La cartella in cui stava non c'è più: non si ricrea, e la cosa resta nel Cestino.
-    let via = casa.join("sparita/file");
+    // Con la barra del sistema: la shell di Windows non accetta l'altra.
+    let via = casa.join("sparita").join("file");
     fs::create_dir(casa.join("sparita")).unwrap();
     fs::write(&via, "x").unwrap();
     let dove = CestinoDiSistema.sposta(&via).unwrap();
