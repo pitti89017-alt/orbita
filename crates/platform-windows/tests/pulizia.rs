@@ -71,6 +71,9 @@ fn una_cartella_sincronizzata_si_riconosce() {
     for c in ["nuvola/dentro", "normale"] {
         fs::create_dir_all(radice.join(c)).unwrap();
     }
+    // Se su questo disco nessuno ha mai sincronizzato niente, Windows risponde in un altro modo.
+    let chiedi = |vie: &[&str]| vie.iter().map(|p| sincronizzato(&radice.join(p)).map_err(|e| e.to_string())).collect::<Vec<_>>();
+    assert_eq!(chiedi(&["nuvola/dentro", "normale"]), [Ok(false), Ok(false)]);
     let nuvola = testo(radice.join("nuvola"));
     let (nome, versione) = (testo("Prova di Orbita"), testo("1"));
     let chi = CF_SYNC_REGISTRATION {
@@ -92,10 +95,20 @@ fn una_cartella_sincronizzata_si_riconosce() {
     let esito = unsafe { CfRegisterSyncRoot(nuvola.as_ptr(), &chi, &come, CF_REGISTER_FLAG_NONE) };
     assert_eq!(esito, 0, "{:x}", esito);
     fs::write(radice.join("nuvola/dentro/file.txt"), "x").unwrap();
-    let detti = ["nuvola", "nuvola/dentro", "nuvola/dentro/file.txt", "normale"].map(|p| sincronizzato(&radice.join(p)).map_err(|e| e.to_string()));
+    const VIE: [&str; 4] = ["nuvola", "nuvola/dentro", "nuvola/dentro/file.txt", "normale"];
+    let accesa = chiedi(&VIE);
+    // Sulla macchina di prova, e solo lì, si spegne la sincronizzazione di Windows: la cartella va riconosciuta lo stesso.
+    let spenta = std::env::var_os("GITHUB_ACTIONS").map(|_| {
+        let disco = radice.components().next().unwrap().as_os_str().to_owned();
+        let staccata = Command::new("fltmc").args(["detach", "cldflt"]).arg(disco).output().unwrap();
+        assert!(staccata.status.success(), "{staccata:?}");
+        chiedi(&VIE)
+    });
     // SAFETY: il percorso finisce con zero.
     let tolta = unsafe { CfUnregisterSyncRoot(nuvola.as_ptr()) };
-    assert_eq!(detti, [Ok(true), Ok(true), Ok(true), Ok(false)]);
+    let attesi = [Ok(true), Ok(true), Ok(true), Ok(false)];
+    assert_eq!(accesa, attesi);
+    assert!(spenta.is_none_or(|s| s == attesi), "con la sincronizzazione spenta");
     assert_eq!(tolta, 0);
     assert_eq!(sincronizzato(&radice.join("nuvola")).map_err(|e| e.to_string()), Ok(false));
     assert!(sincronizzato(&radice.join("non c'è")).is_err());

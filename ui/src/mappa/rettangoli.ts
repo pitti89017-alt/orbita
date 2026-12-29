@@ -69,6 +69,7 @@ export function riquadri(radice: Nodo, W: number, H: number): Riquadro[] {
 
 /** I rettangoli su una tela piatta: per chi li preferisce agli anelli e per i computer senza una scheda grafica adatta. */
 export class Rettangoli implements Disegno {
+  luce: 'g' | 'y' = 'g';
   readonly tela = document.createElement('canvas');
   private readonly x = this.tela.getContext('2d')!;
   private readonly osserva = new ResizeObserver(() => this.misura());
@@ -82,7 +83,7 @@ export class Rettangoli implements Disegno {
   private sopra: Nodo | null = null;
   private voluto: Nodo | null = null;
   private giro = 0;
-  private c = { fondo: [0, 0, 0] as Colore, testo: [255, 255, 255] as Colore, vuoto: [0, 0, 0] as Colore, pietra: [120, 120, 120] as Colore };
+  private c = { fondo: [0, 0, 0] as Colore, testo: [255, 255, 255] as Colore, vuoto: [0, 0, 0] as Colore, pietra: [120, 120, 120] as Colore, luce: [0, 200, 120] as Colore };
 
   constructor({ punta, scegli }: Tocchi = {}) {
     const { signal } = this.ascolta;
@@ -127,7 +128,7 @@ export class Rettangoli implements Disegno {
   tema() {
     const stile = getComputedStyle(document.documentElement);
     const leggi = (nome: string) => [1, 3, 5].map(i => parseInt(stile.getPropertyValue(nome).trim().slice(i, i + 2), 16)) as Colore;
-    this.c = { fondo: leggi('--fondo'), testo: leggi('--testo'), vuoto: leggi('--vuoto'), pietra: leggi('--pietra') };
+    this.c = { fondo: leggi('--fondo'), testo: leggi('--testo'), vuoto: leggi('--vuoto'), pietra: leggi('--pietra'), luce: leggi(this.luce === 'y' ? '--liv-y' : '--luce') };
     this.chiedi();
   }
 
@@ -227,7 +228,8 @@ export class Rettangoli implements Disegno {
     if (w < 1 || h < 1) return;
     const su = tocca(nodo, this.sopra) || tocca(nodo, this.scelto);
     const pietra = mescola(c.pietra, c.fondo, Math.min(0.72, (q.dentro ? 0.16 : 0) + q.tono * 0.045));
-    const base = nodo.ignoto ? mescola(c.pietra, c.fondo, 0.85) : q.gruppo ? mescola(pietra, c.fondo, 0.8) : pietra;
+    const acceso = mescola(c.luce, c.fondo, Math.min(0.5, 0.12 + (q.dentro ? 0.08 : 0) + (q.tono % 3) * 0.07));
+    const base = nodo.accende === this.luce ? acceso : nodo.ignoto ? mescola(c.pietra, c.fondo, 0.85) : q.gruppo ? mescola(pietra, c.fondo, 0.8) : pietra;
     const colore = su ? mescola(base, c.testo, 0.16) : base;
     this.piatto(q, colore);
     if (nodo.ignoto) this.righe(q, mescola(c.pietra, c.fondo, su ? 0.2 : 0.45));

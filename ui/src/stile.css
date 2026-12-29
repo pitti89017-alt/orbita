@@ -11,6 +11,7 @@
   --luce: #35c98f;
   --luce-testo: #35c98f;
   --liv-y: #e3ae5b;
+  --spunta: #1f7d59;
   --metro: #2b2c2f;
   --finestra: #08090a;
   --alto: #1b1c1e;
@@ -38,6 +39,7 @@
   --luce: #128a5d;
   --luce-testo: #0a5a3b;
   --liv-y: #875405;
+  --spunta: #146c4a;
   --metro: #c6c8cb;
   --finestra: #dcdddf;
   --alto: #fafafa;
@@ -109,8 +111,9 @@
 /* Il pannello grande dentro la finestra. */
 @utility corpo {
   border-radius: 20px;
-  background: radial-gradient(90% 70% at 34% 0, var(--alto), transparent), var(--fondo);
+  background: var(--fondo);
   box-shadow: var(--filo);
+  &:has(.tela) { background: radial-gradient(90% 70% at 34% 0, var(--alto), transparent), var(--fondo); }
   [data-os='windows'] & { border-radius: 12px; }
 }
 
@@ -125,6 +128,13 @@
   box-shadow: var(--filo), 0 30px 80px rgb(0 0 0 / 0.6);
   &[open] { display: grid; gap: 12px; }
   &::backdrop { background: rgb(4 5 6 / 0.6); }
+}
+
+@utility titolo {
+  font-size: 24px;
+  font-weight: 450;
+  line-height: 1.18;
+  letter-spacing: -0.035em;
 }
 
 /* Lo spazio non spiegato si riconosce anche senza vedere i colori. */
@@ -231,4 +241,129 @@
 @utility riga-pigra {
   content-visibility: auto;
   contain-intrinsic-size: auto 47px;
+}
+
+@utility cerca {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  width: 210px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  background: var(--campo);
+  box-shadow: inset 0 0 0 1px var(--riga);
+  color: var(--tenue);
+  &:focus-within { outline: 2px solid var(--testo); }
+  & input { flex: 1; min-width: 0; height: 100%; background: none; color: var(--testo); outline: none; }
+  & input::-webkit-search-cancel-button { display: none; }
+  & ::placeholder { color: var(--tenue); opacity: 1; }
+  @media (max-width: 999px) { width: 160px; }
+  @media (max-width: 559px) { flex: 1; width: auto; }
+}
+
+/* L'elenco della pulizia: le righe, la scheda a fianco e in fondo cosa si è scelto. */
+@utility tabella {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 284px;
+  @media (max-width: 1279px) { grid-template-columns: minmax(0, 1fr) 256px; }
+  @media (max-width: 999px) { grid-template-columns: minmax(0, 1fr); }
+}
+@utility righe {
+  position: relative;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 12px;
+  & .col-chi { width: 150px; flex: none; color: var(--tenue); }
+  & .col-quando { width: 124px; flex: none; color: var(--tenue); }
+  & .col-peso { width: 80px; flex: none; text-align: right; font-variant-numeric: tabular-nums; }
+  @media (max-width: 999px) { & .col-chi { display: none; } }
+  @media (max-width: 719px) {
+    & .col-quando, & .colonne { display: none; }
+    & .col-peso { width: auto; }
+  }
+}
+@utility colonne {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  height: 30px;
+  padding: 0 24px 0 14px;
+  background: var(--fondo);
+  color: var(--tenue);
+  font-size: 13px;
+}
+@utility gruppo {
+  display: flex;
+  align-items: center;
+  gap: 0 12px;
+  min-height: 48px;
+  padding: 14px 24px 4px 14px;
+  & .casella { height: 30px; margin-right: -12px; }
+  & h2 { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 500; letter-spacing: -0.015em; white-space: nowrap; }
+  & p { flex: 1; min-width: 0; color: var(--tenue); }
+  @media (max-width: 559px) {
+    flex-wrap: wrap;
+    & h2 { flex: 1 1 0; white-space: normal; }
+    & p { order: 3; flex-basis: 100%; padding-left: 38px; }
+  }
+}
+@utility riga {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 0 12px 0 14px;
+  & > button {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 13px;
+    min-width: 0;
+    height: 52px;
+    padding: 0 12px 0 6px;
+    border-radius: 10px;
+    text-align: left;
+    outline-offset: -2px;
+    &:hover { background: var(--passa); }
+    &[aria-expanded='true'] { background: var(--scelta); }
+  }
+  & + .riga::before { content: ''; position: absolute; top: 0; left: 58px; right: 24px; height: 1px; background: var(--riga); }
+}
+@utility casella {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 50px;
+  & input { width: 17px; height: 17px; accent-color: var(--spunta); }
+}
+@utility azioni {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-height: 62px;
+  margin: 0 18px 0 24px;
+  padding: 8px 0;
+  border-top: 1px solid var(--riga);
+  font-variant-numeric: tabular-nums;
+  & b { margin-right: 4px; font-size: 20px; font-weight: 500; letter-spacing: -0.03em; }
+}
+
+/* Un elenco dentro un foglio. */
+@utility mucchio {
+  max-height: min(246px, 24vh);
+  min-height: 66px;
+  overflow-y: auto;
+  padding: 6px 0;
+  border-radius: 12px;
+  background: var(--passa);
 }

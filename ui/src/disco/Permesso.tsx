@@ -6,7 +6,7 @@ export function Permesso({ chiudi }: { chiudi: () => void }) {
   useEffect(() => foglio.current?.showModal(), []);
   return (
     <dialog ref={foglio} onClose={chiudi} aria-labelledby="permesso" className="foglio">
-      <h2 id="permesso" className="text-2xl leading-[1.18] font-[450] tracking-[-0.035em]">Dare a Orbita l’accesso completo al disco</h2>
+      <h2 id="permesso" className="titolo">Dare a Orbita l’accesso completo al disco</h2>
       <ol className="grid list-decimal gap-[5px] pl-5">
         <li>Apri Impostazioni di Sistema.</li>
         <li>Vai in Privacy e sicurezza, poi Accesso completo al disco.</li>

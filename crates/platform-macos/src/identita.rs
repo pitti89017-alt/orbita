@@ -67,8 +67,10 @@ pub fn sincronizzato(via: &Path) -> io::Result<bool> {
     let mut valore = None;
     // SAFETY: la chiave è una costante di sistema, e la sua documentazione dice che il valore è un NSNumber: si controlla comunque.
     unsafe { url.getResourceValue_forKey_error(&mut valore, NSURLIsUbiquitousItemKey) }.map_err(|e| io::Error::other(e.localizedDescription().to_string()))?;
-    // Senza un valore non è un no: per un file che non c'è macOS non dà né l'uno né l'altro.
-    valore.and_then(|v| v.downcast::<NSNumber>().ok()).map(|n| n.boolValue()).ok_or_else(|| io::ErrorKind::Unsupported.into())
+    // Per Apple nessun valore e nessun errore vuol dire che la domanda non riguarda questo file: non è in iCloud.
+    // macOS però risponde così anche per un file che non c'è, e quello non è un no.
+    let Some(valore) = valore else { return via.symlink_metadata().map(|_| false) };
+    Ok(valore.downcast::<NSNumber>().map_err(|_| io::ErrorKind::InvalidData)?.boolValue())
 }
 
 /// La cartella dei file temporanei che macOS dà a questo utente, dentro «/var/folders».

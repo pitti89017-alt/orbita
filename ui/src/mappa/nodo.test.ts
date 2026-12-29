@@ -56,9 +56,22 @@ test('lo spazio non spiegato è segnato, il resto no', () => {
   expect(r.figli.map(f => f.ignoto)).toEqual([false, true]);
 });
 
-test('nessuna voce vera è accesa: i livelli arrivano con la pulizia', () => {
-  const r = albero(voce({ id: 1, peso: 30, figli: [conta(2, 20)] }), nome);
-  expect([r, ...r.figli].every(n => n.accende === null)).toBe(true);
+test('si accende quello che si può togliere, e una cartella solo se è tutta così', () => {
+  const r = albero(voce({
+    id: 1, peso: 100, livello: null, figli: [
+      conta(2, 10, { livello: 'verde', verdi: 10 }),
+      conta(3, 10, { livello: 'giallo', gialli: 10 }),
+      conta(4, 20, { livello: 'rosso' }),
+      conta(5, 10, { livello: 'bloccato' }),
+      // Dentro c'è solo roba verde, tranne qualche byte.
+      conta(6, 1000, { livello: null, verdi: 999 }),
+      conta(7, 10, { livello: null, verdi: 6, gialli: 4 }),
+      conta(8, 10, { livello: null, gialli: 10 }),
+      conta(9, 0, { livello: null }),
+    ],
+  }), nome);
+  expect(r.accende).toBe(null);
+  expect(r.figli.map(n => n.accende)).toEqual(['g', 'y', null, null, 'g', null, 'y', null]);
 });
 
 test('un blocco interno indica la riga dell’elenco che lo contiene', () => {

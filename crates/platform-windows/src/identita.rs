@@ -1,7 +1,7 @@
 //! Guardare un file senza farsi portare altrove da junction e collegamenti.
 
 use crate::{
-    blocco::{A_CARTELLA, A_REPARSE, RIMANDA_ALTROVE},
+    blocco::{A_CARTELLA, A_REPARSE, RIMANDA_ALTROVE, della_nuvola},
     disco::nota,
 };
 use orbita_platform::{Guardata, IdFile, Tipo, Voce, cloud_windows};
@@ -18,7 +18,7 @@ use std::{
     time::UNIX_EPOCH,
 };
 use windows_sys::Win32::{
-    Foundation::ERROR_CLOUD_FILE_NOT_UNDER_SYNC_ROOT,
+    Foundation::{ERROR_CLOUD_FILE_NOT_UNDER_SYNC_ROOT, ERROR_INVALID_FUNCTION},
     Storage::CloudFilters::{CF_SYNC_ROOT_BASIC_INFO, CF_SYNC_ROOT_INFO_BASIC, CfGetSyncRootInfoByPath},
     Storage::FileSystem::{
         FILE_ATTRIBUTE_TAG_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_ID_INFO, FILE_INFO_BY_HANDLE_CLASS, FILE_NAME_NORMALIZED, FILE_READ_ATTRIBUTES, FILE_STANDARD_INFO,
@@ -78,12 +78,26 @@ pub fn sincronizzato(via: &Path) -> io::Result<bool> {
     // SAFETY: il percorso finisce con zero e il sistema scrive al massimo la grandezza di `info`, che è la struttura di quella domanda.
     let esito = unsafe { CfGetSyncRootInfoByPath(testo.as_ptr(), CF_SYNC_ROOT_INFO_BASIC, (&raw mut info).cast(), size_of_val(&info) as u32, &mut scritti) };
     // Un errore di Windows dentro un HRESULT: 0x8007 e poi il suo numero.
-    const FUORI: i32 = (0x8007_0000 | ERROR_CLOUD_FILE_NOT_UNDER_SYNC_ROOT) as i32;
+    const fn errore(numero: u32) -> i32 {
+        (0x8007_0000 | numero) as i32
+    }
+    const FUORI: i32 = errore(ERROR_CLOUD_FILE_NOT_UNDER_SYNC_ROOT);
+    const SPENTO: i32 = errore(ERROR_INVALID_FUNCTION);
     match esito {
         0 => Ok(true),
         FUORI => Ok(false),
+        // Su questo disco la sincronizzazione di Windows non è accesa. È normale dove nessuno l'ha mai usata, ma può essere solo ferma:
+        // in quel caso il suo segno si vede ancora sulla cartella.
+        SPENTO => via.ancestors().filter(|su| su.has_root()).try_fold(false, |trovato, su| Ok(trovato || della_nuvola(etichetta(su)?))),
         _ => Err(io::Error::from_raw_os_error(esito)),
     }
+}
+
+/// L'etichetta che Windows mette su una cartella o un file che non è come gli altri. Zero se non c'è.
+fn etichetta(via: &Path) -> io::Result<u32> {
+    let aperto = OpenOptions::new().access_mode(FILE_READ_ATTRIBUTES).custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT).open(via)?;
+    let tag: FILE_ATTRIBUTE_TAG_INFO = chiedi(&aperto, FileAttributeTagInfo)?;
+    Ok(if tag.FileAttributes & A_REPARSE != 0 { tag.ReparseTag } else { 0 })
 }
 
 /// Il percorso vero, senza il prefisso `\\?\`. Le cartelle di rete lo tengono: così non somigliano mai a quello di partenza.

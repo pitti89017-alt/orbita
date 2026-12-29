@@ -62,6 +62,8 @@ export type Situazione = {
   analisi: Analisi | null;
   avviso: 'rovinato' | 'versione-nuova' | 'non-salvata' | null;
 };
+/** Quanto è tranquillo toglierlo: si ricrea da solo, va guardato, è dell'utente, non si tocca. */
+export type Livello = 'verde' | 'giallo' | 'rosso' | 'bloccato';
 export type VoceVista = {
   /** Manca se la voce non si può aprire né indicare. */
   id: number | null;
@@ -78,11 +80,29 @@ export type VoceVista = {
   soloCloud: number;
   modificata: number | null;
   lettura: 'completa' | 'in-parte' | 'chiusa' | 'protetta' | 'solo-cloud' | null;
+  /** Manca se dentro ci sono voci di livello diverso. */
+  livello: Livello | null;
+  /** Byte che si ricreano da soli, tra quelli che pesa. */
+  verdi: number;
+  /** Byte da controllare uno per uno. */
+  gialli: number;
   elementi: number;
   haFigli: boolean;
   figli: VoceVista[];
 };
 export type Ramo = { strada: { id: number; chiave: string | null; nome: string }[]; nodo: VoceVista };
+export type Pulizia = {
+  /** Secondi dal 1970. Va rimandato insieme alle voci scelte: i loro numeri valgono solo per questa analisi. */
+  analisi: number;
+  /** L'ha fatta una Orbita che non segnava tutte le date. */
+  incompleta: boolean;
+  regole: { nome: string; chi: string; seTolgo: string; livello: 'verde' | 'giallo' }[];
+  /** Dalla più pesante. `nome` manca se basta quello della regola. */
+  voci: { id: number; regola: number; nome: string | null; via: string; peso: number; modificata: number }[];
+};
+export type Salto = { perche: 'app-aperta'; app: string } | { perche: 'cambiato' | 'sparito' | 'sincronizzato' | 'vietato' | 'in-uso' | 'senza-permesso' };
+/** Cosa succederebbe a una voce togliendola adesso. */
+export type VoceAnteprima = { id: number; peso: number; libera: number; trattenuti: number; salto: Salto | null };
 export type Scansione = Omit<Avanzamento, 'dove' | 'gruppi'> & { logica: number; soloCloud: number; riservate: number; ms: number; annullata: boolean; lettore: string; thread: number };
 export type Passo = [nome: string, ms: number];
 /** Quello che il motore ha tenuto da parte mentre la finestra era chiusa. */
@@ -102,6 +122,9 @@ export const pronta = () => {
 };
 export const situazione = () => invoke<Situazione>('situazione');
 export const ramo = (id: number, strati: number) => invoke<Ramo>('ramo', { id, strati });
+export const pulizia = () => invoke<Pulizia | null>('pulizia');
+/** Riguarda sul disco le voci scelte, senza toccarle. Risponde `null` se è stata annullata. */
+export const anteprima = (analisi: number, scelti: number[]) => invoke<VoceAnteprima[] | null>('anteprima', { analisi, scelti });
 export const via = (id: number) => invoke<string | null>('via', { id });
 export const computer = () => invoke<Computer>('computer');
 export const consumi = () => invoke<Consumi>('consumi');
