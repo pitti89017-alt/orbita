@@ -23,6 +23,14 @@ test('l’interruttore dice com’è, e si riavvia solo se c’è qualcosa di pr
   expect(pronta).not.toContain('Controlla adesso');
 });
 
+test('da spenta si scarica solo premendo il pulsante che lo dice, e dopo due volte si può riprovare', () => {
+  const trovata = foglio({ daSola: false, passo: { fa: 'trovata', nuova: '0.4.0' } });
+  expect(trovata).toContain('Scarica la 0.4.0');
+  expect(trovata).not.toContain('Controlla adesso');
+  expect(foglio({ passo: { fa: 'non-riuscito', perche: 'smesso' } })).toContain('>Riprova<');
+  expect(foglio({ passo: { fa: 'non-riuscito', perche: 'rete' } })).toContain('Controlla adesso');
+});
+
 test('una copia che non si aggiorna non promette niente', () => {
   const t = foglio({ passo: { fa: 'assente' } });
   expect(t).not.toContain('switch');

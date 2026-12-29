@@ -26,7 +26,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System};
-use tauri::{AppHandle, Manager, RunEvent, State, WebviewWindowBuilder, async_runtime::spawn_blocking, ipc::Channel};
+use tauri::{AppHandle, Manager, RunEvent, State, WebviewWindowBuilder, async_runtime::{self, spawn_blocking}, ipc::Channel};
 
 const FINESTRA: &str = "orbita";
 /// A finestra chiusa: prima si lascia assestare il sistema, poi si misura.
@@ -361,22 +361,28 @@ fn aggiornamenti(a: State<'_, Aggiornatore>, canale: Channel<Visto>) {
 }
 
 #[tauri::command]
-fn aggiorna_da_sola(a: State<'_, Aggiornatore>, si: bool) -> Result<(), String> {
-    a.da_sola(si)
+fn aggiorna_da_sola(app: AppHandle, si: bool) -> Result<(), String> {
+    app.state::<Aggiornatore>().da_sola(si)?;
+    if si {
+        // Chi la riaccende non aspetta il prossimo giro.
+        async_runtime::spawn(async move { app.state::<Aggiornatore>().cerca(&app, false).await });
+    }
+    Ok(())
 }
 
+/// `voluta`: chi usa Orbita ha chiesto proprio di scaricarla, anche se non si aggiorna da sola.
 #[tauri::command]
-async fn cerca_aggiornamenti(app: AppHandle) {
-    app.state::<Aggiornatore>().cerca(&app).await;
+async fn cerca_aggiornamenti(app: AppHandle, voluta: bool) {
+    app.state::<Aggiornatore>().cerca(&app, voluta).await;
 }
 
 /// Chiude l'app, installa la versione nuova e la riapre. Non mentre si lavora sui file.
 #[tauri::command]
 fn aggiorna_adesso(app: AppHandle) -> Result<(), String> {
     if apri(&app.state::<Stato>().scansione).is_some() {
-        return Err("Orbita sta lavorando. Aspetta che finisca, oppure chiudila: si aggiorna lo stesso.".into());
+        return Err("Orbita sta lavorando. Aspetta che finisca, poi riprova.".into());
     }
-    if app.state::<Aggiornatore>().riaprendo() {
+    if app.state::<Aggiornatore>().riaprendo()? {
         app.request_restart();
     }
     Ok(())
@@ -472,7 +478,7 @@ fn main() {
             let dati = app.path().app_local_data_dir()?;
             app.manage(Analista::nuovo(dati.join("analisi.db")));
             app.manage(Cestinaio::nuovo(dati.join("registro.db")));
-            app.manage(Aggiornatore::nuovo(&dati, app.package_info().version.to_string(), con_la_chiave));
+            app.manage(Aggiornatore::nuovo(&dati, app.package_info().version.clone(), con_la_chiave));
             mostra(app.handle())?;
             segna(app.handle(), "Finestra creata");
             if con_la_chiave {

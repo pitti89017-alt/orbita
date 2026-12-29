@@ -2166,6 +2166,7 @@ version = "0.3.1"
 dependencies = [
  "orbita-core",
  "orbita-platform",
+ "semver",
  "serde",
  "serde_json",
  "sysinfo",

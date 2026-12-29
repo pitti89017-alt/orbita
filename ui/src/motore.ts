@@ -153,8 +153,8 @@ export type Aggiornamenti = {
   daSola: boolean;
   passo:
     | { fa: 'assente' | 'fermo' | 'cerca' }
-    | { fa: 'scarica' | 'pronta'; nuova: string }
-    | { fa: 'non-riuscito'; perche: 'rete' | 'firma' | 'cartella' | 'installazione' };
+    | { fa: 'trovata' | 'scarica' | 'pronta'; nuova: string }
+    | { fa: 'non-riuscito'; perche: 'rete' | 'firma' | 'cartella' | 'installazione' | 'smesso' };
   /** Secondi dal 1970. Manca se non è ancora riuscito, da quando l'app è aperta. */
   controllato: number | null;
 };
@@ -200,8 +200,8 @@ export function seguiAggiornamenti(cambia: (a: Aggiornamenti) => void) {
   return invoke<void>('aggiornamenti', { canale });
 }
 export const aggiornaDaSola = (si: boolean) => invoke<void>('aggiorna_da_sola', { si });
-/** Cerca e, se c'è, scarica. Non installa. */
-export const cercaAggiornamenti = () => invoke<void>('cerca_aggiornamenti');
+/** Cerca e, se c'è, scarica: a interruttore spento solo se è `voluta`. Non installa. */
+export const cercaAggiornamenti = (voluta: boolean) => invoke<void>('cerca_aggiornamenti', { voluta });
 /** Chiude l'app, installa la versione già scaricata e la riapre. */
 export const aggiornaAdesso = () => invoke<void>('aggiorna_adesso');
 

@@ -36,6 +36,10 @@ function Foglio({ stato, chiudi }: { stato: motore.Aggiornamenti; chiudi: () => 
     foglio.current?.showModal();
     foglio.current?.querySelector('h2')?.focus();
   }, []);
+  // Un pulsante che lascia il posto a un altro si porta via il fuoco: chi usa la tastiera riparte dal titolo.
+  useEffect(() => {
+    if (!foglio.current?.contains(document.activeElement)) foglio.current?.querySelector('h2')?.focus();
+  }, [stato.passo.fa]);
   const prova = (cosa: Promise<void>) => {
     setErrore(null);
     cosa.catch(e => setErrore(String(e)));
@@ -46,16 +50,17 @@ function Foglio({ stato, chiudi }: { stato: motore.Aggiornamenti; chiudi: () => 
         stato={stato}
         errore={errore}
         daSola={si => prova(motore.aggiornaDaSola(si))}
-        cerca={() => prova(motore.cercaAggiornamenti())}
+        cerca={voluta => prova(motore.cercaAggiornamenti(voluta))}
         adesso={() => prova(motore.aggiornaAdesso())}
       />
     </dialog>
   );
 }
 
-type Props = { stato: motore.Aggiornamenti; errore: string | null; daSola: (si: boolean) => void; cerca: () => void; adesso: () => void };
+type Props = { stato: motore.Aggiornamenti; errore: string | null; daSola: (si: boolean) => void; cerca: (voluta: boolean) => void; adesso: () => void };
 export function Dentro({ stato, errore, daSola, cerca, adesso }: Props) {
-  const { fa } = stato.passo;
+  const { passo } = stato;
+  const { fa } = passo;
   const occupata = fa === 'cerca' || fa === 'scarica';
   return (
     <>
@@ -72,8 +77,11 @@ export function Dentro({ stato, errore, daSola, cerca, adesso }: Props) {
       {errore && <p role="alert">{errore}</p>}
       <div className="mt-2 flex flex-none flex-wrap items-center justify-end gap-2">
         <form method="dialog"><button className="bottone">Chiudi</button></form>
-        {fa === 'pronta' ? <button type="button" className="bottone-primo" onClick={adesso}>Riavvia e aggiorna</button>
-          : fa !== 'assente' && <button type="button" className="bottone" aria-disabled={occupata} onClick={() => occupata || cerca()}>Controlla adesso</button>}
+        {/* Le chiavi: chi preme due volte «Controlla adesso» non deve ritrovarsi a premere «Riavvia». */}
+        {fa === 'pronta' ? <button key="riavvia" type="button" className="bottone-primo" onClick={adesso}>Riavvia e aggiorna</button>
+          : fa === 'trovata' ? <button key="scarica" type="button" className="bottone-primo" onClick={() => cerca(true)}>Scarica la {passo.nuova}</button>
+          : fa === 'non-riuscito' && passo.perche === 'smesso' ? <button key="riprova" type="button" className="bottone" onClick={() => cerca(true)}>Riprova</button>
+          : fa !== 'assente' && <button key="controlla" type="button" className="bottone" aria-disabled={occupata} onClick={() => occupata || cerca(false)}>Controlla adesso</button>}
       </div>
     </>
   );
