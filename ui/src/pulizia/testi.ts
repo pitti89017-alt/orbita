@@ -134,11 +134,11 @@ const MOTIVI: Record<Exclude<Salto['perche'], 'app-aperta'>, string> = {
   'in-uso': 'Il sistema non dice se qualcuno lo sta usando.',
   'senza-permesso': 'Orbita non ha il permesso di toccarlo, o di guardarlo tutto.',
   occupato: 'Un programma lo sta usando: chiudilo e riprova.',
-  'non-ci-sta': 'Nel Cestino non c’è posto: il sistema eliminerebbe per sempre qualcosa. Svuotalo e riprova.',
+  'non-ci-sta': 'Il Cestino è pieno o spento: il sistema eliminerebbe per sempre qualcosa. Controllalo e riprova.',
   'non-riuscito': 'Il sistema non è riuscito a spostarlo.',
   'senza-registro': 'Orbita non riesce a scrivere il suo registro, e senza non sposta niente.',
   'senza-cestino': 'Orbita non può guardare nel Cestino.',
-  interrotto: 'Hai interrotto prima che toccasse a lui.',
+  interrotto: 'Orbita si è fermata prima di arrivarci.',
   'non-so': 'Non è chiaro com’è finita: controlla se è al suo posto o nel Cestino.',
 };
 export const perche = (s: Salto) => (s.perche === 'app-aperta' ? `${nomeVisibile(s.app)} è aperta: chiudila e riprova.` : MOTIVI[s.perche]);
@@ -148,10 +148,10 @@ const RESTA: Record<Resta, string> = {
   'senza-cartella': 'La cartella dove stava non c’è più.',
   svuotato: 'Nel Cestino non c’è più: l’ha tolto qualcun altro.',
   occupato: 'Un programma lo sta usando: chiudilo e riprova.',
-  'senza-permesso': 'Il sistema non dà a Orbita il permesso.',
+  'senza-permesso': 'Il sistema non dà a Orbita il permesso. Puoi provare tu, dal Cestino.',
   'non-riuscito': 'Il sistema non ci è riuscito.',
   'senza-registro': 'Orbita non riesce a scrivere il suo registro, e senza si ferma.',
-  interrotto: 'Hai interrotto prima che toccasse a lui.',
+  interrotto: 'Orbita si è fermata prima di arrivarci.',
 };
 export const percheResta = (r: Resta) => RESTA[r];
 

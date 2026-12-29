@@ -52,6 +52,9 @@ jobs:
         working-directory: ui
         run: npm ci && npm test && npm run build
       - name: Test del motore e dell'app
+        # Qui, e solo qui, si prova anche il Cestino vero.
+        env:
+          ORBITA_CESTINO_VERO: 1
         run: cargo test --workspace --locked --no-fail-fast
       - name: Avvisi
         run: cargo clippy --workspace --all-targets --locked -- -D warnings

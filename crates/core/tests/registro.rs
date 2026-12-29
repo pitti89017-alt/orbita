@@ -206,3 +206,41 @@ fn quello_che_succede_fuori_da_orbita_si_scopre() {
     assert_eq!(stati, [("svuotato", Stato::Svuotato), ("rimesso a mano", Stato::Rimesso), ("ha cambiato nome", Stato::NelCestino), ("svuotato e rifatto", Stato::Svuotato), ("ancora lì", Stato::NelCestino)]);
     assert_eq!(voci[2].dove, Some(b.radice.join("Cestino/altro nome")));
 }
+
+/// Su Mac basta togliere a Orbita il permesso: da lì in poi il Cestino sembra vuoto.
+#[test]
+fn se_il_cestino_non_si_lascia_guardare_resta_scritto_quello_che_si_sapeva() {
+    let b = Banco::nuovo(Sistema::Macos);
+    let cestino = CestinoDiProva::nuovo(b.radice.join("Cestino"));
+    let mut r = Registro::apri(&b.radice.join("registro.db")).unwrap();
+    let op = r.comincia(1).unwrap();
+    for (nome, stato) in [("una", Stato::NelCestino), ("due", Stato::Elimino), ("tre", Stato::Previsto)] {
+        let via = b.file(&format!("{{cache}}/{nome}/x"), MB).parent().unwrap().to_path_buf();
+        let v = r.annota(op, &nuova(&via, None), 2).unwrap();
+        let dove = cestino.sposta(&via).unwrap();
+        r.segna(v, stato, (stato != Stato::Previsto).then_some(dove.as_path()), 3).unwrap();
+    }
+    let prima = r.operazioni().unwrap();
+    fs::rename(&cestino.dove, b.radice.join("chiuso")).unwrap();
+    r.riconcilia(&cestino, 9).unwrap();
+    assert_eq!(r.operazioni().unwrap(), prima);
+    // Quando si può guardare di nuovo, si capisce tutto.
+    fs::rename(b.radice.join("chiuso"), &cestino.dove).unwrap();
+    r.riconcilia(&cestino, 9).unwrap();
+    assert_eq!(r.operazioni().unwrap()[0].voci.iter().map(|v| v.stato).collect::<Vec<_>>(), [Stato::NelCestino, Stato::Elimino, Stato::NelCestino]);
+}
+
+#[test]
+fn quello_che_restava_di_un_eliminazione_si_puo_rimettere_a_mano() {
+    let b = Banco::nuovo(Sistema::Macos);
+    let cestino = CestinoDiProva::nuovo(b.radice.join("Cestino"));
+    let mut r = Registro::apri(&b.radice.join("registro.db")).unwrap();
+    let op = r.comincia(1).unwrap();
+    let via = b.file("{cache}/una/x", MB).parent().unwrap().to_path_buf();
+    let v = r.annota(op, &nuova(&via, None), 2).unwrap();
+    let dove = cestino.sposta(&via).unwrap();
+    r.segna(v, Stato::Elimino, Some(&dove), 3).unwrap();
+    fs::rename(&dove, &via).unwrap();
+    r.riconcilia(&cestino, 9).unwrap();
+    assert_eq!(unica(&r).stato, Stato::Rimesso, "è lì: non è stata eliminata per sempre");
+}

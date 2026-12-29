@@ -80,6 +80,8 @@ pub fn rimetti(operazione: u64, cestino: &dyn Cestino, registro: &mut Registro, 
             return (Ritorno::Resta(resta), true);
         }
         let esito = match cestino.rimetti(dove, &v.via) {
+            // Il sistema ha detto di sì, ma nel Cestino c'è ancora.
+            Ok(()) if e_ancora_lei(cestino, v, dove).is_ok() => Ritorno::Resta(Resta::NonRiuscito),
             Ok(()) => Ritorno::Fatto,
             // Il sistema ha detto di no, ma conta dov'è.
             Err(_) if matches!(chi_c_e(&v.via), Ok(Some(chi)) if chi == v.id) => Ritorno::Fatto,
@@ -111,12 +113,17 @@ pub fn elimina(operazione: u64, cestino: &dyn Cestino, registro: &mut Registro, 
         if registro.segna(v.numero, Stato::Elimino, Some(dove), quando).is_err() {
             return (Ritorno::Resta(Resta::SenzaRegistro), false);
         }
-        let (esito, stato, dove) = match cestino.elimina(dove) {
-            Ok(()) => (Ritorno::Fatto, Stato::Eliminato, None),
-            Err(_) if matches!(cestino.chi(dove), Ok(None)) => (Ritorno::Fatto, Stato::Eliminato, None),
+        // Conta se c'è ancora, più di quello che ha risposto il sistema.
+        let esito = match (cestino.elimina(dove), cestino.chi(dove)) {
+            (Ok(()), Ok(Some(chi))) if chi == v.id => Ritorno::Resta(Resta::NonRiuscito),
+            (Ok(()), _) | (Err(_), Ok(None)) => Ritorno::Fatto,
+            (Err(no), _) => Ritorno::Resta(resta(no)),
+        };
+        let (stato, dove) = match esito {
+            Ritorno::Fatto => (Stato::Eliminato, None),
             // Un file solo o c'è o non c'è: questo è ancora intero.
-            Err(no) if !v.cartella && v.stato == Stato::NelCestino => (Ritorno::Resta(resta(no)), Stato::NelCestino, Some(dove)),
-            Err(no) => (Ritorno::Resta(resta(no)), Stato::Elimino, Some(dove)),
+            _ if !v.cartella && v.stato == Stato::NelCestino => (Stato::NelCestino, Some(dove)),
+            _ => (Stato::Elimino, Some(dove)),
         };
         (esito, registro.segna(v.numero, stato, dove.map(|d| d.as_path()), quando).is_ok())
     });
@@ -157,6 +164,8 @@ fn una_per_una(voci: Vec<VoceRegistro>, controllo: &Controllo, avanza: &dyn Fn(u
 fn e_ancora_lei(cestino: &dyn Cestino, v: &VoceRegistro, dove: &Path) -> Result<(), Resta> {
     match cestino.chi(dove) {
         Ok(Some(chi)) if chi == v.id => Ok(()),
+        // Un Cestino che non si lascia guardare sembra vuoto.
+        Ok(_) if cestino.pronto().is_err() => Err(Resta::SenzaPermesso),
         Ok(_) => Err(Resta::Svuotato),
         Err(_) => Err(Resta::SenzaPermesso),
     }

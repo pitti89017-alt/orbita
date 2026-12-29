@@ -180,6 +180,10 @@ impl Registro {
 
     /// Guarda dov'è davvero quello che secondo il registro è in giro: dopo un'interruzione, o se qualcuno ha usato il Cestino da fuori.
     pub fn riconcilia(&mut self, cestino: &dyn Cestino, quando: i64) -> Result<(), Guasto> {
+        // Un Cestino che non si lascia guardare sembra vuoto: non si sa niente di nuovo.
+        if cestino.pronto().is_err() {
+            return Ok(());
+        }
         let in_giro = self.voci("stato IN (?, ?, ?)", [Stato::Previsto, Stato::NelCestino, Stato::Elimino].map(stato_in_numero))?;
         for v in in_giro {
             // Se una cartella non si lascia guardare non si sa niente di nuovo: resta scritto quello che c'era.
@@ -192,14 +196,14 @@ impl Registro {
             };
             let stato = match (v.stato, dove.is_some()) {
                 (Stato::Elimino, true) => Stato::Elimino,
-                (Stato::Elimino, false) => Stato::Eliminato,
                 (_, true) => Stato::NelCestino,
                 (Stato::Previsto, false) if a_posto => {
                     self.salta(v.numero, "interrotto", None, quando)?;
                     continue;
                 }
-                (Stato::Previsto, false) => Stato::NonSo,
                 (_, false) if a_posto => Stato::Rimesso,
+                (Stato::Previsto, false) => Stato::NonSo,
+                (Stato::Elimino, false) => Stato::Eliminato,
                 _ => Stato::Svuotato,
             };
             if (stato, &dove) != (v.stato, &v.dove) {

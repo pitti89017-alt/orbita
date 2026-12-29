@@ -4,7 +4,7 @@ mod comune;
 mod occupa;
 
 use comune::{
-    MB,
+    CestinoDiProva, MB,
     computer::link,
     impronta, progetto,
     prova::{Prova, cache},
@@ -14,11 +14,11 @@ use orbita_core::{
     Guasto,
     pulizia::{Esito, Resta, Ritorno, Stato, VoceTornata, chi_c_e, elimina, rimetti},
 };
-use orbita_platform::Rifiuto;
+use orbita_platform::{Cestino, IdFile, Rifiuto};
 use std::{
     cell::Cell,
-    fs,
-    path::Path,
+    fs, io,
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
         atomic::{AtomicUsize, Ordering::SeqCst},
@@ -326,4 +326,52 @@ fn si_dice_a_che_punto_si_e() {
     let fatte = Arc::new(AtomicUsize::new(0));
     rimetti(op, &p.cestino, &mut p.registro, &p.controllo, 9, &|n| assert_eq!(fatte.fetch_add(1, SeqCst) + 1, n)).unwrap();
     assert_eq!(fatte.load(SeqCst), 3);
+}
+
+/// Dice sempre di sì, ma non rimette a posto niente.
+struct Bugiardo<'a>(&'a CestinoDiProva);
+
+impl Cestino for Bugiardo<'_> {
+    fn pronto(&self) -> Result<(), Rifiuto> {
+        self.0.pronto()
+    }
+    fn sposta(&self, via: &Path) -> Result<PathBuf, Rifiuto> {
+        self.0.sposta(via)
+    }
+    fn rimetti(&self, _: &Path, _: &Path) -> Result<(), Rifiuto> {
+        Ok(())
+    }
+    fn elimina(&self, _: &Path) -> Result<(), Rifiuto> {
+        Ok(())
+    }
+    fn chi(&self, dove: &Path) -> io::Result<Option<IdFile>> {
+        self.0.chi(dove)
+    }
+    fn cerca(&self, id: IdFile, via: &Path) -> Option<PathBuf> {
+        self.0.cerca(id, via)
+    }
+}
+
+#[test]
+fn un_si_del_sistema_si_controlla() {
+    let mut p = Prova::nuova(cache(&["una"]));
+    let op = sposta(&mut p, &["{cache}/una"]);
+    let r = rimetti(op, &Bugiardo(&p.cestino), &mut p.registro, &p.controllo, 9, &|_| ()).unwrap();
+    assert_eq!(esiti(&r), [Ritorno::Resta(Resta::NonRiuscito)]);
+    assert_eq!(p.stati(), [Stato::NelCestino]);
+    let e = elimina(op, &Bugiardo(&p.cestino), &mut p.registro, &p.controllo, 9, &|| None, &|_| ()).unwrap();
+    assert_eq!(esiti(&e.voci), [Ritorno::Resta(Resta::NonRiuscito)]);
+    assert_eq!(p.stati(), [Stato::Elimino], "nel Cestino c'è ancora");
+}
+
+#[test]
+fn se_il_cestino_non_si_lascia_guardare_non_si_dice_che_e_vuoto() {
+    let mut p = Prova::nuova(cache(&["una"]));
+    let op = sposta(&mut p, &["{cache}/una"]);
+    let chiuso = p.s.b.radice.join("chiuso");
+    fs::rename(&p.cestino.dove, &chiuso).unwrap();
+    assert_eq!(torna(&mut p, op), [Ritorno::Resta(Resta::SenzaPermesso)]);
+    assert_eq!(butta(&mut p, op), [Ritorno::Resta(Resta::SenzaPermesso)]);
+    fs::rename(&chiuso, &p.cestino.dove).unwrap();
+    assert_eq!(torna(&mut p, op), [Ritorno::Fatto]);
 }

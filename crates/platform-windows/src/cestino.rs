@@ -95,6 +95,10 @@ impl Cestino for CestinoDiSistema {
             }
             Ok(())
         })?;
+        // La shell può rispondere di sì anche senza aver fatto niente. La scheda serve finché lui è qui: senza, Esplora file non lo mostra.
+        if fs::symlink_metadata(dove).is_ok() {
+            return Err(Rifiuto::Altro(io::Error::other("la shell non l'ha spostato")));
+        }
         togli_scheda(dove);
         Ok(())
     }
