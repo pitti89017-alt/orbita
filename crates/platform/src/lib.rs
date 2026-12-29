@@ -54,7 +54,8 @@ pub struct Voce {
     pub nomi: u32,
     /// Il contenuto non è sul computer: aprirlo lo scaricherebbe.
     pub solo_cloud: bool,
-    /// Un programma la tiene uguale su più computer. Lo dice solo Windows: altrove è sempre falso.
+    /// Un programma la tiene uguale su più computer. Si vede solo su Windows, e solo leggendo la cartella che la contiene:
+    /// aperta da sola, Windows nasconde il segno. Di un percorso lo dice `sincronizzato`.
     pub sincronizzata: bool,
     /// Copie con lo stesso codice, sullo stesso volume, occupano lo spazio una volta sola.
     pub clone: Option<u64>,

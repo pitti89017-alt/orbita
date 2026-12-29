@@ -206,7 +206,7 @@ impl Protetti {
             Err(e) => return Err(Divieto::NonSiLegge(e.kind())),
         };
         let zona = pezzi(&g.via).map_or(Zona::Chiusa(Divieto::NonPermesso), |p| self.nomi.zona(&p));
-        if g.voce.solo_cloud || g.voce.sincronizzata || matches!(zona, Zona::Chiusa(Divieto::Sincronizzato)) {
+        if g.voce.solo_cloud || matches!(zona, Zona::Chiusa(Divieto::Sincronizzato)) {
             return Err(Divieto::Sincronizzato);
         }
         let id = g.voce.id.ok_or(Divieto::NonPermesso)?;

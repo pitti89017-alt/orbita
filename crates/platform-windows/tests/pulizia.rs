@@ -106,7 +106,6 @@ fn una_cartella_sincronizzata_si_riconosce() {
     for l in [&LettorePreciso as &dyn Lettore, &LettoreBlocco] {
         assert_eq!(segnate(voci(l, &radice)), ["nuvola"], "{}", l.nome());
     }
-    assert!(guarda(&radice.join("nuvola")).unwrap().unwrap().voce.sincronizzata);
     // SAFETY: il percorso finisce con zero.
     assert_eq!(unsafe { CfUnregisterSyncRoot(nuvola.as_ptr()) }, 0);
     assert_eq!(chiedi(&["nuvola"]), [Ok(false)]);
