@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Aggiornamenti } from './aggiornamenti/Aggiornamenti';
 import { useAnalisi } from './disco/analisi';
 import { Disco } from './disco/Disco';
 import { Grandi } from './grandi/Grandi';
@@ -74,8 +75,9 @@ export function App() {
         <Sezione nome="File grandi" icona="grandi" piena="grandiPieno" qui={pagina === 'grandi'} vai={() => setPagina('grandi')} />
         <Sezione nome="Registro" icona="registro" piena="registroPieno" qui={pagina === 'registro'} vai={() => setPagina('registro')} accanto={registro.nelCestino ? peso(registro.nelCestino) : ''} cosa="nel Cestino" />
         <Sezione nome="Prove tecniche" icona="prove" piena="provePieno" qui={pagina === 'prove'} vai={() => setPagina('prove')} ferma={!!stato.corsa} />
+        <div className="mt-auto px-2.5 max-[999px]:px-0">
         {s && (
-          <div className="mt-auto grid gap-px px-2.5 tabular-nums max-[999px]:sr-only">
+          <div className="grid gap-px tabular-nums max-[999px]:sr-only">
             <div role="img" aria-label={`${peso(s.usati)} usati su ${peso(s.capienza)}`} className="mb-[9px] h-[3px] rounded-[2px] bg-metro">
               <i className="block h-full rounded-[2px] bg-testo" style={{ width: `${(s.usati / s.capienza) * 100}%` }} />
             </div>
@@ -83,6 +85,8 @@ export function App() {
             <span className="text-[13px] text-tenue">su {peso(s.capienza)}</span>
           </div>
         )}
+        <Aggiornamenti />
+        </div>
       </nav>
       <main className="corpo mt-2.5 mr-2.5 mb-2.5 flex min-h-0 min-w-0 flex-col overflow-hidden">
         {pagina === 'disco' ? <Disco stato={stato} pulizia={pulizia} nelCestino={registro.nelCestino} inPulizia={porta('pulizia')} inRegistro={porta('registro')} />

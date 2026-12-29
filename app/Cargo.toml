@@ -13,9 +13,12 @@ orbita-platform.workspace = true
 serde.workspace = true
 sysinfo.workspace = true
 tauri = { version = "2.13.1", features = [] }
+# L'unico pezzo di Orbita che usa la rete.
+tauri-plugin-updater = "2.14.1"
 
 [dev-dependencies]
 serde_json = "1"
+tauri = { version = "2.13.1", features = ["test"] }
 tempfile.workspace = true
 
 [lints]

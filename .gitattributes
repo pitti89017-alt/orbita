@@ -1,0 +1,3 @@
+# Gli script girano anche su Windows, e le firme valgono byte per byte.
+*.sh text eol=lf
+app/prove/aggiornamenti/* -text

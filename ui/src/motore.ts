@@ -147,6 +147,17 @@ export type Grandi = {
   voci: { id: number; nome: string; via: string; peso: number; modificata: number }[];
   sincronizzati: [quanti: number, peso: number];
 };
+/** Come vanno gli aggiornamenti: l'unica cosa per cui Orbita usa la rete. */
+export type Aggiornamenti = {
+  versione: string;
+  daSola: boolean;
+  passo:
+    | { fa: 'assente' | 'fermo' | 'cerca' }
+    | { fa: 'scarica' | 'pronta'; nuova: string }
+    | { fa: 'non-riuscito'; perche: 'rete' | 'firma' | 'cartella' | 'installazione' };
+  /** Secondi dal 1970. Manca se non è ancora riuscito, da quando l'app è aperta. */
+  controllato: number | null;
+};
 export type Scansione = Omit<Avanzamento, 'dove' | 'gruppi'> & { logica: number; soloCloud: number; riservate: number; ms: number; annullata: boolean; lettore: string; thread: number };
 export type Passo = [nome: string, ms: number];
 /** Quello che il motore ha tenuto da parte mentre la finestra era chiusa. */
@@ -181,6 +192,18 @@ export const annulla = () => invoke<void>('annulla');
 export const tieni = (cosa: string) => invoke<void>('tieni', { cosa });
 /** Chiude la finestra, misura e la riapre: la pagina riparte da capo. */
 export const riposa = () => invoke<void>('riposa');
+
+/** `cambia` riceve lo stato di adesso, e poi ogni cambiamento. */
+export function seguiAggiornamenti(cambia: (a: Aggiornamenti) => void) {
+  const canale = new Channel<Aggiornamenti>();
+  canale.onmessage = cambia;
+  return invoke<void>('aggiornamenti', { canale });
+}
+export const aggiornaDaSola = (si: boolean) => invoke<void>('aggiorna_da_sola', { si });
+/** Cerca e, se c'è, scarica. Non installa. */
+export const cercaAggiornamenti = () => invoke<void>('cerca_aggiornamenti');
+/** Chiude l'app, installa la versione già scaricata e la riapre. */
+export const aggiornaAdesso = () => invoke<void>('aggiorna_adesso');
 
 /** Legge tutto il disco. Risponde `null` se è stata annullata. */
 export function analizzaDisco(avanza: (a: Avanzamento) => void) {

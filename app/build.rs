@@ -21,6 +21,10 @@ fn main() {
         "elimina",
         "registro",
         "apri_cestino",
+        "aggiornamenti",
+        "aggiorna_da_sola",
+        "cerca_aggiornamenti",
+        "aggiorna_adesso",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(comandi)).expect("configurazione di Tauri non valida");
 }

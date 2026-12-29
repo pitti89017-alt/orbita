@@ -61,6 +61,23 @@ pub fn apri_cestino() -> io::Result<()> {
     Err(io::ErrorKind::Unsupported.into())
 }
 
+/// Una versione nuova può prendere il posto di questo programma senza chiedere la password di amministratore?
+pub fn si_puo_sostituire(programma: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    return orbita_platform_macos::si_puo_sostituire(programma);
+    // Su Windows l'installatore la mette nella cartella dell'utente.
+    #[cfg(not(target_os = "macos"))]
+    programma.is_absolute()
+}
+
+/// Il computer si sta spegnendo, o l'utente sta uscendo. Dove non si sa, risponde di no.
+pub fn computer_in_spegnimento() -> bool {
+    #[cfg(windows)]
+    return orbita_platform_windows::computer_in_spegnimento();
+    #[cfg(not(windows))]
+    false
+}
+
 /// Il disco su cui sta il sistema, con i suoi volumi.
 pub fn disco_di_sistema() -> io::Result<Disco> {
     #[cfg(target_os = "macos")]
