@@ -6,7 +6,8 @@ umask 077
 [[ -n "${ORBITA_FIRMA:-}" ]] || { echo "::error::Manca la firma: va creata una volta con strumenti/crea-firma.sh"; exit 1; }
 d=$RUNNER_TEMP/firma
 mkdir -p "$d"
-printf %s "$ORBITA_FIRMA" | openssl base64 -d -A | tar -C "$d" -xf -
+# Entrandoci, e non con «tar -C»: su Windows il percorso ha le barre rovesce, e tar non lo capisce.
+printf %s "$ORBITA_FIRMA" | openssl base64 -d -A | (cd "$d" && tar -xf -)
 echo "TAURI_SIGNING_PRIVATE_KEY=$d/aggiornamenti.key" >> "$GITHUB_ENV"
 echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=" >> "$GITHUB_ENV"
 [[ "$RUNNER_OS" == macOS ]] || exit 0
