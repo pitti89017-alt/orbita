@@ -87,7 +87,8 @@ export function Foglio({ avvio, permesso, chiudi }: Props) {
     else guarda();
   }, []);
   useLayoutEffect(() => { visti.current = performance.now(); }, [p.passo]);
-  const conCalma = (e: MouseEvent) => { if (diFretta(e.detail, performance.now() - visti.current)) e.stopPropagation(); };
+  /** Solo per i pulsanti che confermano: chi vuole annullare o interrompere lo può fare subito. */
+  const conCalma = (fai: () => void) => (e: MouseEvent) => { if (!diFretta(e.detail, performance.now() - visti.current)) fai(); };
   // Il fuoco va sul titolo, che dice cosa è cambiato. Prima di eliminare per sempre va sul no.
   useEffect(() => (p.passo === 'chiedo' ? no.current : foglio.current?.querySelector('h2'))?.focus(), [p.passo]);
 
@@ -120,7 +121,7 @@ export function Foglio({ avvio, permesso, chiudi }: Props) {
           <Conferma anteprima={anteprima} nomi={nomi} prova={prova} />,
           prova ? <><p className="flex-1 basis-[200px] text-tenue">Modalità prova: Orbita non tocca nulla.</p>{chiude('Chiudi')}</>
             : niente ? chiude('Chiudi')
-            : <>{chiude('Annulla')}<button type="button" className="bottone-primo" onClick={() => void sposta(anteprima)}>Sposta nel Cestino</button></>,
+            : <>{chiude('Annulla')}<button type="button" className="bottone-primo" onClick={conCalma(() => void sposta(anteprima))}>Sposta nel Cestino</button></>,
         ];
       }
       case 'lavoro':
@@ -144,7 +145,7 @@ export function Foglio({ avvio, permesso, chiudi }: Props) {
           <ConfermaElimina voci={p.voci} />,
           <>
             <button type="button" ref={no} className="bottone" aria-describedby="foglio foglio-testo" onClick={indietro}>Annulla</button>
-            <button type="button" className="bottone-rosso" onClick={() => void elimina(p)}>Elimina per sempre</button>
+            <button type="button" className="bottone-rosso" onClick={conCalma(() => void elimina(p))}>Elimina per sempre</button>
           </>,
         ];
       case 'rimessi':
@@ -169,7 +170,7 @@ export function Foglio({ avvio, permesso, chiudi }: Props) {
       }}
     >
       {dentro}
-      <div className="mt-2 flex flex-none flex-wrap items-center justify-end gap-2" onClickCapture={conCalma}>{tasti}</div>
+      <div className="mt-2 flex flex-none flex-wrap items-center justify-end gap-2">{tasti}</div>
     </dialog>
   );
 }
