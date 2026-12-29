@@ -19,18 +19,19 @@ Dopo il ritorno contenuto, date e identità sono uguali a prima, su tutti e due 
 
 Sulle macchine di GitHub, con l'app compilata come quella da consegnare più un pilota che preme i pulsanti al posto di una persona. Il pilota sta solo su un ramo di prova. Cose di prova: un progetto fermo dal 2024 (`node_modules`, 301 file) e un filmato da 130 MB.
 
-| Passo | macOS 26.7.3 | Windows Server 2025 |
-|---|---|---|
-| Analisi, elenco e anteprima | sì | sì |
-| `node_modules` nel Cestino, poi «Rimetti a posto» | identico, con la data del progetto di prima | identico, con la data del progetto di prima |
-| Il filmato nel Cestino, poi «Elimina per sempre» dal Registro | liberati 130 MB | liberati 130 MB |
-| Prima di eliminare, il fuoco è su «Annulla» | sì | sì |
-| Alla fine il progetto è identico | sì | sì |
-| Prima analisi del disco, e quella dopo (con qualche secondo di attesa del pilota) | circa 64 s, poi 53 s | circa 281 s, poi 26 s |
+| Passo | macOS 15.8.3 | macOS 26.7.3 | Windows Server 2025 | Windows 11 ARM |
+|---|---|---|---|---|
+| Analisi, elenco e anteprima | sì | sì | sì | sì |
+| `node_modules` nel Cestino, poi «Rimetti a posto»: identico, e il progetto ha la data di prima | sì | sì | sì | sì |
+| Il filmato nel Cestino, poi «Elimina per sempre» dal Registro | liberati 130 MB | liberati 130 MB | liberati 130 MB | liberati 130 MB |
+| Alla fine il progetto è identico | sì | sì | sì | sì |
+| Prima analisi del disco, attese del pilota comprese | circa 1 min | circa 1 min | 5 min la prima volta, 6 e mezzo la seconda | circa 6 min |
 
-Il primo giro ha fatto trovare due difetti di impaginazione, poi corretti: su uno schermo di 1024×768 la finestra finiva sotto la barra di Windows, e a finestra stretta il nome delle voci non si leggeva.
+macOS 26 è del primo giro, gli altri del secondo: nel secondo GitHub non ha dato una macchina con macOS 26.
 
-Windows 11 ARM: al primo giro l'analisi non era finita dopo 400 secondi e la prova si è fermata lì. Da rifare con più tempo.
+Il primo giro ha fatto trovare due difetti di impaginazione, poi corretti e rivisti su Windows Server: su uno schermo di 1024×768 la finestra finiva sotto la barra di Windows, e a finestra stretta il nome delle voci non si leggeva. Su Windows 11 una schermata iniziale del sistema copriva l'app, quindi lì l'aspetto non è stato visto.
+
+**Windows è lento alla prima lettura.** Circa 3.000 file al secondo su Windows Server, su macchine virtuali appena accese. Rifatta subito dopo, la stessa analisi ha preso meno di mezzo minuto. Su un computer Windows vero non c'è ancora una misura.
 
 ## Computer dell'utente
 
