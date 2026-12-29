@@ -3,7 +3,7 @@ import { Icona } from '../icone';
 import { albero, inElenco, type Nodo } from '../mappa/nodo';
 import { peso } from '../misure';
 import * as motore from '../motore';
-import type { StatoPulizia } from '../pulizia/pulizia';
+import type { StatoPulizia } from '../pulizia/stato';
 import { LIVELLI } from '../pulizia/testi';
 import type { StatoAnalisi } from './analisi';
 import { aperture, clicRipetuto, type Poi } from './aperture';

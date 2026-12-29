@@ -9,7 +9,7 @@ import { useStretto } from '../stretto';
 import { Anteprima } from './Anteprima';
 import { aGruppi, cerca, quantiScelti, somma } from './elenco';
 import { Lunga } from './Lunga';
-import type { StatoPulizia } from './pulizia';
+import type { StatoPulizia } from './stato';
 import { ALTA, Riga } from './Riga';
 import { SchedaVoce } from './SchedaVoce';
 import { avvisoElenco, LIVELLI } from './testi';
@@ -54,7 +54,7 @@ export function Pulizia({ stato, pulizia, alDisco }: Props) {
         <div className="gruppo">
           {quale === 'verde' && <Tutti stato={quantiScelti(voci, scelti)} cambia={si => scegliInsieme(voci, si)} />}
           <h2 className={quale === 'verde' ? '' : 'pl-2.5'}><Icona nome={LIVELLI[quale].icona} className={`size-[18px] ${LIVELLI[quale].colore}`} />{titolo}</h2>
-          <p className="truncate">{sotto}</p>
+          <p className="min-[560px]:truncate">{sotto}</p>
           <span className={`tabular-nums ${quale === 'verde' ? 'text-luce-testo' : ''}`}>{peso(somma(voci))}</span>
         </div>
         <Lunga

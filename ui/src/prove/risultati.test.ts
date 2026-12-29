@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { PULIZIA } from '../disco/finti';
 import { righe, testo, type Risultati } from './risultati';
 
 const pieni: Risultati = {
@@ -82,4 +83,25 @@ test('le cartelle protette da macOS si dicono solo quando ci sono', () => {
 
 test('a finestra chiusa si vede quanta parte del processore è di Orbita', () => {
   expect(riga(pieni, 'Processore a finestra chiusa').nota).toBe('Di un solo nucleo, di cui 0,3% di Orbita. Appena chiusa: 1,6%, di cui 1,5% di Orbita. Limite: 1%');
+});
+
+test('per ogni regola quanti elementi e quanti GB, mai nomi né percorsi', () => {
+  const [prima, ...altre] = PULIZIA.voci;
+  const t = testo(pieni, { ...PULIZIA, voci: [prima!, ...altre, { ...prima!, id: 99, nome: 'Il diario di Anna', via: '/Users/anna/diario', peso: 0.5e9 }] });
+  expect(t.slice(t.indexOf('Pulizia'))).toBe(
+    [
+      'Pulizia: 4 elementi, 6,1 GB, di cui 4,0 GB si ricreano da soli',
+      'Cache di Chrome, si ricrea da solo: 2 elementi, 3,6 GB',
+      'Pacchetti di un progetto, da controllare: 1 elemento, 2,1 GB',
+      'File temporanei, si ricrea da solo: 1 elemento, 400 MB',
+    ].join('\n'),
+  );
+  for (const segreto of ['anna', 'Anna', 'diario', 'negozio', '/']) expect(t.slice(t.indexOf('Pulizia'))).not.toContain(segreto);
+});
+
+test('senza elenco si dice perché', () => {
+  expect(testo(pieni, null)).toContain('Pulizia: nessuna analisi');
+  expect(testo(pieni)).toContain('Pulizia: elenco non letto');
+  expect(testo(pieni, { ...PULIZIA, voci: [] })).toContain('Pulizia: niente da togliere');
+  expect(testo(pieni, { ...PULIZIA, incompleta: true })).toContain('Attenzione: analisi di una versione precedente, nell’elenco può mancare qualcosa');
 });

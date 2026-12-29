@@ -5,7 +5,7 @@ import { Icona, type NomeIcona } from './icone';
 import { peso } from './misure';
 import * as motore from './motore';
 import { Pulizia } from './pulizia/Pulizia';
-import { usePulizia } from './pulizia/pulizia';
+import { usePulizia } from './pulizia/stato';
 
 // Le prove servono di rado: si caricano solo quando si aprono.
 const Prove = lazy(() => import('./prove/Prove'));

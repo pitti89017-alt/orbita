@@ -1,5 +1,8 @@
 import { durata, type Fluidita, peso } from '../misure';
-import type { Computer, Consumi, Passo, Scansione } from '../motore';
+import { quanti } from '../disco/testi';
+import type { Computer, Consumi, Passo, Pulizia, Scansione } from '../motore';
+import { somma } from '../pulizia/elenco';
+import { LIVELLI } from '../pulizia/testi';
 
 export type Risultati = {
   computer: Computer | null;
@@ -61,8 +64,21 @@ const chiLavora = (quando: string, { risvegli, fili }: Consumi) =>
     ? []
     : [`${quando}: ${cifra(risvegli)} risvegli al secondo, ${fili.length ? `lavorano ${fili.map(([nome, cpu]) => `${nome} ${cifra(cpu)}%`).join(', ')}` : 'non lavora nessuna parte di Orbita'}`];
 
-/** Il riassunto da incollare. Non contiene nomi di file, cartelle o persone. */
-export function testo(r: Risultati): string {
+/** Quanto propone ogni regola, dalla più pesante. Si leggono solo i nomi delle regole: quelli delle voci sono di chi usa il computer. */
+function perRegola(p: Pulizia | null | undefined): string[] {
+  if (!p) return [`Pulizia: ${p === null ? 'nessuna analisi' : 'elenco non letto'}`];
+  const gruppi = p.regole.map((r, i) => ({ ...r, voci: p.voci.filter(v => v.regola === i) })).filter(g => g.voci.length);
+  const elementi = (voci: { peso: number }[]) => `${quanti(voci.length, 'elemento', 'elementi')}, ${peso(somma(voci))}`;
+  const verdi = gruppi.filter(g => g.livello === 'verde').flatMap(g => g.voci);
+  return [
+    `Pulizia: ${p.voci.length ? `${elementi(p.voci)}, di cui ${peso(somma(verdi))} si ricreano da soli` : 'niente da togliere'}`,
+    ...(p.incompleta ? ['Attenzione: analisi di una versione precedente, nell’elenco può mancare qualcosa'] : []),
+    ...gruppi.sort((a, b) => somma(b.voci) - somma(a.voci)).map(g => `${g.nome}, ${LIVELLI[g.livello].nome.toLowerCase()}: ${elementi(g.voci)}`),
+  ];
+}
+
+/** Il riassunto da incollare. Non contiene nomi di file, cartelle o persone. `pulizia`: `null` se non c'è ancora un'analisi. */
+export function testo(r: Risultati, pulizia?: Pulizia | null): string {
   const c = r.computer;
   return [
     `Orbita ${c?.versione ?? ''}, prove tecniche`.trim(),
@@ -76,5 +92,7 @@ export function testo(r: Risultati): string {
     ...(r.riposo.length ? chiLavora('A riposo', r.riposo.at(-1)!) : []),
     ...r.scansioni.slice(0, 1).map(s => `Lettura ${s.lettore}, ${s.thread} thread, ${intero(s.soloCloud)} file solo nel cloud`),
     ...(r.aperta?.stima ? ['La memoria della finestra è una stima: macOS non dice a quale app appartengono quei processi'] : []),
+    '',
+    ...perRegola(pulizia),
   ].join('\n');
 }
