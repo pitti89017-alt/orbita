@@ -88,10 +88,17 @@ fn abbandona(scansione: &Mutex<Option<Arc<Controllo>>>) {
     }
 }
 
+/// La prima pagina non trova letture di altre: se ce n'è una, l'ha appena chiesta chi la guarda.
+fn pagina_nuova(avvio_ms: &Mutex<Option<u64>>, scansione: &Mutex<Option<Arc<Controllo>>>) {
+    if apri(avvio_ms).is_some() {
+        abbandona(scansione);
+    }
+}
+
 /// La pagina è sullo schermo.
 #[tauri::command]
 fn pronta(s: State<'_, Stato>, passi: Vec<(String, f64)>) -> Pronta {
-    abbandona(&s.scansione);
+    pagina_nuova(&s.avvio_ms, &s.scansione);
     let avvio_ms = s.arrivo(&s.avvio_ms, "pronta", passi);
     Pronta {
         avvio_ms: Some(avvio_ms),
@@ -378,5 +385,18 @@ mod prove {
         let e = analizza(d.path(), lettore_del_sistema(), 1, &controllo, &Progresso::default()).unwrap();
         assert!(e.annullata);
         abbandona(&Mutex::new(None));
+    }
+
+    #[test]
+    fn la_prima_pagina_non_ferma_l_analisi_appena_chiesta() {
+        let d = tempfile::tempdir().unwrap();
+        let annullata = |avvio: Option<u64>| {
+            let controllo = Arc::new(Controllo::default());
+            pagina_nuova(&Mutex::new(avvio), &Mutex::new(Some(controllo.clone())));
+            analizza(d.path(), lettore_del_sistema(), 1, &controllo, &Progresso::default()).unwrap().annullata
+        };
+        // Chi clicca «Analizza» un attimo prima che la pagina dica di essere pronta non perde l'analisi.
+        assert!(!annullata(None));
+        assert!(annullata(Some(900)));
     }
 }
