@@ -51,6 +51,9 @@ jobs:
       - name: Interfaccia
         working-directory: ui
         run: npm ci && npm test && npm run build
+      - name: Script del rilascio
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y -q minisign && .github/prove.sh
       - name: Test del motore e dell'app
         # Qui, e solo qui, si prova anche il Cestino vero.
         env:
@@ -58,6 +61,10 @@ jobs:
         run: cargo test --workspace --locked --no-fail-fast
       - name: Avvisi
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # Le versioni pubblicate hanno in più la configurazione degli aggiornamenti: meglio sapere qui se non si compilano.
+      - name: Come una versione pubblicata
+        if: runner.os == 'Linux'
+        run: TAURI_CONFIG=$(jq -c '.plugins.updater.pubkey = "prova"' app/rilascio.conf.json) cargo clippy -p orbita-app --locked -- -D warnings
 
       - name: App
         run: ui/node_modules/.bin/tauri build ${{ matrix.pacchetto && format('--bundles {0}', matrix.pacchetto) || '--no-bundle' }} -- --locked

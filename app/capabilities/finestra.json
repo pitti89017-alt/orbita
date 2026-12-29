@@ -22,6 +22,10 @@
     "allow-rimetti",
     "allow-elimina",
     "allow-registro",
-    "allow-apri-cestino"
+    "allow-apri-cestino",
+    "allow-aggiornamenti",
+    "allow-aggiorna-da-sola",
+    "allow-cerca-aggiornamenti",
+    "allow-aggiorna-adesso"
   ]
 }

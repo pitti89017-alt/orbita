@@ -1,11 +1,13 @@
 //! Orbita. Legge il disco e mostra dove va lo spazio. Sposta nel Cestino solo quello che è stato scelto e confermato, ed elimina per sempre solo quello che ci ha messo lei.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod aggiornamenti;
 mod analisi;
 mod cestino;
 mod consumi;
 mod pulizia;
 
+use aggiornamenti::{Aggiornatore, Visto};
 use analisi::{Analista, AnalisiVista, Avanzamento, Situazione, con_avanzamento};
 use cestino::{Cestinaio, Fatte, RegistroVisto, Tornate};
 use consumi::Consumi;
@@ -24,7 +26,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System};
-use tauri::{AppHandle, Manager, RunEvent, State, WebviewWindowBuilder, async_runtime::spawn_blocking, ipc::Channel};
+use tauri::{AppHandle, Manager, RunEvent, State, WebviewWindowBuilder, async_runtime::{self, spawn_blocking}, ipc::Channel};
 
 const FINESTRA: &str = "orbita";
 /// A finestra chiusa: prima si lascia assestare il sistema, poi si misura.
@@ -92,13 +94,17 @@ fn abbandona(scansione: &Mutex<Option<Arc<Controllo>>>) {
     }
 }
 
-/// Si esce: ferma quello che c'è in corso, e aspetta che sia fermo davvero.
-fn aspetta(scansione: &Mutex<Option<Arc<Controllo>>>, al_massimo: Duration) {
+/// Si esce: ferma quello che c'è in corso, e aspetta che sia fermo davvero. Falso se non ha fatto in tempo.
+fn aspetta(scansione: &Mutex<Option<Arc<Controllo>>>, al_massimo: Duration) -> bool {
     let inizio = Instant::now();
     abbandona(scansione);
-    while apri(scansione).is_some() && inizio.elapsed() < al_massimo {
+    while apri(scansione).is_some() {
+        if inizio.elapsed() >= al_massimo {
+            return false;
+        }
         thread::sleep(Duration::from_millis(10));
     }
+    true
 }
 
 /// La prima pagina non trova letture di altre: se ce n'è una, l'ha appena chiesta chi la guarda.
@@ -348,6 +354,40 @@ fn apri_cestino() -> Result<(), String> {
     orbita_core::apri_cestino().map_err(|e| e.to_string())
 }
 
+/// Come vanno gli aggiornamenti, adesso e ogni volta che cambia qualcosa.
+#[tauri::command]
+fn aggiornamenti(a: State<'_, Aggiornatore>, canale: Channel<Visto>) {
+    a.segui(canale);
+}
+
+#[tauri::command]
+fn aggiorna_da_sola(app: AppHandle, si: bool) -> Result<(), String> {
+    app.state::<Aggiornatore>().da_sola(si)?;
+    if si {
+        // Chi la riaccende non aspetta il prossimo giro.
+        async_runtime::spawn(async move { app.state::<Aggiornatore>().cerca(&app, false).await });
+    }
+    Ok(())
+}
+
+/// `voluta`: chi usa Orbita ha chiesto proprio di scaricarla, anche se non si aggiorna da sola.
+#[tauri::command]
+async fn cerca_aggiornamenti(app: AppHandle, voluta: bool) {
+    app.state::<Aggiornatore>().cerca(&app, voluta).await;
+}
+
+/// Chiude l'app, installa la versione nuova e la riapre. Non mentre si lavora sui file.
+#[tauri::command]
+fn aggiorna_adesso(app: AppHandle) -> Result<(), String> {
+    if apri(&app.state::<Stato>().scansione).is_some() {
+        return Err("Orbita sta lavorando. Aspetta che finisca, poi riprova.".into());
+    }
+    if app.state::<Aggiornatore>().riaprendo()? {
+        app.request_restart();
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn pausa(s: State<'_, Stato>, si: bool) {
     if let Some(c) = &*apri(&s.scansione) {
@@ -410,8 +450,13 @@ fn main() {
         eprintln!("Orbita non può impedire al sistema di scaricare file dal cloud: {e}");
         std::process::exit(1);
     }
-    tauri::Builder::default()
-        .manage(Stato {
+    let contesto = tauri::generate_context!();
+    let con_la_chiave = aggiornamenti::ha_la_chiave(&contesto);
+    let mut app = tauri::Builder::default();
+    if con_la_chiave {
+        app = app.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+    app.manage(Stato {
             partenza,
             partenza_ms,
             passi: Mutex::default(),
@@ -424,23 +469,31 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             pronta, situazione, analizza_disco, ramo, via, pausa, annulla, computer, consumi, scansiona, riposa, tieni, pulizia,
-            grandi, anteprima, esegui, rimetti, elimina, registro, apri_cestino
+            grandi, anteprima, esegui, rimetti, elimina, registro, apri_cestino,
+            aggiornamenti, aggiorna_da_sola, cerca_aggiornamenti, aggiorna_adesso
         ])
-        .setup(|app| {
+        .setup(move |app| {
             segna(app.handle(), "Programma partito");
             // Quella locale: l'altra, su Windows, nelle reti aziendali viene copiata su un server.
             let dati = app.path().app_local_data_dir()?;
             app.manage(Analista::nuovo(dati.join("analisi.db")));
             app.manage(Cestinaio::nuovo(dati.join("registro.db")));
+            app.manage(Aggiornatore::nuovo(&dati, app.package_info().version.clone(), con_la_chiave));
             mostra(app.handle())?;
             segna(app.handle(), "Finestra creata");
+            if con_la_chiave {
+                aggiornamenti::avvia(app.handle().clone());
+            }
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(contesto)
         .expect("Orbita non riesce a partire")
         .run(|app, evento| match evento {
             RunEvent::ExitRequested { api, code: None, .. } if app.state::<Stato>().a_riposo.load(Relaxed) => api.prevent_exit(),
-            RunEvent::Exit => aspetta(&app.state::<Stato>().scansione, SALUTO),
+            RunEvent::Exit => {
+                let fermo = aspetta(&app.state::<Stato>().scansione, SALUTO);
+                app.state::<Aggiornatore>().installa(fermo);
+            }
             _ => {}
         });
 }
@@ -478,11 +531,11 @@ mod prove {
             detto.store(true, Relaxed);
             apri(&altrove).take();
         });
-        aspetta(&scansione, Duration::from_secs(5));
+        assert!(aspetta(&scansione, Duration::from_secs(5)));
         assert!(finito.load(Relaxed));
         // Se non finisce mai, si esce lo stesso.
         let inizio = Instant::now();
-        aspetta(&Mutex::new(Some(Arc::default())), Duration::from_millis(50));
+        assert!(!aspetta(&Mutex::new(Some(Arc::default())), Duration::from_millis(50)));
         assert!(inizio.elapsed() < Duration::from_secs(2));
     }
 

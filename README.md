@@ -2,7 +2,7 @@
 
 App per capire cosa occupa spazio sul computer e fare pulizia senza rischi. Mac con Apple Silicon e Windows 10 e 11. Il nome è provvisorio.
 
-Ora siamo alla **tappa 2, consegna 2b** (0.3.0). Orbita legge il disco, mostra dove va lo spazio e dice cosa si potrebbe togliere: chi l'ha creato, quanto pesa, cosa succede se lo togli e un consiglio con il motivo. A scegliere resta chi usa il computer.
+Ora siamo alla **tappa 2, consegna 2b** (0.3.1). Orbita legge il disco, mostra dove va lo spazio e dice cosa si potrebbe togliere: chi l'ha creato, quanto pesa, cosa succede se lo togli e un consiglio con il motivo. A scegliere resta chi usa il computer.
 
 ## Come toglie le cose
 
@@ -16,6 +16,12 @@ Se non riesce a scrivere il registro, o a guardare nel Cestino, non sposta nient
 I file sincronizzati con un cloud non li tocca, quando li riconosce: da quello che dice il sistema (iCloud, OneDrive e gli altri programmi che usano le sue funzioni), dal nome che la cartella ha di solito, o dai segni che lasciano dentro Dropbox, Google Drive, Nextcloud, ownCloud, Syncthing, Resilio e Synology Drive. Un programma che non lascia segni, in una cartella con un altro nome, non si può riconoscere: per questo prima di spostare un file scelto a mano Orbita lo ricorda.
 
 Sul Mac un file in uso si riconosce se un programma dello stesso utente lo tiene aperto. Se lo ha letto e poi chiuso, macOS non lo dice.
+
+## Aggiornamenti
+
+Orbita si aggiorna da sola: cerca una versione nuova su GitHub, la scarica, controlla che sia firmata e la installa quando si chiude. Si può spegnere aprendo il numero di versione in fondo alla barra: da spenta controlla e scarica solo quando glielo si chiede. **È l'unica cosa per cui usa la rete**, e non manda niente di quello che c'è sul computer. Le copie compilate in casa non si aggiornano e non usano la rete.
+
+Per pubblicare una versione si alza il numero in `app/Cargo.toml`: quando arriva su `main` con i controlli verdi, `.github/workflows/rilascio.yml` fa il resto. Prima della prima volta chi possiede il repository deve creare la firma, sul suo computer, con `strumenti/crea-firma.sh`: senza, il flusso si ferma e lo dice. Il perché delle scelte è in [docs/piani/2026-12-29-aggiornamenti.md](docs/piani/2026-12-29-aggiornamenti.md).
 
 ## Cartelle
 
@@ -33,7 +39,7 @@ Sul Mac un file in uso si riconosce se un programma dello stesso utente lo tiene
 
 ## Cosa scrive sul computer
 
-Solo la sua cartella dati, leggibile dal solo utente. Dentro c'è `analisi.db`, con nomi, dimensioni e date dell'ultima analisi e una riga di storico per ogni analisi fatta, e `registro.db`, con quello che Orbita ha spostato, dov'era e dov'è adesso. Non escono mai dal computer.
+Solo la sua cartella dati, leggibile dal solo utente. Dentro c'è `analisi.db`, con nomi, dimensioni e date dell'ultima analisi e una riga di storico per ogni analisi fatta, e `registro.db`, con quello che Orbita ha spostato, dov'era e dov'è adesso. Non escono mai dal computer. Un file vuoto, `aggiornamenti-spenti`, ricorda se non si vogliono gli aggiornamenti; `aggiornamento-tentato` c'è solo finché una versione nuova non è installata, con il numero di tentativi. `aperta`, vuoto, serve a sapere se ci sono due Orbita aperte.
 
 | Sistema | Cartella |
 |---|---|

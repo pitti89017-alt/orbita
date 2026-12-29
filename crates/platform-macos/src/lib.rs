@@ -3,6 +3,8 @@
 
 #[cfg(target_os = "macos")]
 mod aperte;
+#[cfg(target_os = "macos")]
+mod app;
 mod blocco;
 #[cfg(target_os = "macos")]
 mod cestino;
@@ -17,6 +19,8 @@ mod in_uso;
 
 #[cfg(target_os = "macos")]
 pub use aperte::{aperte, installata};
+#[cfg(target_os = "macos")]
+pub use app::si_puo_sostituire;
 #[cfg(target_os = "macos")]
 pub use cestino::{CestinoDiSistema, apri_cestino};
 #[cfg(target_os = "macos")]
