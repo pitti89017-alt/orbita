@@ -1,7 +1,7 @@
 //! Dalle regole all'elenco di cosa si può togliere.
 mod comune;
 
-use comune::{Banco, MB, adesso, di_sistema, regole_mac, vista};
+use comune::{Banco, MB, adesso, di_sistema, regole_mac, vista, vista_con};
 use orbita_core::{
     Albero, Genere, IdNodo, VoceVista,
     pulizia::{Candidato, Livello, Regola, Sistema, leggi_regole, tutte_le_regole},
@@ -386,4 +386,41 @@ fn mezzo_milione_di_voci() {
         let trovati = candidati(&a, &Banco::disco(), &posti, &di_sistema(Sistema::Macos), adesso());
         println!("{} voci, {} candidati in {:.0} ms", a.nodi(), trovati.len(), inizio.elapsed().as_secs_f64() * 1e3);
     }
+}
+
+#[test]
+fn il_nome_dice_di_quale_cartella_si_parla() {
+    let nome = |id: &str, via: &str| {
+        let r = tutte_le_regole().regole.iter().find(|r| r.id == id).unwrap();
+        r.titolo(&via.split('/').collect::<std::path::PathBuf>())
+    };
+    // Il posto è uno solo: basta il nome della regola.
+    assert_eq!(nome("homebrew", "io/Library/Caches/Homebrew"), None);
+    assert_eq!(nome("chrome-mac", "io/Library/Caches/Google/Chrome/Default/Cache"), None);
+    // La regola vale per tante voci diverse: ognuna ha il suo.
+    assert_eq!(nome("altre-cache-mac", "io/Library/Caches/com.una.app").as_deref(), Some("com.una.app"));
+    assert_eq!(nome("log-mac", "io/Library/Logs/DiagnosticReports/app.ips").as_deref(), Some("app.ips"));
+    // Dei progetti conta quale progetto è.
+    assert_eq!(nome("node-modules", "io/Progetti/negozio/node_modules").as_deref(), Some("negozio/node_modules"));
+}
+
+#[test]
+fn un_analisi_di_prima_della_pulizia_si_riconosce() {
+    let b = Banco::nuovo(Sistema::Macos);
+    b.file("{cache}/Homebrew/x", 2 * MB);
+    b.file("{cache}/Homebrew/piccolo", 9);
+    assert!(!vista(&b, 0).senza_date());
+
+    /// Come leggeva Orbita prima della 0.2.0: dei file piccoli non teneva la data.
+    struct Prima;
+    impl orbita_platform::Lettore for Prima {
+        fn nome(&self) -> &'static str {
+            "prima"
+        }
+        fn leggi(&self, c: &std::path::Path, f: &mut dyn FnMut(orbita_platform::Voce)) -> std::io::Result<()> {
+            orbita_core::lettore_del_sistema().leggi(c, &mut |v| f(orbita_platform::Voce { modificata: if v.logica < MB { 0 } else { v.modificata }, ..v }))
+        }
+    }
+    let vecchia = vista_con(&b, 0, &Prima);
+    assert!(vecchia.senza_date());
 }

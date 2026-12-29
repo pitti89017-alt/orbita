@@ -3,8 +3,8 @@ mod comune;
 
 use comune::{Banco, GIORNO, MB, adesso, vista};
 use orbita_core::{
-    Genere, IdNodo, Vista, lettore_del_sistema,
-    pulizia::{Adesso, Divieto, Piani, Piano, Protetti, Salto, Sistema, VocePiano, prepara},
+    Controllo, Genere, IdNodo, Vista, lettore_del_sistema,
+    pulizia::{Adesso, Divieto, NientePiano, Piani, Piano, Protetti, Salto, Sistema, VocePiano, prepara},
 };
 use orbita_platform::{Aperta, Lettore, Voce};
 use std::{collections::BTreeMap, fs, io, path::Path, time::SystemTime};
@@ -29,7 +29,7 @@ impl Scena {
     }
 
     fn con(&self, scelti: &[&str], ora: &Adesso) -> Piano {
-        prepara(&self.v, &scelti.iter().map(|p| self.nodo(p)).collect::<Vec<_>>(), &self.protetti, ora).unwrap()
+        prepara(&self.v, &scelti.iter().map(|p| self.nodo(p)).collect::<Vec<_>>(), &self.protetti, ora, &Controllo::default()).unwrap()
     }
 
     fn piano(&self, scelti: &[&str]) -> Piano {
@@ -255,11 +255,39 @@ fn un_numero_inventato_si_rifiuta_e_i_doppioni_si_contano_una_volta() {
     b.file("{cache}/Homebrew/dentro/x", MB);
     let s = Scena::nuova(b);
     let (homebrew, x) = (s.nodo("{cache}/Homebrew"), s.nodo("{cache}/Homebrew/dentro/x"));
-    assert!(prepara(&s.v, &[homebrew, IdNodo(9_999_999)], &s.protetti, &ora(&[])).is_none());
-    let p = prepara(&s.v, &[x, homebrew, homebrew], &s.protetti, &ora(&[])).unwrap();
+    let prova = |scelti: &[IdNodo]| prepara(&s.v, scelti, &s.protetti, &ora(&[]), &Controllo::default());
+    assert_eq!(prova(&[homebrew, IdNodo(9_999_999)]).unwrap_err(), NientePiano::NumeroInventato);
+    let p = prova(&[x, homebrew, homebrew]).unwrap();
     assert_eq!(p.voci.iter().map(|v| v.nodo).collect::<Vec<_>>(), [homebrew]);
     // La cartella che contiene tutto non si tocca, anche se qualcuno manda il suo numero.
-    assert!(matches!(prepara(&s.v, &[IdNodo(0)], &s.protetti, &ora(&[])).unwrap().voci[0].salto, Some(Salto::Vietato(_))));
+    assert!(matches!(prova(&[IdNodo(0)]).unwrap().voci[0].salto, Some(Salto::Vietato(_))));
+}
+
+/// Qualcuno annulla mentre si legge.
+struct Interrotto<'a>(&'a Controllo);
+impl Lettore for Interrotto<'_> {
+    fn nome(&self) -> &'static str {
+        "interrotto"
+    }
+    fn leggi(&self, c: &Path, f: &mut dyn FnMut(Voce)) -> io::Result<()> {
+        self.0.annulla();
+        lettore_del_sistema().leggi(c, f)
+    }
+}
+
+#[test]
+fn annullando_non_resta_un_anteprima_a_meta() {
+    let b = Banco::nuovo(Sistema::Macos);
+    b.file("{cache}/Homebrew/dentro/x", MB);
+    b.file("{temporanei}/grande.tmp", MB);
+    let s = Scena::nuova(b);
+    let (homebrew, file) = (s.nodo("{cache}/Homebrew"), s.nodo("{temporanei}/grande.tmp"));
+    let prova = |scelti: &[IdNodo], adesso: &Adesso, c: &Controllo| prepara(&s.v, scelti, &s.protetti, adesso, c).err();
+    let c = Controllo::default();
+    // Si annulla mentre legge la prima cartella: quello che ha letto fin lì non è il suo peso.
+    assert_eq!(prova(&[homebrew], &Adesso { lettore: &Interrotto(&c), ..ora(&[]) }, &c), Some(NientePiano::Annullato));
+    assert_eq!(prova(&[file], &ora(&[]), &c), Some(NientePiano::Annullato));
+    assert_eq!(prova(&[homebrew, file], &ora(&[]), &Controllo::default()), None);
 }
 
 fn un_piano(quando: i64) -> Piano {

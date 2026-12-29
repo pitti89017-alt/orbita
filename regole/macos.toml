@@ -86,12 +86,12 @@ id = "altre-cache-mac"
 versione = 1
 sistema = "macos"
 livello = "giallo"
-nome = "Cache di altre app"
-chi = "L'app con questo nome"
+nome = "Cache di un’altra app"
+chi = "L’app con questo nome"
 dove = ["{cache}/*"]
 tranne = ["com.apple.*", "com.orbita.desktop"]
 generica = true
-se_tolgo = "L'app la ricrea alla prossima apertura, che può essere un po' più lenta."
+se_tolgo = "L’app la ricrea alla prossima apertura, che può essere un po’ più lenta."
 fonte = "https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/MacOSXDirectories/MacOSXDirectories.html"
 
 # Gialla: una pagina di Apple che lo dica non si è trovata, solo discussioni nei forum. Questa si conosce

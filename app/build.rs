@@ -13,6 +13,8 @@ fn main() {
         "scansiona",
         "riposa",
         "tieni",
+        "pulizia",
+        "anteprima",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(comandi)).expect("configurazione di Tauri non valida");
 }

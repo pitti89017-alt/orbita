@@ -2020,6 +2020,7 @@ dependencies = [
  "orbita-core",
  "orbita-platform",
  "serde",
+ "serde_json",
  "sysinfo",
  "tauri",
  "tauri-build",

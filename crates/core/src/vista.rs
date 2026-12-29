@@ -247,6 +247,12 @@ impl Vista {
         self.regole
     }
 
+    /// L'ha fatta una Orbita di prima della 0.2.0: non si sa quando sono cambiati i file piccoli, e le regole che lo chiedono non trovano niente.
+    pub fn senza_date(&self) -> bool {
+        let mut piccoli = self.analisi.albero.tutti().iter().filter(|n| n.genere == Genere::AltriFile).peekable();
+        piccoli.peek().is_some() && piccoli.all(|n| n.modificata == 0)
+    }
+
     /// Il livello di un nodo, e se sta dentro a un candidato.
     fn livello(&self, id: IdNodo) -> (Option<Livello>, bool) {
         let a = &self.analisi.albero;

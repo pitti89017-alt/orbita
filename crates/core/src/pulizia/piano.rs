@@ -58,6 +58,14 @@ pub struct Piano {
     pub voci: Vec<VocePiano>,
 }
 
+/// Perché non c'è un'anteprima da mostrare.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NientePiano {
+    /// Uno dei numeri non è di una voce di questa analisi.
+    NumeroInventato,
+    Annullato,
+}
+
 /// Il computer in questo momento.
 pub struct Adesso<'a> {
     pub quando: i64,
@@ -97,34 +105,39 @@ impl Piani {
     }
 }
 
-/// `None` se uno dei numeri non è di questa analisi. Quello che sta dentro a un'altra scelta si conta una volta sola.
-pub fn prepara(vista: &Vista, scelti: &[IdNodo], protetti: &Protetti, adesso: &Adesso) -> Option<Piano> {
+/// Quello che sta dentro a un'altra scelta si conta una volta sola.
+pub fn prepara(vista: &Vista, scelti: &[IdNodo], protetti: &Protetti, adesso: &Adesso, controllo: &Controllo) -> Result<Piano, NientePiano> {
     let a = &vista.analisi().albero;
     if scelti.iter().any(|s| a.nodo(*s).is_none_or(|n| n.genere == Genere::AltriFile)) {
-        return None;
+        return Err(NientePiano::NumeroInventato);
     }
     let tutti: HashSet<IdNodo> = scelti.iter().copied().collect();
+    let di_chi: HashMap<IdNodo, usize> = vista.candidati().iter().map(|c| (c.nodo, c.regola)).collect();
     let mut visti = HashSet::new();
     let esterni = scelti.iter().filter(|s| visti.insert(**s) && std::iter::successors(a.nodo(**s).and_then(|n| n.su), |i| a.nodo(*i)?.su).all(|su| !tutti.contains(&su)));
 
     let mut legati = Legati::default();
-    let voci = esterni
-        .map(|nodo| {
-            let regola = vista.candidati().iter().find(|c| c.nodo == *nodo).map(|c| c.regola);
-            let voce = |identita, peso, libera: u64, salto| VocePiano { nodo: *nodo, regola, identita, peso, libera, trattenuti: if identita.is_some() { peso - libera } else { 0 }, salto };
-            match una(vista, *nodo, regola.map(|r| &vista.regole()[r]), protetti, adesso) {
-                Ok((identita, pesi)) => {
-                    let libera = pesi.libera + legati.unisci(pesi.legati);
-                    voce(Some(identita), pesi.peso.max(libera), libera, None)
-                }
-                Err(salto) => voce(None, a.nodo(*nodo).map_or(0, |n| n.totali.occupata), 0, Some(salto)),
+    let mut voci = Vec::new();
+    for nodo in esterni {
+        let regola = di_chi.get(nodo).copied();
+        let voce = |identita, peso, libera: u64, salto| VocePiano { nodo: *nodo, regola, identita, peso, libera, trattenuti: if identita.is_some() { peso - libera } else { 0 }, salto };
+        let esito = una(vista, *nodo, regola.map(|r| &vista.regole()[r]), protetti, adesso, controllo);
+        // Se si è annullato a metà, quello che si è letto non è tutto.
+        if !controllo.si_continua() {
+            return Err(NientePiano::Annullato);
+        }
+        voci.push(match esito {
+            Ok((identita, pesi)) => {
+                let libera = pesi.libera + legati.unisci(pesi.legati);
+                voce(Some(identita), pesi.peso.max(libera), libera, None)
             }
-        })
-        .collect();
-    Some(Piano { numero: 0, quando: adesso.quando, voci })
+            Err(salto) => voce(None, a.nodo(*nodo).map_or(0, |n| n.totali.occupata), 0, Some(salto)),
+        });
+    }
+    Ok(Piano { numero: 0, quando: adesso.quando, voci })
 }
 
-fn una(vista: &Vista, nodo: IdNodo, regola: Option<&Regola>, protetti: &Protetti, adesso: &Adesso) -> Result<(Identita, Pesi), Salto> {
+fn una(vista: &Vista, nodo: IdNodo, regola: Option<&Regola>, protetti: &Protetti, adesso: &Adesso, controllo: &Controllo) -> Result<(Identita, Pesi), Salto> {
     let analisi = vista.analisi();
     let (n, via) = analisi.albero.nodo(nodo).zip(analisi.albero.via(nodo)).ok_or(Salto::Sparito)?;
     let via = analisi.disco.da_fuori(&via);
@@ -153,7 +166,7 @@ fn una(vista: &Vista, nodo: IdNodo, regola: Option<&Regola>, protetti: &Protetti
     let mut ultima = identita.modificata;
     let mut peso = 0;
     if identita.tipo == Tipo::Cartella {
-        let dentro = leggi(&via, &pesi)?;
+        let dentro = leggi(&via, &pesi, controllo)?;
         let tutto = dentro.nodo(dentro.radice()).map(|n| n.totali).unwrap_or_default();
         if tutto.solo_cloud > 0 {
             return Err(Salto::Vietato(Divieto::Sincronizzato));
@@ -168,7 +181,7 @@ fn una(vista: &Vista, nodo: IdNodo, regola: Option<&Regola>, protetti: &Protetti
     if let Some((r, giorni)) = regola.and_then(|r| Some((r, r.fermo_da_giorni?))) {
         // Di una cartella dentro un progetto conta quando si è lavorato al progetto.
         if r.ovunque.is_some() {
-            ultima = ultima.max(recente(&leggi(via.parent().ok_or(Salto::Cambiato)?, adesso.lettore)?)?);
+            ultima = ultima.max(recente(&leggi(via.parent().ok_or(Salto::Cambiato)?, adesso.lettore, controllo)?)?);
         }
         if ultima > adesso.quando - i64::from(giorni) * GIORNO {
             return Err(Salto::Cambiato);
@@ -179,8 +192,8 @@ fn una(vista: &Vista, nodo: IdNodo, regola: Option<&Regola>, protetti: &Protetti
 }
 
 /// Tutta la cartella, com'è adesso. Se anche solo una parte non si legge, si lascia stare.
-fn leggi(via: &Path, lettore: &dyn Lettore) -> Result<Albero, Salto> {
-    match analizza(via, lettore, lavoratori(), &Controllo::default(), &Progresso::default()) {
+fn leggi(via: &Path, lettore: &dyn Lettore, controllo: &Controllo) -> Result<Albero, Salto> {
+    match analizza(via, lettore, lavoratori(), controllo, &Progresso::default()) {
         Ok(e) if e.illeggibili == 0 => Ok(e.albero),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Err(Salto::Sparito),
         _ => Err(Salto::SenzaPermesso),

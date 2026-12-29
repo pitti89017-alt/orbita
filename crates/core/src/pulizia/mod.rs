@@ -8,7 +8,7 @@ mod regole;
 
 pub use candidati::{Candidato, candidati};
 pub(crate) use protetti::di_chi_e;
-pub use piano::{Adesso, Piani, Piano, Salto, VocePiano, prepara};
+pub use piano::{Adesso, NientePiano, Piani, Piano, Salto, VocePiano, prepara};
 pub use posti::{Posti, percorso_vero};
 pub use protetti::{Divieto, Identita, Motivo, Protetti};
 pub use regole::{Lette, Livello, Regola, Sistema, leggi_regole, regole, tutte_le_regole};

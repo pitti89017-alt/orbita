@@ -2,7 +2,7 @@
 
 use super::posti::Base;
 use serde::{Deserialize, Serialize};
-use std::sync::OnceLock;
+use std::{path::Path, sync::OnceLock};
 
 const FILE: &[(&str, &str)] = &[
     ("comune.toml", include_str!("../../../../regole/comune.toml")),
@@ -132,6 +132,15 @@ impl Regola {
             Some(via) => Err(format!("«{via}» non è un posto che una regola può indicare")),
             None => Ok(()),
         }
+    }
+
+    /// Il nome di una voce, quando quello della regola vale per tante e non basta a distinguerle.
+    pub fn titolo(&self, via: &Path) -> Option<String> {
+        let nome = |v: &Path| v.file_name().map(|n| n.to_string_lossy().into_owned());
+        if self.ovunque.is_some() {
+            return Some(format!("{}/{}", nome(via.parent()?)?, nome(via)?));
+        }
+        self.dove.iter().any(|d| d.ends_with("/*")).then(|| nome(via))?
     }
 
     /// Il nome è tra quelli da lasciare stare?

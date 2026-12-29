@@ -5,6 +5,7 @@ use orbita_core::{
     Albero, Analisi, Controllo, Dettagli, Disco, Luoghi, Progresso, Ruolo, Vista, Volume, analizza, conto, lettore_del_sistema,
     pulizia::{Candidato, Posti, Regola, Sistema, candidati, percorso_vero, tutte_le_regole},
 };
+use orbita_platform::Lettore;
 use std::{
     collections::BTreeSet,
     fs,
@@ -37,8 +38,12 @@ pub fn regole_mac() -> &'static [Regola] {
 
 /// L'analisi del computer di prova, come se fosse fatta tra `tra_giorni` giorni.
 pub fn vista(b: &Banco, tra_giorni: i64) -> Vista {
+    vista_con(b, tra_giorni, lettore_del_sistema())
+}
+
+pub fn vista_con(b: &Banco, tra_giorni: i64, lettore: &dyn Lettore) -> Vista {
     let disco = Banco::disco();
-    let albero = b.analizza();
+    let albero = b.leggi(lettore);
     let totale = albero.nodo(albero.radice()).unwrap().totali;
     let conto = conto(&disco, &disco, &totale, Dettagli::default());
     let luoghi = Luoghi { personale: Some(b.posti.personale.clone()), posti: b.posti.clone(), ..Default::default() };
@@ -102,7 +107,11 @@ impl Banco {
     }
 
     pub fn analizza(&self) -> Albero {
-        analizza(&self.radice, lettore_del_sistema(), 2, &Controllo::default(), &Progresso::default()).unwrap().albero
+        self.leggi(lettore_del_sistema())
+    }
+
+    fn leggi(&self, lettore: &dyn Lettore) -> Albero {
+        analizza(&self.radice, lettore, 2, &Controllo::default(), &Progresso::default()).unwrap().albero
     }
 
     pub fn trova(&self, a: &Albero, regole: &[Regola], tra_giorni: i64) -> Vec<Candidato> {
