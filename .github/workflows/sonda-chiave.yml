@@ -5,18 +5,8 @@ jobs:
   guarda:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { persist-credentials: false }
-      - env: { GH_TOKEN: "${{ github.token }}" }
+      # Solo vero o falso: il valore non arriva alla macchina.
+      - env: { GH_TOKEN: "${{ github.token }}", CE: "${{ secrets.ORBITA_FIRMA != '' }}" }
         run: |
-          a=repos/$GITHUB_REPOSITORY/environments
-          echo "AMBIENTI: $(gh api $a --jq '[.environments[]|{name,deployment_branch_policy,regole:[.protection_rules[].type]}]')"
-          echo "RAMI: $(gh api $a/rilascio/deployment-branch-policies --jq '[.branch_policies[]|{name,type}]')"
-          .github/ambiente.sh && echo "AMBIENTE A POSTO"
-  # Parte solo se l'ambiente è a posto. Da questo ramo GitHub deve rifiutarlo; la firma non è nominata.
-  bussa:
-    needs: guarda
-    runs-on: ubuntu-24.04
-    environment: rilascio
-    steps:
-      - run: echo "ENTRATO DA UN RAMO DI PROVA, non doveva"; exit 1
+          echo "TRA I SEGRETI GENERALI: $CE"
+          echo "AMBIENTI: $(gh api repos/$GITHUB_REPOSITORY/environments --jq '[.total_count, [.environments[].name]]')"
