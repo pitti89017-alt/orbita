@@ -4,7 +4,7 @@
 
 use super::{Registro, Stato, VoceRegistro, chi_c_e};
 use crate::{Controllo, Guasto};
-use orbita_platform::{Cestino, Rifiuto};
+use orbita_platform::{Cestino, DataCartella, Rifiuto};
 use std::{
     path::Path,
     thread,
@@ -79,6 +79,7 @@ pub fn rimetti(operazione: u64, cestino: &dyn Cestino, registro: &mut Registro, 
         if let Err(resta) = e_ancora_lei(cestino, v, dove).and_then(|()| c_e_la_cartella(&v.via)) {
             return (Ritorno::Resta(resta), true);
         }
+        let data = DataCartella::di(&v.via);
         let esito = match cestino.rimetti(dove, &v.via) {
             // Il sistema ha detto di sì, ma nel Cestino c'è ancora.
             Ok(()) if e_ancora_lei(cestino, v, dove).is_ok() => Ritorno::Resta(Resta::NonRiuscito),
@@ -89,6 +90,9 @@ pub fn rimetti(operazione: u64, cestino: &dyn Cestino, registro: &mut Registro, 
             Err(Rifiuto::Sparito) => Ritorno::Resta(e_ancora_lei(cestino, v, dove).err().unwrap_or(Resta::SenzaCartella)),
             Err(no) => Ritorno::Resta(resta(no)),
         };
+        if let (Ritorno::Fatto, Some(data)) = (esito, data) {
+            data.rimetti();
+        }
         let scritto = esito != Ritorno::Fatto || registro.segna(v.numero, Stato::Rimesso, None, quando).is_ok();
         (esito, scritto)
     }))

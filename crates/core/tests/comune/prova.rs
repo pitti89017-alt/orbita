@@ -17,11 +17,16 @@ pub struct Prova {
 
 impl Prova {
     pub fn nuova(b: Banco) -> Prova {
+        Prova::con_scena(Scena::nuova(b))
+    }
+
+    pub fn con_scena(s: Scena) -> Prova {
+        let b = &s.b;
         // Fuori dall'analisi, come nella realtà il Cestino è fuori da quello che si può scegliere.
         let accanto = b.radice.join("..").canonicalize().unwrap().join(format!("{}-fuori", b.radice.file_name().unwrap().to_str().unwrap()));
         fs::create_dir_all(&accanto).unwrap();
         let accanto = percorso_vero(&accanto).unwrap();
-        Prova { s: Scena::nuova(b), cestino: CestinoDiProva::nuovo(accanto.join("Cestino")), registro: Registro::apri(&accanto.join("registro.db")).unwrap(), controllo: Arc::default() }
+        Prova { s, cestino: CestinoDiProva::nuovo(accanto.join("Cestino")), registro: Registro::apri(&accanto.join("registro.db")).unwrap(), controllo: Arc::default() }
     }
 
     pub fn fuori(&self) -> &Path {

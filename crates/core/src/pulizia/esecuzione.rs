@@ -9,7 +9,7 @@ use super::{
     registro::Nuova,
 };
 use crate::{Controllo, IdNodo};
-use orbita_platform::{Cestino, IdFile, Rifiuto, Tipo};
+use orbita_platform::{Cestino, DataCartella, IdFile, Rifiuto, Tipo};
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -121,6 +121,7 @@ impl Giro<'_> {
         // Guardare una cartella grande può durare secondi: chi è e dov'è si richiede un attimo prima di toccarla.
         permesso(&v.via, v.regola, &|i| v.e_lei(i), self.protetti).map_err(Esito::Saltato)?;
 
+        let data = DataCartella::di(&v.via);
         let dove = match self.cestino.sposta(&v.via) {
             Ok(dove) => dove,
             Err(no) => self.dov_e(v, id, no)?,
@@ -136,6 +137,9 @@ impl Giro<'_> {
                     Esito::NonSo
                 }
             });
+        }
+        if let Some(data) = data {
+            data.rimetti();
         }
         let (peso, libera) = pesi.con(&mut self.legati);
         if self.registro.spostata(voce, &dove, peso, libera, adesso.quando).is_err() {

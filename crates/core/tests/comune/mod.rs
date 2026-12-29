@@ -104,6 +104,18 @@ impl Banco {
         fs::File::options().write(true).open(self.via(p)).unwrap().set_modified(quando).unwrap();
     }
 
+    /// Tutto quello che c'è lì dentro, cartelle comprese, come se fosse fermo da `giorni` giorni: serve a provare con l'orologio vero.
+    pub fn invecchia(&self, p: &str, giorni: i64) {
+        let quando = SystemTime::now() - Duration::from_secs((giorni * GIORNO) as u64);
+        let mut da_vedere = vec![self.via(p)];
+        while let Some(v) = da_vedere.pop() {
+            if v.is_dir() {
+                da_vedere.extend(fs::read_dir(&v).unwrap().map(|f| f.unwrap().path()));
+            }
+            data(&v, quando);
+        }
+    }
+
     pub fn disco() -> Disco {
         let dati = Volume { nome: "Prova".into(), punto: if cfg!(windows) { r"C:\" } else { "/" }.into(), usati: 0, ruolo: Ruolo::Dati };
         Disco::nuovo(1 << 40, 1 << 39, dati, vec![])
@@ -131,6 +143,16 @@ impl Banco {
     }
 }
 
+/// Windows apre una cartella per cambiarle la data solo se glielo si chiede così.
+fn data(via: &Path, quando: SystemTime) {
+    let mut o = fs::File::options();
+    #[cfg(windows)]
+    std::os::windows::fs::OpenOptionsExt::custom_flags(o.write(true), 0x0200_0000);
+    #[cfg(not(windows))]
+    o.read(true);
+    o.open(via).unwrap().set_modified(quando).unwrap();
+}
+
 /// Tra quanti giorni si fa finta di guardare: così i file appena scritti sono fermi da un pezzo.
 pub const TRA: i64 = 120;
 
@@ -142,6 +164,11 @@ pub struct Scena {
 }
 
 impl Scena {
+    /// Con l'orologio vero: quello che si sposta cambia le date adesso, non quattro mesi prima.
+    pub fn oggi(b: Banco) -> Scena {
+        Scena { v: vista(&b, 0), protetti: Protetti::con(&b.posti, &[]), b }
+    }
+
     pub fn nuova(b: Banco) -> Scena {
         Scena { v: vista(&b, TRA), protetti: Protetti::con(&b.posti, &[]), b }
     }

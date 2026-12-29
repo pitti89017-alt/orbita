@@ -4,15 +4,15 @@ mod comune;
 mod occupa;
 
 use comune::{
-    CestinoDiProva, MB,
+    Banco, CestinoDiProva, MB, Scena, adesso,
     computer::link,
-    impronta, progetto,
+    impronta, ora, progetto, regole_mac,
     prova::{Prova, cache},
 };
 use occupa::occupa;
 use orbita_core::{
     Guasto,
-    pulizia::{Esito, Resta, Ritorno, Stato, VoceTornata, chi_c_e, elimina, rimetti},
+    pulizia::{Adesso, Esito, Resta, Ritorno, Sistema, Stato, VoceTornata, chi_c_e, elimina, rimetti},
 };
 use orbita_platform::{Cestino, IdFile, Rifiuto};
 use std::{
@@ -374,4 +374,24 @@ fn se_il_cestino_non_si_lascia_guardare_non_si_dice_che_e_vuoto() {
     assert_eq!(butta(&mut p, op), [Ritorno::Resta(Resta::SenzaPermesso)]);
     fs::rename(&chiuso, &p.cestino.dove).unwrap();
     assert_eq!(torna(&mut p, op), [Ritorno::Fatto]);
+}
+
+#[test]
+fn un_progetto_rimesso_a_posto_non_sembra_usato_oggi() {
+    let b = Banco::nuovo(Sistema::Macos);
+    progetto(&b, "sito");
+    b.file("sito/.next/cache", 2 * MB);
+    b.invecchia("sito", 200);
+    let mut p = Prova::con_scena(Scena::oggi(b));
+    let data = |p: &Prova| p.s.b.via("sito").metadata().unwrap().modified().unwrap();
+    let prima = data(&p);
+    let oggi = || Adesso { quando: adesso(), ..ora(&[]) };
+    let piano = p.s.con(&["sito/node_modules"], &oggi());
+    let op = p.con(piano, &oggi).operazione.unwrap();
+    // Anche quello che resta del progetto si deve poter togliere: la data l'ha cambiata Orbita.
+    let proposti = |p: &Prova| p.s.b.nomi(&p.s.b.analizza(), &p.s.b.trova(&p.s.b.analizza(), regole_mac(), 0)).into_iter().collect::<Vec<_>>();
+    assert_eq!(proposti(&p), ["Users/io/sito/.next"]);
+    assert_eq!(torna(&mut p, op), [Ritorno::Fatto]);
+    assert_eq!(proposti(&p), ["Users/io/sito/.next", "Users/io/sito/node_modules"]);
+    assert_eq!(data(&p), prima);
 }

@@ -4,7 +4,7 @@ mod comune;
 mod occupa;
 
 use comune::{
-    CestinoDiProva, MB, TRA,
+    Banco, CestinoDiProva, MB, Scena, TRA, adesso,
     computer::{FILE, computer, link, pericolosi},
     impronta, ora, progetto,
     prova::{Prova, cache},
@@ -13,7 +13,7 @@ use comune::{
 use occupa::occupa;
 use orbita_core::{
     Controllo, IdNodo, lettore_del_sistema,
-    pulizia::{Adesso, Divieto, Esito, Identita, Motivo, Piano, Regola, Registro, Riepilogo, Salto, Stato, VocePiano, chi_c_e, esegui},
+    pulizia::{Adesso, Divieto, Esito, Identita, Motivo, Piano, Regola, Registro, Riepilogo, Salto, Sistema, Stato, VocePiano, chi_c_e, esegui},
 };
 use orbita_platform::{IdFile, Lettore, Rifiuto, Tipo, Voce};
 use std::{
@@ -420,4 +420,23 @@ fn scegliere_tutto_a_mano_non_tocca_le_cartelle() {
         mossi += p.esegui(piano).voci.iter().filter(|v| v.esito == Esito::NelCestino).count();
     }
     assert_eq!((mossi, p.cestino.dentro().into_iter().collect::<Vec<_>>()), (1, vec!["tesi.docx".to_string()]));
+}
+
+/// Togliere una cosa cambia la data della cartella dove stava: l'ha fatto Orbita, e non vuol dire che qualcuno ci lavora.
+#[test]
+fn due_cose_dello_stesso_progetto_vanno_via_insieme() {
+    let b = Banco::nuovo(Sistema::Macos);
+    for p in ["Progetti/tanti", "Progetti/tanti/pezzi/uno"] {
+        progetto(&b, p);
+        b.file(&format!("{p}/.next/cache"), MB);
+    }
+    b.invecchia("Progetti", 200);
+    let mut p = Prova::con_scena(Scena::oggi(b));
+    let cartelle = ["Progetti/tanti", "Progetti/tanti/pezzi/uno"].map(|c| p.s.b.via(c));
+    let date = || cartelle.clone().map(|c| c.metadata().unwrap().modified().unwrap());
+    let prima = date();
+    let oggi = || Adesso { quando: adesso(), ..ora(&[]) };
+    let piano = p.s.con(&["Progetti/tanti/pezzi/uno/node_modules", "Progetti/tanti/pezzi/uno/.next", "Progetti/tanti/node_modules", "Progetti/tanti/.next"], &oggi());
+    assert_eq!(esiti(&p.con(piano, &oggi)), [const { Esito::NelCestino }; 4]);
+    assert_eq!(date(), prima);
 }
