@@ -40,7 +40,31 @@ Per questo dalla 0.1.1 la finestra resta chiusa 45 secondi, vale l'ultima misura
 
 **Processore.** La causa non è stata trovata: su quei Mac e su Linux Orbita a finestra chiusa usa tra lo 0 e lo 0,12%, anche appena chiusa. Dalla 0.1.1 i risultati da copiare dicono quante volte si sveglia e quali sue parti lavorano, così la prossima prova sul computer dell'utente lo mostra. Una volta, a finestra già chiusa, sono comparsi altri tre processi di WebKit e il conto è salito al 5,6%, di cui 0,01% di Orbita: macOS non dice di chi sono, forse erano di un altro programma.
 
-I due valori vanno rimisurati su quel computer.
+I due valori sono rientrati nel limite con la 0.2.0: vedi sotto. Cosa lavorasse nella 0.1.0 non si sa.
+
+### Rimisurati con la 0.2.0, 29 dicembre 2026
+
+Stesso computer, stesso disco, permesso dato.
+
+| Misura | Obiettivo | 0.1.0 | 0.2.0 |
+|---|---|---|---|
+| Memoria a finestra chiusa | 150 MB | 166 MB, contata in un altro modo | **52 MB** |
+| Processore a finestra chiusa | 1% di un nucleo | 1,6% | **0%**, appena chiusa 0,1% |
+| Risvegli a finestra chiusa | nessuno | | 0,2 al secondo |
+| Mappa 3D, con il disco vero | 60 al secondo | 60, il più lento 18 ms (disco inventato) | **60**, il più lento 25 ms |
+| Comparsa della mappa | nessuno | 186 ms | 146 ms |
+| Avvio | 1 s | 805 ms | **1.015 ms, oltre di 15** |
+| Memoria a finestra aperta | nessuno | 240 MB | 309 MB, è una stima |
+| Cartella personale | nessuno | 4,4 s | 4,4 s, 0 cartelle non leggibili |
+
+**Avvio, passo per passo.** I 212 ms in più stanno quasi tutti prima della prima riga di Orbita:
+
+| Passo | 0.1.0 | 0.2.0 |
+|---|---|---|
+| Dal lancio al programma partito | 260 ms | 476 ms |
+| Da lì al primo disegno, la parte di Orbita | 543 ms | 539 ms |
+
+Può essere il controllo che macOS fa su un'app appena installata e senza firma ufficiale, ma non è dimostrato. Va rimisurato chiudendo e riaprendo la stessa versione.
 
 ## Quanto spazio resta senza spiegazione
 
@@ -102,7 +126,7 @@ Su Linux la memoria conta anche le librerie di sistema, quindi non si confronta 
 
 - Entrare in una cartella chiede il ramo al motore una volta sola.
 - axe: nessun problema in 42 prove della pagina, con tema chiaro e scuro, da 320 a 1600 pixel di larghezza.
-- Ancora da misurare sul computer dell'utente: 60 fotogrammi al secondo con il suo disco vero e avvio sotto 1 secondo.
+- Sul computer dell'utente, con il suo disco vero: 60 fotogrammi al secondo. L'avvio va rimisurato: vedi sopra.
 
 ## Come si misura
 
