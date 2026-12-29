@@ -1,19 +1,22 @@
-name: Sonda firma creata sul Mac
+name: Sonda ambiente della firma
 on: { push: { branches: [sonda-firma] } }
 permissions: { contents: read, actions: read }
 jobs:
-  usa:
-    runs-on: ${{ matrix.su }}
-    strategy: { fail-fast: false, matrix: { su: [ubuntu-24.04, windows-2025] } }
-    defaults: { run: { shell: bash } }
+  guarda:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { persist-credentials: false }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with: { name: firma-macos-26, path: da, run-id: 52571539250, github-token: "${{ github.token }}" }
-      - run: |
-          set -euo pipefail
-          ORBITA_FIRMA=$(cat da/firma-dal-mac) .github/firma.sh; ls "$RUNNER_TEMP/firma"
-          echo ciao > pacchetto
-          env -u TAURI_SIGNING_PRIVATE_KEY npx --yes @tauri-apps/cli@2.13.1 signer sign -f "$RUNNER_TEMP/firma/aggiornamenti.key" -p "" --app-version 0.4.0 pacchetto; ls pacchetto*
-          echo "FIRMATO: $(openssl base64 -d -A < pacchetto.sig | grep trusted | tail -1)"
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          a=repos/$GITHUB_REPOSITORY/environments
+          echo "AMBIENTI: $(gh api $a --jq '[.environments[]|{name,deployment_branch_policy,regole:[.protection_rules[].type]}]')"
+          echo "RAMI: $(gh api $a/rilascio/deployment-branch-policies --jq '[.branch_policies[]|{name,type}]')"
+          .github/ambiente.sh && echo "AMBIENTE A POSTO"
+  # Parte solo se l'ambiente è a posto. Da questo ramo GitHub deve rifiutarlo; la firma non è nominata.
+  bussa:
+    needs: guarda
+    runs-on: ubuntu-24.04
+    environment: rilascio
+    steps:
+      - run: echo "ENTRATO DA UN RAMO DI PROVA, non doveva"; exit 1
