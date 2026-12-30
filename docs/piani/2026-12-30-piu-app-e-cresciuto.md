@@ -100,18 +100,20 @@ Deciso scrivendo: restano anche le cartelle non lette, pure se pesano zero, e og
 
 **Consuma:** `Cartella`. **Produce:**
 ```rust
-pub struct Cambio { pub via: Vec<OsString>, pub prima: u64, pub dopo: u64 }
+pub struct Cambio { pub via: Vec<OsString>, pub delta: i64, pub peso: u64, pub resto: bool }
 pub const SOGLIA: u64 = 200_000_000;
 pub fn cambiamenti(prima: &[Cartella], dopo: &[Cartella]) -> Vec<Cambio>; // dal più grande, in valore assoluto
 ```
 Si parte dal fondo: di ogni cartella conta il cambiamento **non già detto** da quelle che contiene. Si riporta se supera la soglia. Se `chiuse` è diverso fra prima e dopo, quella cartella non si confronta.
 
-- [ ] Test `vince_la_cartella_piu_in_fondo`: `Download/Film` +12 GB si dice una volta, non anche `Download`.
-- [ ] Test `la_crescita_sparsa_si_attribuisce_a_chi_la_contiene`: 300 cartelle da +5 MB.
-- [ ] Test `uno_spostamento_si_vede_da_tutte_e_due_le_parti`.
-- [ ] Test `se_cambia_quello_che_si_puo_leggere_non_si_confronta`.
-- [ ] Test `sotto_i_200_mb_non_si_dice`.
-- [ ] Test `una_cartella_nuova_o_sparita_conta_per_intero`.
+- [x] Test `vince_la_cartella_piu_in_fondo`: `Download/Film` +12 GB si dice una volta, non anche `Download`.
+- [x] Test `la_crescita_sparsa_si_attribuisce_a_chi_la_contiene`: 300 cartelle da +5 MB.
+- [x] Test `uno_spostamento_si_vede_da_tutte_e_due_le_parti`.
+- [x] Test `se_cambia_quello_che_si_puo_leggere_non_si_confronta`.
+- [x] Test `sotto_i_200_mb_non_si_dice`.
+- [x] Test `una_cartella_nuova_o_sparita_conta_per_intero`.
+
+Deciso scrivendo: di una cartella con altre righe dentro si scrive **il resto** (così le righe non si sommano due volte), e una cartella nuova si conta solo se dall’altra parte chi la contiene si era letta.
 
 ## Lavoro 3. Il comando
 

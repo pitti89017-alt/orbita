@@ -5,6 +5,7 @@ mod archivio;
 mod conto;
 mod indice;
 pub mod pulizia;
+mod storia;
 pub mod strumenti;
 mod vista;
 #[cfg(not(any(target_os = "macos", windows)))]
@@ -14,6 +15,7 @@ pub use albero::{Albero, FILE_DA_SOLO, Genere, IdNodo, Lettura, Nodo};
 pub use conto::{Conto, Dettagli, Riga, conto};
 pub use archivio::Guasto;
 pub use indice::{Analisi, CARTELLA_DA_RICORDARE, Cartella, Indice, Punto};
+pub use storia::{Cambio, SOGLIA, cambiamenti};
 #[cfg(not(any(target_os = "macos", windows)))]
 pub use linux::CestinoDiSistema;
 pub use orbita_platform::{Disco, Filo, Ruolo, Uso, Volume};
