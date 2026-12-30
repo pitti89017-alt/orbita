@@ -1,0 +1,381 @@
+//! Quello che la finestra può vedere e far togliere con gli strumenti dei sistemi: Docker, Xcode. Non passa dal Cestino.
+//!
+//! La finestra manda solo due numeri: quello della lettura che ha mostrato, e quello della riga.
+
+use crate::{apri, archivio::Archivio};
+use orbita_core::{
+    Guasto,
+    pulizia::Livello,
+    strumenti::{Adesso, Attrezzo, Azione, Consigliato, Diario, Esito, Lettura, Nota, Peso, Rifiutata, Stato, Trovata, regola, usa},
+};
+use serde::Serialize;
+use std::{path::PathBuf, sync::Mutex, thread, time::Duration};
+
+#[derive(Debug, Serialize)]
+pub struct StrumentiVisti {
+    /// Da rimandare insieme al numero della riga. Vale una volta sola, e solo finché non se ne fa un'altra.
+    pub lettura: u64,
+    pub gruppi: Vec<Gruppo>,
+}
+
+/// Quello che ha uno strumento. Quelli che su questo computer non ci sono non compaiono.
+#[derive(Debug, Serialize)]
+pub struct Gruppo {
+    pub chi: &'static str,
+    pub stato: &'static str,
+    /// Le parole dello strumento, se non risponde.
+    pub parole: String,
+    pub righe: Vec<RigaVista>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RigaVista {
+    pub id: usize,
+    pub regola: &'static str,
+    /// Cosa toglie il tasto. Manca se si vede e basta.
+    pub toglie: Option<&'static str>,
+    /// Perché una cosa che di solito si può togliere adesso non si può.
+    pub nota: Option<&'static str>,
+    pub livello: Livello,
+    /// Manca se basta `cosa`.
+    pub nome: Option<String>,
+    pub cosa: &'static str,
+    pub chi: &'static str,
+    pub se_tolgo: &'static str,
+    pub consiglio: Consigliato,
+    pub perche: &'static str,
+    /// Quante cose ci sono in questa riga. Zero se non si sa.
+    pub quante: u32,
+    /// Manca se non si sa.
+    pub peso: Option<u64>,
+    /// Il peso è il minimo.
+    pub almeno: bool,
+    pub quando: Option<i64>,
+}
+
+/// Com'è andata.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct Andata {
+    pub esito: &'static str,
+    /// Perché è rimasta, con le parole dello strumento se ne ha dette.
+    pub perche: Option<&'static str>,
+    pub parole: String,
+    /// I byte liberi in più, misurati. Vuoto se non si sa.
+    pub liberati: Option<u64>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct StoriaVista {
+    pub ricominciato: bool,
+    /// Dalla più recente.
+    pub voci: Vec<VoceStoria>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct VoceStoria {
+    pub numero: u64,
+    pub quando: i64,
+    pub toglie: &'static str,
+    pub nome: String,
+    pub chi: &'static str,
+    pub peso: Option<u64>,
+    pub almeno: bool,
+    pub stato: &'static str,
+    pub perche: Option<String>,
+    pub parole: String,
+    pub liberati: Option<u64>,
+}
+
+struct Letta {
+    numero: u64,
+    /// Ogni riga, con il posto del suo strumento. I backup non ne hanno uno.
+    righe: Vec<(Option<usize>, Trovata)>,
+}
+
+pub struct Strumenti {
+    attrezzi: Vec<Attrezzo>,
+    diario: Archivio<Diario>,
+    fatte: Mutex<u64>,
+    letta: Mutex<Option<Letta>>,
+}
+
+impl Strumenti {
+    pub fn nuovi(dove: PathBuf, attrezzi: Vec<Attrezzo>) -> Strumenti {
+        Strumenti { attrezzi, diario: Archivio::nuovo(dove, Diario::apri, Diario::ricomincia), fatte: Mutex::default(), letta: Mutex::default() }
+    }
+
+    /// Chiede a tutti insieme cosa hanno. Non cambia niente. `backup`: quelli dei telefoni, che vengono dall'analisi.
+    pub fn guarda(&self, backup: Option<Trovata>) -> StrumentiVisti {
+        let lette: Vec<Lettura> = thread::scope(|s| {
+            let fili: Vec<_> = self.attrezzi.iter().map(|a| s.spawn(|| a.strumento.guarda())).collect();
+            fili.into_iter().map(|f| f.join().unwrap_or(Lettura::NonRisponde(String::new()))).collect()
+        });
+        let mut righe: Vec<(Option<usize>, Trovata)> = Vec::new();
+        let mut metti = |posto, chi, trovate: Vec<Trovata>| {
+            let viste = trovate.iter().enumerate().filter_map(|(i, t)| vista(righe.len() + i, t)).collect();
+            righe.extend(trovate.into_iter().map(|t| (posto, t)));
+            Gruppo { chi, stato: "letto", parole: String::new(), righe: viste }
+        };
+        let mut gruppi = Vec::new();
+        for (i, letta) in lette.into_iter().enumerate() {
+            let chi = self.attrezzi[i].chi;
+            let muto = |stato, parole| Gruppo { chi, stato, parole, righe: vec![] };
+            match letta {
+                Lettura::NonCe => {}
+                Lettura::Spento => gruppi.push(muto("spento", String::new())),
+                Lettura::NonRisponde(parole) => gruppi.push(muto("non-risponde", parole)),
+                Lettura::Fatta(trovate) => gruppi.push(metti(Some(i), chi, trovate)),
+            }
+        }
+        gruppi.extend(backup.map(|b| metti(None, "Finder", vec![b])));
+        let mut fatte = apri(&self.fatte);
+        *fatte += 1;
+        *apri(&self.letta) = Some(Letta { numero: *fatte, righe });
+        StrumentiVisti { lettura: *fatte, gruppi }
+    }
+
+    /// Toglie una riga dell'ultima lettura mostrata. `liberi` dice quanti byte ha liberi il disco.
+    pub fn usa(&self, lettura: u64, riga: usize, quando: i64, liberi: &dyn Fn() -> Option<u64>, pazienza: impl Fn(&Azione) -> Duration) -> Result<Andata, String> {
+        let letta = apri(&self.letta).take_if(|l| l.numero == lettura);
+        let cosa = letta.and_then(|l| l.righe.into_iter().nth(riga)).and_then(|(posto, t)| Some((&self.attrezzi[posto?], t.azione.clone()?, t)));
+        let Some((attrezzo, azione, trovata)) = cosa else {
+            return Err("L’elenco è di prima: va riletto, perché intanto qualcosa può essere cambiato. Orbita non ha tolto niente.".into());
+        };
+        let fatto = self.diario.con(|d| Ok(usa(&trovata, &*attrezzo.strumento, d, quando, liberi, pazienza(&azione)))).map_err(|e| senza_diario(&e))?;
+        let andata = |esito, perche: Option<&Rifiutata>| Andata { esito, perche: perche.map(Rifiutata::chiave), parole: perche.map_or("", Rifiutata::parole).into(), liberati: fatto.liberati };
+        match &fatto.esito {
+            Esito::Fatta => Ok(andata("tolta", None)),
+            Esito::Rifiutata(perche) => Ok(andata("rimasta", Some(perche))),
+            Esito::NonSo => Ok(andata("non-so", None)),
+            Esito::SenzaDiario => Err(SENZA_DIARIO.into()),
+        }
+    }
+
+    /// Prima chiarisce quello che era rimasto a metà.
+    pub fn storia(&self, quando: i64) -> Result<StoriaVista, String> {
+        let adesso = |a: &Azione| self.attrezzi.iter().map(|x| x.strumento.adesso(a)).find(|x| *x != Adesso::NonSiSa).unwrap_or(Adesso::NonSiSa);
+        let letta = self.diario.con(|d| {
+            d.riconcilia(&adesso, quando)?;
+            Ok(StoriaVista { ricominciato: d.ricominciato(), voci: d.voci()?.into_iter().map(racconta).collect() })
+        });
+        letta.map_err(|e| senza_diario(&e))
+    }
+}
+
+/// Quanto si aspetta che lo spazio torni. Un sistema simulato pesa parecchi giga, e macOS lo smonta con calma.
+pub fn pazienza(azione: &Azione) -> Duration {
+    Duration::from_secs(if let Azione::SistemaSimulato(_) = azione { 20 } else { 3 })
+}
+
+const SENZA_DIARIO: &str = "Orbita non riesce a usare il suo registro, e senza non toglie niente. Controlla che sul disco ci sia un po’ di spazio, poi riprova.";
+
+fn senza_diario(e: &Guasto) -> String {
+    eprintln!("registro degli strumenti non disponibile: {e:?}");
+    match e {
+        Guasto::VersioneNuova(_) => "Il registro l’ha scritto una Orbita più nuova: questa non lo può usare. Aggiorna Orbita e riprova.",
+        Guasto::Rovinato => "Il registro di quello che non passa dal Cestino si era rovinato: Orbita l’ha messo da parte e ne ha cominciato uno nuovo. Riprova.",
+        _ => SENZA_DIARIO,
+    }
+    .into()
+}
+
+/// Una riga senza la sua regola non si mostra: non si saprebbe dire cosa succede togliendola.
+fn vista(id: usize, t: &Trovata) -> Option<RigaVista> {
+    let r = regola(t.regola)?;
+    let (peso, almeno) = in_numeri(t.peso);
+    Some(RigaVista {
+        id,
+        regola: &r.id,
+        toglie: t.azione.as_ref().map(tipo),
+        nota: t.nota.map(|n| match n {
+            Nota::Acceso => "acceso",
+            Nota::PiuNomi => "piu-nomi",
+        }),
+        livello: r.livello,
+        nome: Some(t.nome.clone()).filter(|n| !n.is_empty()),
+        cosa: &r.nome,
+        chi: &r.chi,
+        se_tolgo: &r.se_tolgo,
+        consiglio: r.consiglio,
+        perche: &r.perche,
+        quante: t.quante,
+        peso,
+        almeno,
+        quando: t.quando,
+    })
+}
+
+fn in_numeri(peso: Peso) -> (Option<u64>, bool) {
+    match peso {
+        Peso::Esatto(p) => (Some(p), false),
+        Peso::Almeno(p) => (Some(p), true),
+        Peso::NonSiSa => (None, false),
+    }
+}
+
+fn tipo(a: &Azione) -> &'static str {
+    match a {
+        Azione::Simulatore(_) => "simulatore",
+        Azione::SistemaSimulato(_) => "sistema",
+        Azione::ImmagineDocker(_) => "immagine",
+        Azione::CacheDocker => "cache",
+    }
+}
+
+fn racconta(v: orbita_core::strumenti::Fatta) -> VoceStoria {
+    let (peso, almeno) = in_numeri(v.peso);
+    let r = regola(&v.regola);
+    let (perche, parole) = v.perche.unzip();
+    VoceStoria {
+        numero: v.numero,
+        quando: v.quando,
+        toglie: tipo(&v.azione),
+        nome: if v.nome.is_empty() { r.map_or(String::new(), |r| r.nome.clone()) } else { v.nome },
+        chi: r.map_or("", |r| &r.chi),
+        peso,
+        almeno,
+        stato: match v.stato {
+            Stato::Previsto => "non-so",
+            Stato::Fatta => "tolta",
+            Stato::Rifiutata => "rimasta",
+        },
+        perche,
+        parole: parole.unwrap_or_default(),
+        liberati: v.liberati,
+    }
+}
+
+#[cfg(test)]
+mod prove {
+    use super::*;
+    use orbita_core::strumenti::Strumento;
+    use std::sync::Arc;
+
+    const IMMAGINE: &str = "immagine-docker:sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    /// Un Docker finto: una cache, un'immagine e i volumi. Ricorda cosa gli si è chiesto.
+    struct Finto {
+        lettura: Lettura,
+        chieste: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl Strumento for Finto {
+        fn guarda(&self) -> Lettura {
+            self.lettura.clone()
+        }
+
+        fn adesso(&self, a: &Azione) -> Adesso {
+            if apri(&self.chieste).contains(&a.to_string()) { Adesso::NonCePiu } else { Adesso::CE }
+        }
+
+        fn fai(&self, a: &Azione) -> Result<(), Rifiutata> {
+            apri(&self.chieste).push(a.to_string());
+            Ok(())
+        }
+    }
+
+    fn trovate() -> Vec<Trovata> {
+        let t = |azione: Option<&str>, regola, nome: &str, peso| Trovata { azione: azione.map(|a| a.parse().unwrap()), nota: None, regola, nome: nome.into(), quante: 1, peso, quando: None };
+        vec![
+            t(Some("cache-docker"), "docker-cache", "", Peso::Almeno(700)),
+            t(Some(IMMAGINE), "docker-immagine", "nginx:latest", Peso::Esatto(500)),
+            t(None, "docker-volumi", "", Peso::NonSiSa),
+        ]
+    }
+
+    struct Prova {
+        _dove: tempfile::TempDir,
+        s: Strumenti,
+        chieste: Arc<Mutex<Vec<String>>>,
+    }
+
+    fn prova(lettura: Lettura) -> Prova {
+        let dove = tempfile::tempdir().unwrap();
+        let chieste = Arc::default();
+        let finto = Finto { lettura, chieste: Arc::clone(&chieste) };
+        let spento = Finto { lettura: Lettura::Spento, chieste: Arc::default() };
+        let attrezzi = vec![Attrezzo { chi: "Docker", strumento: Box::new(finto) }, Attrezzo { chi: "Xcode", strumento: Box::new(spento) }];
+        Prova { s: Strumenti::nuovi(dove.path().join("dati/strumenti.db"), attrezzi), _dove: dove, chieste }
+    }
+
+    impl Prova {
+        fn usa(&self, lettura: u64, riga: usize) -> Result<Andata, String> {
+            self.s.usa(lettura, riga, 9, &|| Some(0), |_| Duration::ZERO)
+        }
+
+        fn chieste(&self) -> Vec<String> {
+            apri(&self.chieste).clone()
+        }
+    }
+
+    #[test]
+    fn la_finestra_vede_solo_quello_che_c_e_e_il_rosso_senza_tasto() {
+        let p = prova(Lettura::Fatta(trovate()));
+        let backup = Trovata { regola: "backup-telefoni", quante: 2, peso: Peso::Esatto(40), ..trovate().remove(2) };
+        let v = p.s.guarda(Some(backup));
+        assert_eq!(v.gruppi.iter().map(|g| (g.chi, g.stato, g.righe.len())).collect::<Vec<_>>(), [("Docker", "letto", 3), ("Xcode", "spento", 0), ("Finder", "letto", 1)]);
+        let righe: Vec<_> = v.gruppi.iter().flat_map(|g| &g.righe).collect();
+        assert_eq!(righe.iter().map(|r| (r.id, r.toglie, r.peso, r.almeno)).collect::<Vec<_>>(), [
+            (0, Some("cache"), Some(700), true),
+            (1, Some("immagine"), Some(500), false),
+            (2, None, None, false),
+            (3, None, Some(40), false),
+        ]);
+        assert!(righe.iter().all(|r| (r.livello == Livello::Rosso) == r.toglie.is_none()));
+        assert_eq!(righe[1].nome.as_deref(), Some("nginx:latest"));
+        // Dove non c'è niente non si mostra niente.
+        assert!(prova(Lettura::NonCe).s.guarda(None).gruppi.iter().all(|g| g.chi != "Docker"));
+    }
+
+    #[test]
+    fn una_lettura_vale_una_volta_sola() {
+        let p = prova(Lettura::Fatta(trovate()));
+        let vecchia = p.s.guarda(None).lettura;
+        let nuova = p.s.guarda(None).lettura;
+        for (lettura, riga) in [(vecchia, 1), (nuova + 1, 1), (0, 0)] {
+            assert!(p.usa(lettura, riga).is_err());
+        }
+        assert!(p.chieste().is_empty());
+        assert_eq!(p.usa(nuova, 1).unwrap(), Andata { esito: "tolta", perche: None, parole: String::new(), liberati: Some(0) });
+        assert_eq!(p.chieste(), [IMMAGINE]);
+        // Due clic non chiedono due volte.
+        assert!(p.usa(nuova, 1).is_err() && p.usa(nuova, 0).is_err());
+        assert_eq!(p.chieste().len(), 1);
+    }
+
+    #[test]
+    fn chiedere_quello_che_si_vede_e_basta_non_fa_niente() {
+        for riga in [2, 3, 4, usize::MAX] {
+            let p = prova(Lettura::Fatta(trovate()));
+            let backup = Trovata { regola: "backup-telefoni", ..trovate().remove(2) };
+            let lettura = p.s.guarda(Some(backup)).lettura;
+            assert!(p.usa(lettura, riga).is_err());
+            assert!(p.chieste().is_empty() && p.s.storia(9).unwrap().voci.is_empty());
+        }
+    }
+
+    #[test]
+    fn la_storia_dice_cosa_si_e_tolto() {
+        let p = prova(Lettura::Fatta(trovate()));
+        for riga in [0, 1] {
+            let lettura = p.s.guarda(None).lettura;
+            p.usa(lettura, riga).unwrap();
+        }
+        let voci = p.s.storia(9).unwrap().voci;
+        assert_eq!(
+            voci.iter().map(|v| (v.nome.as_str(), v.toglie, v.chi, v.stato, v.peso, v.almeno)).collect::<Vec<_>>(),
+            [("nginx:latest", "immagine", "Docker", "tolta", Some(500), false), ("Cache delle compilazioni", "cache", "Docker", "tolta", Some(700), true)]
+        );
+    }
+
+    #[test]
+    fn senza_diario_non_si_toglie_niente() {
+        let p = prova(Lettura::Fatta(trovate()));
+        // Al posto della cartella dei dati c'è un file.
+        std::fs::write(p._dove.path().join("dati"), "x").unwrap();
+        let lettura = p.s.guarda(None).lettura;
+        assert!(p.usa(lettura, 1).unwrap_err().contains("registro"));
+        assert!(p.chieste().is_empty());
+    }
+}

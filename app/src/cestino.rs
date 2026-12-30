@@ -4,6 +4,7 @@
 
 use crate::{
     apri,
+    archivio::Archivio,
     pulizia::{Perche, VoceAnteprima},
 };
 use orbita_core::{
@@ -13,7 +14,6 @@ use orbita_core::{
 use orbita_platform::Cestino;
 use serde::Serialize;
 use std::{
-    fs,
     path::{Path, PathBuf},
     sync::Mutex,
 };
@@ -74,14 +74,13 @@ pub struct VoceVista {
 
 /// L'ultima anteprima mostrata, e il registro di quello che è stato fatto. Uno alla volta: chi arriva dopo aspetta.
 pub struct Cestinaio {
-    dove: PathBuf,
-    registro: Mutex<Option<Registro>>,
+    registro: Archivio<Registro>,
     piani: Mutex<Piani>,
 }
 
 impl Cestinaio {
     pub fn nuovo(dove: PathBuf) -> Cestinaio {
-        Cestinaio { dove, registro: Mutex::default(), piani: Mutex::default() }
+        Cestinaio { registro: Archivio::nuovo(dove, Registro::apri, Registro::ricomincia), piani: Mutex::default() }
     }
 
     /// Tiene da parte quello che la finestra sta per mostrare. Quello di prima non vale più.
@@ -130,27 +129,8 @@ impl Cestinaio {
         })
     }
 
-    /// Si apre la prima volta che serve. Se non si apre, chi lo chiede non fa niente.
     fn con<T>(&self, fai: impl FnOnce(&mut Registro) -> Result<T, Guasto>) -> Result<T, String> {
-        let mut aperto = apri(&self.registro);
-        let registro = match &mut *aperto {
-            Some(r) => r,
-            vuoto => vuoto.insert(self.apri_registro().map_err(|e| senza_registro(&e))?),
-        };
-        let fatto = fai(registro);
-        if let Err(Guasto::Rovinato) = fatto {
-            // Tenerlo aperto vorrebbe dire non poter fare più niente. Su Windows, finché è aperto, non si può nemmeno mettere da parte.
-            *aperto = None;
-            *aperto = Some(Registro::ricomincia(&self.dove).map_err(|e| senza_registro(&e))?);
-        }
-        fatto.map_err(|e| senza_registro(&e))
-    }
-
-    fn apri_registro(&self) -> Result<Registro, Guasto> {
-        if let Some(cartella) = self.dove.parent() {
-            fs::create_dir_all(cartella)?;
-        }
-        Registro::apri(&self.dove)
+        self.registro.con(fai).map_err(|e| senza_registro(&e))
     }
 }
 
@@ -210,7 +190,7 @@ mod prove {
         anteprima, elenco,
         comune::{Banco, CestinoDiProva, MB, Scena, ora, prova::cache},
     };
-    use std::sync::Arc;
+    use std::{fs, sync::Arc};
 
     /// Il computer di prova, il suo Cestino e un registro che si può riaprire.
     struct Prova {
@@ -291,7 +271,7 @@ mod prove {
         assert_eq!(fatte.voci.iter().map(|v| v.salto.as_ref().map(|s| s.perche.as_str())).collect::<Vec<_>>(), [None, Some("interrotto"), Some("interrotto")]);
 
         // Orbita si riapre: sa cosa ha spostato, e lo sa rimettere a posto.
-        p.c = Cestinaio::nuovo(p.c.dove.clone());
+        p.c = Cestinaio::nuovo(p.c.registro.dove.clone());
         assert_eq!(p.stati(), [("com.una.app".to_string(), "nel-cestino")]);
         let tornate = p.c.rimetti(fatte.operazione.unwrap(), &p.cestino, &Controllo::default(), 1, &|_| ()).unwrap();
         assert_eq!(tornate.voci.iter().map(|v| (v.nome.as_str(), v.resta)).collect::<Vec<_>>(), [("com.una.app", None)]);
@@ -316,8 +296,8 @@ mod prove {
         let p = Prova::nuova(cache(&["com.una.app", "com.due.app"]));
         let (piano, _) = p.anteprima(&["{cache}/com.una.app"]);
         p.esegui(piano).unwrap();
-        let lungo = fs::metadata(&p.c.dove).unwrap().len() as usize;
-        fs::write(&p.c.dove, vec![0xAA; lungo]).unwrap();
+        let lungo = fs::metadata(&p.c.registro.dove).unwrap().len() as usize;
+        fs::write(&p.c.registro.dove, vec![0xAA; lungo]).unwrap();
         let errore = p.c.registro(&p.cestino, 1).unwrap_err();
         assert!(errore.contains("rovinato") && !errore.contains("spazio"), "{errore}");
         let r = p.registro();

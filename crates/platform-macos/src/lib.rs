@@ -23,7 +23,7 @@ pub use aperte::{aperte, installata};
 #[cfg(target_os = "macos")]
 pub use app::si_puo_sostituire;
 #[cfg(target_os = "macos")]
-pub use cestino::{CestinoDiSistema, apri_cestino};
+pub use cestino::{CestinoDiSistema, apri_cartella, apri_cestino};
 #[cfg(target_os = "macos")]
 pub use consumi::{fili, uso};
 #[cfg(target_os = "macos")]

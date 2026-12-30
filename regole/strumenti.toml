@@ -82,3 +82,13 @@ se_tolgo = "I suoi simulatori non si aprono finché non lo riscarichi da Xcode."
 consiglio = "guarda"
 perche = "Toglilo se non provi più le app su questa versione."
 fonte = "https://developer.apple.com/documentation/xcode/downloading-and-installing-additional-xcode-components"
+
+[[regola]]
+id = "backup-telefoni"
+livello = "rosso"
+nome = "Backup di iPhone e iPad"
+chi = "Finder"
+se_tolgo = "Se il telefono si rompe o si perde, da qui non lo puoi più ripristinare."
+consiglio = "tieni"
+perche = "Possono essere l'unica copia di quello che c'è nel telefono."
+fonte = "https://support.apple.com/en-us/108809"

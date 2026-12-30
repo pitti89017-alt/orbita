@@ -104,8 +104,7 @@ impl Cerca<'_> {
     }
 
     fn nodo_di(&self, via: &Path) -> Option<IdNodo> {
-        let radice = &self.a.nodo(self.a.radice())?.nome;
-        self.a.trova(self.disco.da_dentro(via).strip_prefix(Path::new(radice)).ok()?)
+        self.a.trova_vera(self.disco, via)
     }
 
     fn si_chiama(&self, id: IdNodo, nome: &str) -> bool {

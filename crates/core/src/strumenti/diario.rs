@@ -9,6 +9,8 @@ use std::{path::Path, time::Duration};
 
 const VERSIONE: u32 = 1;
 const PAZIENZA: Duration = Duration::from_secs(2);
+/// Per quanti secondi una cosa lasciata a metà può essere ancora in corso: lo strumento va avanti anche se Orbita si è chiusa.
+const IN_CORSO: i64 = 15 * 60;
 
 /// `certo`: il peso era esatto. `perche` e `parole` ci sono solo per quello che non è stato tolto.
 const TABELLE: &str = "
@@ -20,15 +22,13 @@ CREATE TABLE voci (
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stato {
-    /// Orbita sta per chiederlo, o lo strumento non ha ancora finito. Se resta così, lo chiarisce [`Diario::riconcilia`].
+    /// Orbita sta per chiederlo, o non sa com'è andata. Lo chiarisce [`Diario::riconcilia`].
     Previsto,
     Fatta,
     Rifiutata,
-    /// Si è interrotta, e lo strumento non dice com'è andata.
-    NonSo,
 }
 
-numeri!(stato_in_numero, stato_da_numero, Stato, Previsto = 0, Fatta = 1, Rifiutata = 2, NonSo = 3);
+numeri!(stato_in_numero, stato_da_numero, Stato, Previsto = 0, Fatta = 1, Rifiutata = 2);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fatta {
@@ -59,6 +59,12 @@ impl Diario {
         Ok(Diario { db, ricominciato })
     }
 
+    /// Mette da parte quello che c'è, senza cancellarlo, e ne comincia uno vuoto. Prima va chiuso.
+    pub fn ricomincia(dove: &Path) -> Result<Diario, Guasto> {
+        archivio::metti_da_parte(dove)?;
+        Ok(Diario { ricominciato: true, ..Diario::apri(dove)? })
+    }
+
     /// Vero se quello di prima non si capiva ed è stato messo da parte.
     pub fn ricominciato(&self) -> bool {
         self.ricominciato
@@ -83,8 +89,7 @@ impl Diario {
     }
 
     pub fn rifiutata(&mut self, voce: u64, perche: &Rifiutata) -> Result<(), Guasto> {
-        let parole = if let Rifiutata::Altro(p) = perche { p } else { "" };
-        self.cambia(voce, Stato::Rifiutata, Some((in_parola(perche), parole)), None)
+        self.cambia(voce, Stato::Rifiutata, Some((perche.chiave(), perche.parole())), None)
     }
 
     fn cambia(&mut self, voce: u64, stato: Stato, perche: Option<(&str, &str)>, liberati: Option<u64>) -> Result<(), Guasto> {
@@ -105,29 +110,15 @@ impl Diario {
     }
 
     /// Chiarisce quello che era rimasto a metà, guardando com'è adesso. Da chiamare quando non c'è niente in corso.
-    pub fn riconcilia(&mut self, adesso: &dyn Fn(&Azione) -> Adesso) -> Result<(), Guasto> {
-        for v in self.voci()?.into_iter().filter(|v| matches!(v.stato, Stato::Previsto | Stato::NonSo)) {
+    pub fn riconcilia(&mut self, adesso: &dyn Fn(&Azione) -> Adesso, quando: i64) -> Result<(), Guasto> {
+        for v in self.voci()?.into_iter().filter(|v| v.stato == Stato::Previsto) {
             match adesso(&v.azione) {
                 Adesso::NonCePiu => self.fatta(v.numero, None)?,
-                Adesso::CE | Adesso::InUso => self.cambia(v.numero, Stato::Rifiutata, Some(("interrotta", "")), None)?,
-                Adesso::NonSiSa if v.stato == Stato::Previsto => self.cambia(v.numero, Stato::NonSo, None, None)?,
-                Adesso::NonSiSa => {}
+                Adesso::CE | Adesso::InUso if quando.saturating_sub(v.quando) > IN_CORSO => self.cambia(v.numero, Stato::Rifiutata, Some(("interrotta", "")), None)?,
+                _ => {}
             }
         }
         Ok(())
-    }
-}
-
-/// Una parola fissa per ogni motivo: la usano il diario e la finestra.
-pub(crate) fn in_parola(perche: &Rifiutata) -> &'static str {
-    match perche {
-        Rifiutata::InUso => "in-uso",
-        Rifiutata::Sparita => "sparita",
-        Rifiutata::Spento => "spento",
-        Rifiutata::NonRisponde => "non-risponde",
-        Rifiutata::Resta => "resta",
-        Rifiutata::Lento => "lento",
-        Rifiutata::Altro(_) => "altro",
     }
 }
 

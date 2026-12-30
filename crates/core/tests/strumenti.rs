@@ -1,14 +1,19 @@
 //! Gli strumenti dei sistemi: niente diario, niente azione, e «fatta» vuol dire che la cosa non c'è più davvero.
 
+mod comune;
+
+use comune::{Banco as Computer, MB, vista_con};
 use orbita_core::{
-    Guasto,
-    pulizia::Livello,
-    strumenti::{Adesso, Azione, Consigliato, Diario, Esito, Lettura, Peso, Provata, Rifiutata, Stato, Strumento, Trovata, regola, regole, usa},
+    Guasto, lettore_del_sistema,
+    pulizia::{Livello, Sistema},
+    strumenti::{Adesso, Azione, Consigliato, Diario, Esito, Lettura, Peso, Provata, Rifiutata, Stato, Strumento, Trovata, backup_dei_telefoni, regola, regole, usa},
 };
+use orbita_platform::{Lettore, Voce};
 use std::{
     cell::Cell,
     collections::{HashMap, HashSet},
-    fs,
+    fs, io,
+    path::Path,
     sync::Mutex,
     time::{Duration, Instant},
 };
@@ -92,7 +97,8 @@ impl Banco {
     }
 
     fn usa(&self, scelte: &[Trovata], s: &Finto) -> Vec<Provata> {
-        usa(scelte, s, &mut self.diario(), 100, &|| Some(0), Duration::ZERO, &|_| ())
+        let mut diario = self.diario();
+        scelte.iter().map(|t| usa(t, s, &mut diario, 7, &|| Some(0), Duration::ZERO)).collect()
     }
 
     fn stati(&self) -> Vec<Stato> {
@@ -122,8 +128,8 @@ fn fatta_vuol_dire_che_non_c_e_piu() {
 fn se_sparisce_un_attimo_dopo_si_aspetta() {
     let b = Banco::nuovo();
     let s = Finto { ritardo: Cell::new(3), ..Finto::con(&[UNO]) };
-    let r = usa(&[trovata(UNO)], &s, &mut b.diario(), 1, &|| None, Duration::from_secs(20), &|_| ());
-    assert_eq!((esiti(&r), r[0].liberati, b.stati()), (vec![Esito::Fatta], None, vec![Stato::Fatta]));
+    let r = usa(&trovata(UNO), &s, &mut b.diario(), 1, &|| None, Duration::from_secs(20));
+    assert_eq!((r, b.stati()), (Provata { esito: Esito::Fatta, liberati: None }, vec![Stato::Fatta]));
 }
 
 #[test]
@@ -150,10 +156,8 @@ fn quello_che_si_vede_e_basta_non_si_puo_chiedere() {
 fn una_rifiutata_non_ferma_le_altre() {
     let b = Banco::nuovo();
     let s = Finto { risponde: HashMap::from([(DUE.into(), Rifiutata::Altro("perché no".into()))]), ..Finto::con(&[UNO, DUE, TRE]) };
-    let avanti = Mutex::new(Vec::new());
-    let r = usa(&[trovata(UNO), trovata(DUE), trovata(TRE)], &s, &mut b.diario(), 7, &|| Some(0), Duration::ZERO, &|n| avanti.lock().unwrap().push(n));
+    let r = b.usa(&[trovata(UNO), trovata(DUE), trovata(TRE)], &s);
     assert_eq!(esiti(&r), [Esito::Fatta, Esito::Rifiutata(Rifiutata::Altro("perché no".into())), Esito::Fatta]);
-    assert_eq!(*avanti.lock().unwrap(), [1, 2, 3]);
     // Dalla più recente, con il motivo.
     let v = b.diario().voci().unwrap();
     assert_eq!((v[1].perche.clone(), v[1].quando, v[1].nome.as_str(), v[1].peso), (Some(("altro".into(), "perché no".into())), 7, "Il 9E", Peso::Esatto(1000)));
@@ -167,8 +171,8 @@ fn diario_bloccato_non_si_lancia_nulla() {
     let altro = rusqlite::Connection::open(b.dove.path().join("strumenti.db")).unwrap();
     altro.execute_batch("BEGIN EXCLUSIVE").unwrap();
     let s = Finto::con(&[UNO]);
-    let r = usa(&[trovata(UNO)], &s, &mut diario, 1, &|| Some(0), Duration::ZERO, &|_| ());
-    assert_eq!(esiti(&r), [Esito::SenzaDiario]);
+    let r = usa(&trovata(UNO), &s, &mut diario, 1, &|| Some(0), Duration::ZERO);
+    assert_eq!(r.esito, Esito::SenzaDiario);
     assert!(s.chieste().is_empty());
 }
 
@@ -196,8 +200,8 @@ fn se_si_chiude_a_meta_non_si_dice_che_e_rimasta() {
             self.0.fai(a)
         }
     }
-    let r = usa(&[trovata(UNO)], &PoiMuto(s), &mut b.diario(), 1, &|| Some(0), Duration::ZERO, &|_| ());
-    assert_eq!((esiti(&r), b.stati()), (vec![Esito::NonSo], vec![Stato::Previsto]));
+    let r = usa(&trovata(UNO), &PoiMuto(s), &mut b.diario(), 1, &|| Some(0), Duration::ZERO);
+    assert_eq!((r.esito, b.stati()), (Esito::NonSo, vec![Stato::Previsto]));
 }
 
 #[test]
@@ -210,7 +214,7 @@ fn lo_spazio_e_quello_misurato() {
             i.set(i.get() + 1);
             Some(m)
         };
-        usa(&[trovata(UNO)], &s, &mut b.diario(), 1, &liberi, pazienza, &|_| ())[0].liberati
+        usa(&trovata(UNO), &s, &mut b.diario(), 1, &liberi, pazienza).liberati
     };
     // Mille promessi, settecento tornati.
     assert_eq!(con(&[5000, 5700], Duration::ZERO), Some(700));
@@ -242,14 +246,17 @@ fn interrotto_a_meta_si_guarda_se_c_e_ancora() {
         _ if muto.get() => Adesso::NonSiSa,
         _ => Adesso::NonCePiu,
     };
-    d.riconcilia(&adesso).unwrap();
-    let v = d.voci().unwrap();
-    assert_eq!(v.iter().map(|v| v.stato).collect::<Vec<_>>(), [Stato::NonSo, Stato::Rifiutata, Stato::Fatta]);
-    assert_eq!(v[1].perche, Some(("interrotta".into(), String::new())));
+    let mut dopo = |minuti: i64| {
+        d.riconcilia(&adesso, 5 + minuti * 60).unwrap();
+        d.voci().unwrap().into_iter().map(|v| (v.stato, v.perche.map(|p| p.0))).collect::<Vec<_>>()
+    };
+    let interrotta = || (Stato::Rifiutata, Some("interrotta".to_string()));
+    // C'è ancora, ma lo strumento potrebbe essere al lavoro: è troppo presto per dire che è rimasta.
+    assert_eq!(dopo(1), [(Stato::Previsto, None), (Stato::Previsto, None), (Stato::Fatta, None)]);
+    assert_eq!(dopo(16), [(Stato::Previsto, None), interrotta(), (Stato::Fatta, None)]);
     // Quando lo strumento torna a rispondere, si chiarisce anche l'ultima.
     muto.set(false);
-    d.riconcilia(&adesso).unwrap();
-    assert_eq!(d.voci().unwrap()[0].stato, Stato::Fatta);
+    assert_eq!(dopo(16), [(Stato::Fatta, None), interrotta(), (Stato::Fatta, None)]);
 }
 
 #[test]
@@ -259,6 +266,7 @@ fn un_diario_che_non_si_capisce_si_mette_da_parte() {
     fs::write(&dove, "non sono un diario").unwrap();
     assert!(b.diario().ricominciato());
     assert!(!b.diario().ricominciato());
+    assert!(Diario::ricomincia(&dove).unwrap().ricominciato());
     // Quello di una Orbita più nuova non si tocca.
     rusqlite::Connection::open(&dove).unwrap().pragma_update(None, "user_version", 9).unwrap();
     assert!(matches!(Diario::apri(&dove), Err(Guasto::VersioneNuova(9))));
@@ -281,8 +289,41 @@ fn ogni_azione_ha_la_sua_regola_e_la_sua_fonte() {
     // Quelle che gli strumenti nominano ci sono tutte, e quelle che si vedono e basta sono rosse.
     for (id, rossa) in [
         ("docker-cache", false), ("docker-immagine", false), ("docker-immagine-tua", false), ("docker-contenitori", true), ("docker-volumi", true),
-        ("simulatore", false), ("simulatore-rotto", false), ("sistema-simulato", false),
+        ("simulatore", false), ("simulatore-rotto", false), ("sistema-simulato", false), ("backup-telefoni", true),
     ] {
         assert_eq!(regola(id).unwrap_or_else(|| panic!("{id}")).livello == Livello::Rosso, rossa, "{id}");
+    }
+}
+
+/// macOS non lascia guardare in questa cartella.
+struct Chiuso(&'static str);
+
+impl Lettore for Chiuso {
+    fn nome(&self) -> &'static str {
+        "chiuso"
+    }
+
+    fn leggi(&self, cartella: &Path, per_ogni: &mut dyn FnMut(Voce)) -> io::Result<()> {
+        if cartella.ends_with(self.0) { Err(io::ErrorKind::PermissionDenied.into()) } else { lettore_del_sistema().leggi(cartella, per_ogni) }
+    }
+}
+
+#[test]
+fn i_backup_del_telefono_si_vedono_e_basta() {
+    let c = Computer::nuovo(Sistema::Macos);
+    let guarda = |c: &Computer, chiusa| backup_dei_telefoni(&vista_con(c, 0, &Chiuso(chiusa)), &c.posti);
+    assert_eq!(guarda(&c, "nessuna"), None);
+    fs::create_dir_all(c.via("Library/Application Support/MobileSync/Backup")).unwrap();
+    assert_eq!(guarda(&c, "nessuna"), None, "la cartella c'è, ma è vuota");
+    for telefono in ["00008030-001A", "00008110-000B"] {
+        c.file(&format!("Library/Application Support/MobileSync/Backup/{telefono}/Manifest.db"), 2 * MB);
+    }
+    let r = guarda(&c, "nessuna").unwrap();
+    assert!(matches!(r.peso, Peso::Esatto(p) if p >= 4 * MB && p < 5 * MB), "{r:?}");
+    assert_eq!((r.quante, r.regola, r.azione), (2, "backup-telefoni", None));
+    // Senza permesso non si sa se ci sono, e non si inventa.
+    for chiusa in ["MobileSync", "Backup"] {
+        let r = guarda(&c, chiusa).unwrap();
+        assert_eq!((r.quante, r.peso), (0, Peso::NonSiSa));
     }
 }

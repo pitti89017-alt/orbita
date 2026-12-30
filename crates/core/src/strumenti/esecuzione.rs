@@ -25,22 +25,10 @@ pub struct Provata {
     pub liberati: Option<u64>,
 }
 
-/// Una per ogni scelta, nello stesso ordine.
-pub type Riepilogo = Vec<Provata>;
-
-/// Chiede allo strumento di togliere queste cose, una per volta. Niente diario, niente azione.
+/// Chiede allo strumento di togliere questa cosa. Niente diario, niente azione.
 ///
-/// `liberi`: i byte liberi del disco adesso. `pazienza`: quanto si aspetta, dopo ognuna, che sparisca e che lo spazio torni.
-pub fn usa(scelte: &[Trovata], strumento: &dyn Strumento, diario: &mut Diario, quando: i64, liberi: &dyn Fn() -> Option<u64>, pazienza: Duration, avanza: &dyn Fn(usize)) -> Riepilogo {
-    let fatte = scelte.iter().enumerate().map(|(i, t)| {
-        let p = una(t, strumento, diario, quando, liberi, pazienza);
-        avanza(i + 1);
-        p
-    });
-    fatte.collect()
-}
-
-fn una(t: &Trovata, strumento: &dyn Strumento, diario: &mut Diario, quando: i64, liberi: &dyn Fn() -> Option<u64>, pazienza: Duration) -> Provata {
+/// `liberi`: i byte liberi del disco adesso. `pazienza`: quanto si aspetta, dopo, che sparisca e che lo spazio torni.
+pub fn usa(t: &Trovata, strumento: &dyn Strumento, diario: &mut Diario, quando: i64, liberi: &dyn Fn() -> Option<u64>, pazienza: Duration) -> Provata {
     let senza = |esito| Provata { esito, liberati: None };
     // Quello che si vede e basta non ha un'azione, qualunque cosa chieda la finestra.
     let Some(azione) = &t.azione else { return senza(Esito::Rifiutata(Rifiutata::Altro(String::new()))) };

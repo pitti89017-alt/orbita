@@ -146,6 +146,26 @@ pub enum Rifiutata {
     Altro(String),
 }
 
+impl Rifiutata {
+    /// Una parola fissa per ogni motivo: la usano il diario e la finestra.
+    pub fn chiave(&self) -> &'static str {
+        match self {
+            Rifiutata::InUso => "in-uso",
+            Rifiutata::Sparita => "sparita",
+            Rifiutata::Spento => "spento",
+            Rifiutata::NonRisponde => "non-risponde",
+            Rifiutata::Resta => "resta",
+            Rifiutata::Lento => "lento",
+            Rifiutata::Altro(_) => "altro",
+        }
+    }
+
+    /// Le parole dello strumento, se ne ha dette.
+    pub fn parole(&self) -> &str {
+        if let Rifiutata::Altro(p) = self { p } else { "" }
+    }
+}
+
 pub trait Strumento: Send + Sync {
     /// Quello che c'è. Non cambia niente. Può metterci qualche secondo.
     fn guarda(&self) -> Lettura;
