@@ -75,6 +75,8 @@ fn posti(personale: &Path, id: &str) -> [(PathBuf, Cosa); 8] {
 pub struct DaTogliere {
     app: PathBuf,
     id: String,
+    /// È un'app del Mac, che si toglie tutta insieme senza guardare cosa c'è dentro.
+    pacchetto: bool,
     residui: Vec<(PathBuf, Cosa)>,
 }
 
@@ -99,11 +101,23 @@ impl DaTogliere {
             let mut visti = BTreeSet::new();
             residui.extend(possibili.filter(|(via, _)| via.symlink_metadata().is_ok_and(|m| !m.is_symlink()) && visti.insert(via.clone())));
         }
-        Some(DaTogliere { app: app.into(), id: id.into(), residui })
+        Some(DaTogliere { app: app.into(), id: id.into(), pacchetto: true, residui })
+    }
+
+    /// Windows: la cartella che un programma disinstallato ha lasciato in `programmi`, cioè «AppData\Local\Programs».
+    /// `None` se non è proprio una delle sue cartelle. Chi la chiama ha già visto che il programma non c'è più.
+    pub fn rimasta(programmi: &Path, cartella: &Path) -> Option<DaTogliere> {
+        let sua = cartella.is_absolute() && cartella.parent() == Some(programmi) && cartella.symlink_metadata().is_ok_and(|m| m.is_dir());
+        sua.then(|| DaTogliere { app: cartella.into(), id: String::new(), pacchetto: false, residui: Vec::new() })
     }
 
     pub fn app(&self) -> &Path {
         &self.app
+    }
+
+    /// L'app del Mac che si sposta intera, senza guardare i nomi di quello che contiene.
+    pub(crate) fn intera(&self) -> Option<&Path> {
+        self.pacchetto.then_some(&*self.app)
     }
 
     /// Quello che ha lasciato in giro, senza l'app.
@@ -113,7 +127,8 @@ impl DaTogliere {
 
     /// Il nome che si legge sotto la sua icona.
     pub fn nome(&self) -> String {
-        self.app.file_stem().unwrap_or_default().to_string_lossy().into_owned()
+        let nome = if self.pacchetto { self.app.file_stem() } else { self.app.file_name() };
+        nome.unwrap_or_default().to_string_lossy().into_owned()
     }
 
     /// Né lei né un suo pezzo devono essere in funzione.

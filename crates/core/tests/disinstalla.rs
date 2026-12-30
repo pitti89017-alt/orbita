@@ -7,7 +7,7 @@ mod comune;
 use comune::{Banco, CestinoDiProva, MB, ora};
 use orbita_core::{
     Controllo, IdNodo,
-    app::{Cosa, DaTogliere, anteprima, pesa},
+    app::{Cosa, DaTogliere, Installata, altre_copie, anteprima, disinstallatore, pesa},
     lettore_del_sistema,
     pulizia::{Divieto, Esito, Motivo, NientePiano, Piano, Protetti, Registro, Riepilogo, Salto, Sistema, Stato, esegui, rimetti},
 };
@@ -345,4 +345,72 @@ fn quello_che_non_si_legge_si_dice() {
     let peso = pesa(&d, lettore_del_sistema(), &Controllo::default()).unwrap();
     fs::set_permissions(&chiusa, fs::Permissions::from_mode(0o700)).unwrap();
     assert_eq!(peso.parziale, !si_legge, "{peso:?}");
+}
+
+#[test]
+fn le_altre_copie_sono_quelle_fuori_dal_cestino() {
+    let app = |via: &str, id: &str| Installata { via: via.into(), id: id.into(), ..Default::default() };
+    let lei = "/Applications/Prova.app";
+    let tutte = [app(lei, ID), app("/Users/io/Applications/Prova vecchia.app", "COM.DITTA.PROVA"), app("/Applications/Altra.app", "com.ditta.altra")];
+    let note = ["/Applications/PROVA.app", "/Users/io/.Trash/Prova.app", "/Volumes/Disco/.Trashes/501/Prova.app", "/private/var/folders/x/AppTranslocation/y/d/Prova.app", "/Users/io/Downloads/Prova.app", "/Users/io/Applications/Prova vecchia.app"].map(PathBuf::from);
+    assert_eq!(altre_copie(Path::new(lei), ID, &tutte, &note), ["/Users/io/Applications/Prova vecchia.app", "/Users/io/Downloads/Prova.app"].map(PathBuf::from));
+    // Senza nome interno non si sa chi è copia di chi.
+    assert!(altre_copie(Path::new(lei), "", &tutte, &note).is_empty());
+}
+
+#[test]
+fn il_programma_di_rimozione_si_trova_dentro_o_accanto() {
+    let c = computer();
+    let sistema = &c.cartelle[0];
+    let finto = |via: &Path| scrivi(&via.join("Contents/Info.plist"));
+    assert_eq!(disinstallatore(&c.app, &c.cartelle), None);
+    // Quello di un altro, nella cartella di tutte le app, non è il suo.
+    finto(&sistema.join("Uninstall Altra.app"));
+    assert_eq!(disinstallatore(&c.app, &c.cartelle), None);
+    let accanto = sistema.join("Disinstalla Prova.app");
+    finto(&accanto);
+    assert_eq!(disinstallatore(&c.app, &c.cartelle), Some(accanto.clone()));
+    // Quello dentro l'app è il più sicuro: vince.
+    let dentro = c.app.join("Contents/Resources/Uninstall.app");
+    finto(&dentro);
+    assert_eq!(disinstallatore(&c.app, &c.cartelle), Some(dentro));
+    // In una cartella tutta sua basta che si chiami «Uninstaller».
+    let (due, suo) = (sistema.join("Ditta/Due.app"), sistema.join("Ditta/Uninstaller.app"));
+    finto(&due);
+    finto(&suo);
+    assert_eq!(disinstallatore(&due, &c.cartelle), Some(suo));
+    // Lui non è il programma di rimozione di sé stesso.
+    assert_eq!(disinstallatore(&accanto, &c.cartelle), None);
+}
+
+#[test]
+fn una_cartella_rimasta_si_apre_solo_in_programs() {
+    let b = Banco::nuovo(Sistema::Windows);
+    let programmi = b.posti.locale.as_ref().unwrap().join("Programs");
+    let (sua, altra, fondo, fuori) = (programmi.join("Ditta.App 2"), programmi.join("Altra"), programmi.join("Altra/sotto"), b.posti.locale.as_ref().unwrap().join("Ditta"));
+    for via in [&sua, &fondo, &fuori] {
+        scrivi(&via.join("dentro"));
+    }
+    let protetti = Protetti::con(&b.posti, &[]);
+    let d = DaTogliere::rimasta(&programmi, &sua).unwrap();
+    assert_eq!((d.nome().as_str(), d.residui().len()), ("Ditta.App 2", 0));
+    assert!(protetti.permette_app(&sua, &d).is_ok());
+    assert!(protetti.permette(&sua, Motivo::Scelta).is_err(), "senza disinstallare resta chiusa");
+    for via in [&altra, &fuori, &programmi] {
+        assert_eq!(protetti.permette_app(via, &d), Err(Divieto::NonPermesso), "{via:?}");
+    }
+    for no in [&fondo, &fuori, &programmi, &programmi.join("non c'è"), &sua.join("dentro")] {
+        assert!(DaTogliere::rimasta(&programmi, no).is_none(), "{no:?}");
+    }
+    // Un collegamento non si segue.
+    let finta = programmi.join("Finta");
+    std::os::unix::fs::symlink(&fuori, &finta).unwrap();
+    assert!(DaTogliere::rimasta(&programmi, &finta).is_none());
+
+    // Dentro può essere rimasto qualcosa di chi la usava: allora non si sposta.
+    let d = Arc::new(d);
+    let prova = || anteprima(&d, &[], &protetti, &ora(&[]), &Controllo::default()).unwrap().voci.remove(0).salto;
+    assert_eq!(prova(), None);
+    scrivi(&sua.join("dati/.ssh/id_ed25519"));
+    assert!(matches!(prova(), Some(Salto::Vietato(_))), "{:?}", prova());
 }

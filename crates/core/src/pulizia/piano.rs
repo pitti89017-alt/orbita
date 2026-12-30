@@ -230,7 +230,7 @@ pub(crate) fn controlla(via: &Path, regola: Option<&Regola>, app: Option<&DaTogl
     }
 
     // Dentro un'app non ci sono cose di chi la usa: le cartelle da lasciare stare si cercano in tutto il resto scelto a mano.
-    let a_mano = regola.is_none() && app.is_none_or(|d| d.app() != via);
+    let a_mano = regola.is_none() && app.is_none_or(|d| d.intera() != Some(via));
     let pesi = Pesatore { lettore: adesso.lettore, a_mano, pesi: Mutex::default(), altri_dischi: AtomicBool::new(false), divieto: Mutex::default() };
     let mut ultima = identita.modificata;
     let mut peso = 0;

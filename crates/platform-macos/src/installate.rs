@@ -78,12 +78,12 @@ pub fn data_di_spotlight(testo: &str) -> Option<i64> {
 }
 
 #[cfg(target_os = "macos")]
-pub use di_macos::{copie, firma, info_app, programma_di, ultimo_uso};
+pub use di_macos::{copie, firma, icona, info_app, programma_di, ultimo_uso};
 
 #[cfg(target_os = "macos")]
 mod di_macos {
-    use objc2_app_kit::NSWorkspace;
-    use objc2_foundation::{NSArray, NSMutableDictionary, NSObject, NSString, NSURL};
+    use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSWorkspace};
+    use objc2_foundation::{NSArray, NSDataBase64EncodingOptions, NSDictionary, NSMutableDictionary, NSObject, NSString, NSURL};
     use orbita_platform::{InfoApp, comando::chiedi};
     use std::{
         path::{Path, PathBuf},
@@ -135,6 +135,18 @@ mod di_macos {
     pub fn firma(app: &Path) -> Option<String> {
         let u = chiedi(Path::new("/usr/bin/codesign"), &["-dvv", app.to_str()?], PAZIENZA).ok()?;
         super::editore_della_firma(&String::from_utf8_lossy(&u.errori))
+    }
+
+    /// La sua icona, in PNG scritto in base64. La sa il sistema, anche quando l'app non ha un file `.icns`.
+    pub fn icona(app: &Path) -> Option<String> {
+        let immagine = NSWorkspace::sharedWorkspace().iconForFile(&NSString::from_str(app.to_str()?));
+        let misure = NSBitmapImageRep::imageRepsWithData(&*immagine.TIFFRepresentation()?);
+        // Ce ne sono di tante grandezze: la più piccola che basta a uno schermo fitto.
+        let tutte = misure.iter().filter_map(|m| m.downcast::<NSBitmapImageRep>().ok());
+        let scelta = tutte.min_by_key(|m| (m.pixelsWide() < 64, m.pixelsWide().abs_diff(64)))?;
+        // SAFETY: nessuna proprietà da passare.
+        let png = unsafe { scelta.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new()) }?;
+        Some(png.base64EncodedStringWithOptions(NSDataBase64EncodingOptions(0)).to_string())
     }
 
     /// L'ultima volta che è stata aperta, per Spotlight.
@@ -193,6 +205,9 @@ mod di_macos {
             assert!(copie("com.apple.calculator").iter().any(|c| c.ends_with("Calculator.app")));
             // È firmata da Apple, non con un certificato da sviluppatore.
             assert_eq!(firma(calcolatrice), None);
+            let png = icona(calcolatrice).unwrap();
+            // «\x89PNG» in base64, e piccola abbastanza da stare in un elenco.
+            assert!(png.starts_with("iVBORw0KGgo") && png.len() < 40_000, "{}", png.len());
             // Può non essere mai stata aperta: basta che non si inventi niente.
             assert!(ultimo_uso(calcolatrice).is_none_or(|q| q > 0));
         }
