@@ -340,7 +340,7 @@ fn annullando_non_resta_un_anteprima_a_meta() {
 }
 
 fn un_piano(quando: i64) -> Piano {
-    Piano { numero: 0, quando, voci: vec![] }
+    Piano { numero: 0, quando, voci: vec![], app: None }
 }
 
 #[test]

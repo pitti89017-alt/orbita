@@ -8,9 +8,9 @@ use super::{
     piano::{Legati, controlla, permesso},
     registro::Nuova,
 };
-use crate::{Controllo, IdNodo};
+use crate::{Controllo, IdNodo, app::DaTogliere};
 use orbita_platform::{Cestino, DataCartella, IdFile, Rifiuto, Tipo};
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Esito {
@@ -43,9 +43,13 @@ pub struct Riepilogo {
 
 /// `adesso` si chiede per ogni voce: un'app può essere stata aperta mentre si spostava quella prima. `avanza` dice quante sono fatte.
 pub fn esegui(piano: Piano, cestino: &dyn Cestino, registro: &mut Registro, protetti: &Protetti, adesso: &dyn Fn() -> Adesso<'static>, controllo: &Controllo, avanza: &dyn Fn(usize)) -> Riepilogo {
-    let mut giro = Giro { cestino, registro, protetti, adesso, controllo, legati: Legati::default(), operazione: None, basta: None };
+    let mut giro = Giro { cestino, registro, protetti, adesso, controllo, app: piano.app, legati: Legati::default(), operazione: None, basta: None };
     let voci = piano.voci.into_iter().enumerate().map(|(i, v)| {
         let (peso, libera, esito) = giro.una(&v);
+        // Disinstallando, la prima è l'app: se resta, quello che ha lasciato non si tocca.
+        if i == 0 && giro.app.is_some() && esito != Esito::NelCestino {
+            giro.basta.get_or_insert(Salto::AppRimasta);
+        }
         avanza(i + 1);
         VoceFatta { nodo: v.nodo, via: v.via, peso, libera, trattenuti: if esito == Esito::NelCestino { peso - libera } else { 0 }, esito }
     });
@@ -59,6 +63,8 @@ struct Giro<'a> {
     protetti: &'a Protetti,
     adesso: &'a dyn Fn() -> Adesso<'static>,
     controllo: &'a Controllo,
+    /// C'è se si sta disinstallando.
+    app: Option<Arc<DaTogliere>>,
     /// I file con più nomi, delle voci già spostate.
     legati: Legati,
     operazione: Option<u64>,
@@ -79,7 +85,11 @@ impl Giro<'_> {
         }
 
         let quando = (self.adesso)().quando;
-        let nuova = Nuova { via: &v.via, regola: v.regola.map(|r| r.id.as_str()), id: prima.id, cartella: prima.tipo == Tipo::Cartella, peso: v.peso, libera: v.libera };
+        let segno = match &self.app {
+            Some(d) => Some(format!("app:{}", d.nome())),
+            None => v.regola.map(|r| r.id.clone()),
+        };
+        let nuova = Nuova { via: &v.via, regola: segno.as_deref(), id: prima.id, cartella: prima.tipo == Tipo::Cartella, peso: v.peso, libera: v.libera };
         let operazione = match self.operazione {
             Some(o) => Ok(o),
             None => self.registro.comincia(quando),
@@ -112,14 +122,16 @@ impl Giro<'_> {
 
     fn sposta(&mut self, v: &VocePiano, id: IdFile, voce: u64) -> Result<(u64, u64), Esito> {
         let adesso = (self.adesso)();
-        let guardata = controlla(&v.via, v.regola, &|i| v.e_lei(i), self.protetti, &adesso, self.controllo);
+        let app = self.app.clone();
+        let (app, di_un_app) = (app.as_deref(), app.is_some());
+        let guardata = controlla(&v.via, v.regola, app, &|i| v.e_lei(i, di_un_app), self.protetti, &adesso, self.controllo);
         if !self.controllo.si_continua() {
             self.basta = Some(Salto::Interrotto);
             return Err(Esito::Saltato(Salto::Interrotto));
         }
         let (_, pesi) = guardata.map_err(Esito::Saltato)?;
         // Guardare una cartella grande può durare secondi: chi è e dov'è si richiede un attimo prima di toccarla.
-        permesso(&v.via, v.regola, &|i| v.e_lei(i), self.protetti).map_err(Esito::Saltato)?;
+        permesso(&v.via, v.regola, app, &|i| v.e_lei(i, di_un_app), self.protetti).map_err(Esito::Saltato)?;
 
         let data = DataCartella::di(&v.via);
         let dove = match self.cestino.sposta(&v.via) {

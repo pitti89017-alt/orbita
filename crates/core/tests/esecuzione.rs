@@ -395,7 +395,7 @@ fn quello_che_e_protetto_resta_identico_anche_con_regole_sbagliate() {
             let identita = Identita { id, tipo: if m.is_dir() { Tipo::Cartella } else { Tipo::File }, logica: if m.is_dir() { 0 } else { m.len() }, modificata };
             VocePiano { nodo: IdNodo(0), via: via.clone(), regola, identita: Some(identita), peso: 1, libera: 1, trattenuti: 0, salto: None }
         });
-        let piano = Piano { numero: 1, quando: 0, voci: voci.collect() };
+        let piano = Piano { numero: 1, quando: 0, voci: voci.collect(), app: None };
         let intoccabili = pericolosi();
         let foto = |p: &String| {
             let via = c.radice.join(p);

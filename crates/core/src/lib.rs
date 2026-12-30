@@ -1,6 +1,7 @@
 //! Motore di Orbita: percorre il disco, ne somma il peso, e sposta nel Cestino solo quello che l'utente ha scelto.
 
 mod albero;
+pub mod app;
 mod archivio;
 mod conto;
 mod indice;
