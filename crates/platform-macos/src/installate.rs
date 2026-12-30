@@ -231,6 +231,8 @@ mod prove {
         (!id.starts_with('<')).then(|| InfoApp { id, versione: "1.0".into(), editore: "Ditta".into() })
     }
 
+    // Con i collegamenti di Unix: su Windows questa parte non gira mai.
+    #[cfg(unix)]
     #[test]
     fn trova_le_app_anche_in_una_sottocartella() {
         let d = tempfile::tempdir().unwrap();
