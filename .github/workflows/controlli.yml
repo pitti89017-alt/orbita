@@ -55,9 +55,10 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get install -y -q minisign && .github/prove.sh
       - name: Test del motore e dell'app
-        # Qui, e solo qui, si prova anche il Cestino vero.
+        # Qui, e solo qui, si provano anche il Cestino vero, Docker (Linux) e i simulatori di Xcode (Mac).
         env:
           ORBITA_CESTINO_VERO: 1
+          ORBITA_STRUMENTI_VERI: 1
         run: cargo test --workspace --locked --no-fail-fast
       - name: Avvisi
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
