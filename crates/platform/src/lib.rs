@@ -1,9 +1,12 @@
 //! Contratto comune ai due sistemi: come si legge una cartella, senza mai modificarla, e come si usa il Cestino.
 
 mod cestino;
+#[cfg(unix)]
+pub mod comando;
 mod data;
 mod disco;
 mod identita;
+pub mod strumento;
 
 #[cfg(unix)]
 pub use cestino::elimina_da_qui;

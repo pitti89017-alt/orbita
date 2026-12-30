@@ -17,13 +17,10 @@ mod mac {
         NSNumber, NSSearchPathDirectory, NSSearchPathDomainMask, NSSearchPathForDirectoriesInDomains, NSString, NSURL,
         NSURLVolumeAvailableCapacityForImportantUsageKey,
     };
-    use orbita_platform::{Dettagli, Disco};
+    use orbita_platform::{Dettagli, Disco, comando::chiedi};
     use std::{
-        io::Read,
-        path::PathBuf,
-        process::{Command, Stdio},
-        thread,
-        time::{Duration, Instant},
+        path::{Path, PathBuf},
+        time::Duration,
     };
 
     pub fn dettagli(disco: &Disco) -> Dettagli {
@@ -36,30 +33,10 @@ mod mac {
         vie.iter().map(|v| v.to_string().into()).collect()
     }
 
-    /// Comando fisso, senza nomi di file. Se non risponde in cinque secondi si fa senza.
+    /// Se non risponde in cinque secondi si fa senza.
     fn istantanee() -> Option<u32> {
-        let mut figlio = Command::new("/usr/bin/tmutil")
-            .args(["listlocalsnapshots", "/"])
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .ok()?;
-        let inizio = Instant::now();
-        let esito = loop {
-            match figlio.try_wait().ok()? {
-                Some(e) => break e,
-                None if inizio.elapsed() > Duration::from_secs(5) => {
-                    let _ = figlio.kill();
-                    let _ = figlio.wait();
-                    return None;
-                }
-                None => thread::sleep(Duration::from_millis(20)),
-            }
-        };
-        let mut testo = String::new();
-        figlio.stdout.take()?.read_to_string(&mut testo).ok()?;
-        esito.success().then(|| conta_istantanee(&testo))
+        let u = chiedi(Path::new("/usr/bin/tmutil"), &["listlocalsnapshots", "/"], Duration::from_secs(5)).ok()?;
+        (u.codice == 0).then(|| conta_istantanee(&String::from_utf8_lossy(&u.testo)))
     }
 
     /// Lo spazio «disponibile» del Finder: comprende quello che macOS può liberare da solo.
