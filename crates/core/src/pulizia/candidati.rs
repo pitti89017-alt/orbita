@@ -174,12 +174,17 @@ impl Cerca<'_> {
         n.totali.occupata >= FILE_DA_SOLO
             && fermo
             && !r.lascia(&n.nome.to_string_lossy())
-            && self.a.via(id).is_some_and(|via| self.nomi.una_regola_puo(&self.disco.da_fuori(&via)))
+            && self.a.via(id).map(|v| self.disco.da_fuori(&v)).is_some_and(|via| self.nomi.una_regola_puo(&via) && !impedita(&via, r))
     }
+}
+
+/// Lì dentro c'è quello per cui la regola non vale?
+fn impedita(via: &Path, r: &Regola) -> bool {
+    r.senza.as_ref().is_some_and(|f| fs::symlink_metadata(via.join(f)).is_ok())
 }
 
 /// Il nome da solo non basta: serve il file che prova da dove viene. È piccolo, quindi non è nell'analisi e si guarda sul disco.
 pub(super) fn ha_la_prova(via: &Path, r: &Regola) -> bool {
     let c_e = |f: &Path| fs::symlink_metadata(f).is_ok_and(|m| m.is_file());
-    r.accanto.as_ref().is_none_or(|f| via.parent().is_some_and(|su| c_e(&su.join(f)))) && r.dentro.as_ref().is_none_or(|f| c_e(&via.join(f)))
+    !impedita(via, r) && r.accanto.as_ref().is_none_or(|f| via.parent().is_some_and(|su| c_e(&su.join(f)))) && r.dentro.as_ref().is_none_or(|f| c_e(&via.join(f)))
 }

@@ -82,14 +82,61 @@ se_tolgo = "Perdi i dettagli di errori passati."
 fonte = "https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/MacOSXDirectories/MacOSXDirectories.html"
 
 [[regola]]
-id = "altre-cache-mac"
+id = "yarn-mac"
 versione = 1
+sistema = "macos"
+livello = "verde"
+nome = "Cache di Yarn"
+chi = "Yarn"
+dove = ["{cache}/Yarn"]
+se_tolgo = "I pacchetti si scaricano di nuovo quando servono."
+fonte = "https://github.com/yarnpkg/yarn/blob/master/src/util/user-dirs.js"
+
+[[regola]]
+id = "go-mac"
+versione = 1
+sistema = "macos"
+livello = "verde"
+nome = "Cache di compilazione di Go"
+chi = "Go"
+dove = ["{cache}/go-build"]
+se_tolgo = "La prossima compilazione riparte da zero e ci mette di più."
+fonte = "https://github.com/golang/go/blob/master/src/cmd/go/internal/help/helpdoc.go"
+
+[[regola]]
+id = "cocoapods"
+versione = 1
+sistema = "macos"
+livello = "verde"
+nome = "Cache di CocoaPods"
+chi = "CocoaPods"
+dove = ["{cache}/CocoaPods"]
+se_tolgo = "I pacchetti si scaricano di nuovo quando servono."
+fonte = "https://github.com/CocoaPods/CocoaPods/blob/master/lib/cocoapods/config.rb"
+
+# Qui Playwright può tenere anche profili di browser con gli accessi salvati («mcp-…») e le sessioni:
+# si prendono solo i browser scaricati.
+[[regola]]
+id = "playwright-mac"
+versione = 1
+sistema = "macos"
+livello = "giallo"
+nome = "Browser di prova di Playwright"
+chi = "Playwright"
+dove = ["{cache}/ms-playwright/*"]
+solo = ["chromium-*", "chromium_*", "firefox-*", "firefox_*", "webkit-*", "webkit_*", "ffmpeg-*", "ffmpeg_*"]
+se_tolgo = "Vanno riscaricati con «npx playwright install»: finché non lo fai, chi li usa non parte."
+fonte = "https://github.com/microsoft/playwright/blob/main/docs/src/browsers.md"
+
+[[regola]]
+id = "altre-cache-mac"
+versione = 2
 sistema = "macos"
 livello = "giallo"
 nome = "Cache di un’altra app"
 chi = "L’app con questo nome"
 dove = ["{cache}/*"]
-tranne = ["com.apple.*", "com.orbita.desktop"]
+tranne = ["com.apple.*", "com.orbita.desktop", "ms-playwright-mcp"]
 generica = true
 se_tolgo = "L’app la ricrea alla prossima apertura, che può essere un po’ più lenta."
 fonte = "https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/MacOSXDirectories/MacOSXDirectories.html"

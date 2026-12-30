@@ -59,6 +59,8 @@ pub struct Regola {
     pub accanto: Option<String>,
     /// Un file che deve esserci dentro.
     pub dentro: Option<String>,
+    /// Con questo lì dentro la regola non vale.
+    pub senza: Option<String>,
     /// Perché prima di toglierlo va guardato: Orbita da sola non può dire se conviene.
     pub dubbio: Option<String>,
     /// Il dubbio cade se accanto c'è uno di questi file.
@@ -67,6 +69,9 @@ pub struct Regola {
     /// Nomi da lasciare stare. In fondo può esserci «*».
     #[serde(default)]
     pub tranne: Vec<String>,
+    /// Se c'è, fra quello che trova vale solo ciò che si chiama così. In fondo può esserci «*».
+    #[serde(default)]
+    pub solo: Vec<String>,
     /// Riconosce il posto ma non il contenuto: cede a ogni regola più precisa.
     #[serde(default)]
     pub generica: bool,
@@ -151,10 +156,11 @@ impl Regola {
         self.dove.iter().any(|d| d.ends_with("/*")).then(|| nome(via))?
     }
 
-    /// Il nome è tra quelli da lasciare stare?
+    /// Il nome è tra quelli da lasciare stare, o non è tra i soli ammessi?
     pub(super) fn lascia(&self, nome: &str) -> bool {
         let nome = nome.to_ascii_lowercase();
-        self.tranne.iter().map(|t| t.to_ascii_lowercase()).any(|t| t.strip_suffix('*').map_or(nome == t, |inizio| nome.starts_with(inizio)))
+        let tra = |elenco: &[String]| elenco.iter().map(|t| t.to_ascii_lowercase()).any(|t| t.strip_suffix('*').map_or(nome == t, |inizio| nome.starts_with(inizio)));
+        tra(&self.tranne) || !self.solo.is_empty() && !tra(&self.solo)
     }
 }
 

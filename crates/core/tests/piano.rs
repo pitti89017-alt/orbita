@@ -367,3 +367,13 @@ fn un_piano_vecchio_non_vale() {
     piani.scade();
     assert!(piani.prendi(n, 1000).is_none());
 }
+
+#[test]
+fn se_il_deposito_di_bun_arriva_dopo_l_analisi_si_salta() {
+    let b = Banco::nuovo(Sistema::Macos);
+    b.file("{personale}/.bun/install/cache/react/grande.bin", 2 * MB);
+    let s = Scena::nuova(b);
+    assert_eq!(s.salto("{personale}/.bun/install/cache"), None);
+    s.b.file("{personale}/.bun/install/cache/links/x", 9);
+    assert_eq!(s.salto("{personale}/.bun/install/cache"), Some(Salto::Cambiato));
+}

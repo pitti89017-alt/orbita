@@ -27,3 +27,18 @@ chi = "Gradle"
 dove = ["{personale}/.gradle/caches"]
 se_tolgo = "I pacchetti si scaricano di nuovo quando servono."
 fonte = "https://github.com/gradle/gradle/blob/master/platforms/documentation/docs/src/docs/userguide/reference/runtime-configuration/directory_layout.adoc"
+
+# Accanto ci sono Bun e i programmi installati: solo la cache.
+[[regola]]
+id = "bun"
+versione = 1
+sistema = "tutti"
+livello = "verde"
+nome = "Cache di Bun"
+chi = "Bun"
+dove = ["{personale}/.bun/install/cache"]
+# Con il deposito condiviso («globalStore», spento di suo) i progetti puntano qui dentro: toglierlo li rompe.
+# https://github.com/oven-sh/bun/blob/main/docs/pm/global-store.mdx
+senza = "links"
+se_tolgo = "I pacchetti si scaricano di nuovo quando servono."
+fonte = "https://github.com/oven-sh/bun/blob/main/docs/pm/global-cache.mdx"

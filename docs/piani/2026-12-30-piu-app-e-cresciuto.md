@@ -146,9 +146,14 @@ Deciso guardandola: il tasto sta **in alto**, accanto ad «Analizza di nuovo» (
 | Browser di Playwright | giallo |
 | Edge e Brave, solo se ci sono sul tuo Mac | verde se la cartella è confermata |
 
-- [ ] Estendere `ogni_regola_ha_la_sua_prova`: per ciascuna, cosa trova e cosa accanto non deve toccare.
-- [ ] Test `le_cartelle_nuove_nascoste_si_aprono_solo_fin_li`: di `~/.bun` si tocca `install/cache` e nient'altro.
-- [ ] Test `un_collegamento_al_posto_della_cache_non_si_tocca`.
+- [x] Estendere `ogni_regola_ha_la_sua_prova`: per ciascuna, cosa trova e cosa accanto non deve toccare.
+- [x] Test `le_cartelle_nuove_nascoste_si_aprono_solo_fin_li`: di `~/.bun` si tocca `install/cache` e nient'altro.
+- [x] Test `un_collegamento_al_posto_della_cache_non_si_tocca`.
+
+Deciso scrivendo:
+- **Playwright:** si prendono solo le cartelle dei browser. Lì accanto possono esserci profili con gli accessi salvati (`mcp-…`) e sessioni. Per la stessa ragione `ms-playwright-mcp` non si propone più come «cache di un’altra app».
+- **Bun:** se la cache contiene il deposito condiviso (`links`, spento di suo) non si propone: i progetti puntano lì dentro.
+- **Edge e Brave:** aspettano l’esito del lavoro 0.
 
 ## Lavoro 6. Slack, Discord, VS Code (solo se approvato dopo il lavoro 0)
 

@@ -61,6 +61,23 @@ const PROVE: &[Prova] = &[
     Prova { id: "pip-windows", trova: &["{locale}/pip/Cache/"], lascia: &["{locale}/pip/altro/x"] },
     Prova { id: "temporanei-windows", trova: &["{temporanei}/una/", "{temporanei}/grande.tmp"], lascia: &["{locale}/Programs/x"] },
     Prova { id: "crash-windows", trova: &["{locale}/CrashDumps/app.exe.1.dmp"], lascia: &["{locale}/Altro/app.dmp"] },
+    Prova { id: "yarn-mac", trova: &["{cache}/Yarn/"], lascia: &["{personale}/.yarnrc", "{personale}/.yarn/releases/yarn.cjs"] },
+    // Accanto alla cache Yarn su Windows tiene i pacchetti installati per tutto il computer.
+    Prova { id: "yarn-windows", trova: &["{locale}/Yarn/Cache/"], lascia: &["{locale}/Yarn/Data/global/x", "{locale}/Yarn/bin/x"] },
+    Prova { id: "go-mac", trova: &["{cache}/go-build/"], lascia: &["{personale}/go/pkg/mod/x", "{personale}/go/bin/programma"] },
+    Prova { id: "go-windows", trova: &["{locale}/go-build/"], lascia: &["{personale}/go/pkg/mod/x", "{personale}/go/bin/programma.exe"] },
+    Prova { id: "cocoapods", trova: &["{cache}/CocoaPods/"], lascia: &["{personale}/.cocoapods/repos/x"] },
+    Prova { id: "bun", trova: &["{personale}/.bun/install/cache/"], lascia: &["{personale}/.bun/bin/bun", "{personale}/.bun/install/global/x", "{personale}/.bunfig.toml"] },
+    Prova {
+        id: "playwright-mac",
+        trova: &["{cache}/ms-playwright/chromium-1259/", "{cache}/ms-playwright/chromium_headless_shell-1259/", "{cache}/ms-playwright/firefox-1588/", "{cache}/ms-playwright/webkit_mac14_special-2251/", "{cache}/ms-playwright/ffmpeg-1013/"],
+        lascia: &["{cache}/ms-playwright/mcp-chrome-profile/Default/Cookies", "{cache}/ms-playwright/daemon/sessione/x", "{cache}/ms-playwright/sciolto.bin"],
+    },
+    Prova {
+        id: "playwright-windows",
+        trova: &["{locale}/ms-playwright/chromium-1259/", "{locale}/ms-playwright/firefox-1588/", "{locale}/ms-playwright/webkit-2412/"],
+        lascia: &["{locale}/ms-playwright/mcp-msedge-profile/Default/Cookies", "{locale}/ms-playwright/daemon/sessione/x"],
+    },
     Prova {
         id: "node-modules",
         trova: &["Progetti/sito/node_modules/"],
@@ -142,6 +159,26 @@ fn una_regola_generica_cede_a_quella_precisa() {
     assert_eq!(b.nomi(&a, &trovati), insieme(&["Users/io/Library/Caches/Google/Chrome/Default/Cache", "Users/io/Library/Caches/Homebrew", "Users/io/Library/Caches/com.altra"]));
     let livelli: BTreeMap<_, _> = trovati.iter().map(|c| (regole[c.regola].id.as_str(), c.livello)).collect();
     assert_eq!(livelli, BTreeMap::from([("altre-cache-mac", Livello::Giallo), ("chrome-mac", Livello::Verde), ("homebrew", Livello::Verde)]));
+}
+
+#[test]
+fn i_profili_con_gli_accessi_non_si_propongono() {
+    let b = Banco::nuovo(Sistema::Macos);
+    // Solo profili di browser, senza i browser: nemmeno la regola generica propone la cartella intera.
+    b.file("{cache}/ms-playwright/mcp-chrome-profile/Default/Cookies", 2 * MB);
+    b.file("{cache}/ms-playwright-mcp/mcp-chrome-abc/Default/Cookies", 2 * MB);
+    let a = b.analizza();
+    assert_eq!(b.nomi(&a, &b.trova(&a, &di_sistema(Sistema::Macos), 120)), insieme(&[]));
+}
+
+#[test]
+fn col_deposito_condiviso_di_bun_la_cache_non_si_propone() {
+    let b = Banco::nuovo(Sistema::Macos);
+    // Con il deposito condiviso i progetti puntano qui dentro: toglierlo li rompe.
+    b.file("{personale}/.bun/install/cache/react@18.3.1/grande.bin", 2 * MB);
+    b.file("{personale}/.bun/install/cache/links/react@18.3.1-ab/x", MB);
+    let a = b.analizza();
+    assert_eq!(b.nomi(&a, &b.trova(&a, &di_sistema(Sistema::Macos), 120)), insieme(&[]));
 }
 
 #[test]
