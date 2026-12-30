@@ -37,7 +37,7 @@ test('il tasto non c’è sul rosso, né su quello che adesso non si può toglie
 
 test('la scheda dice cosa si perde, e che non si recupera', () => {
   const t = testo(scheda(di('docker-immagine')));
-  for (const r of ['nginx:latest', 'fino a 190 MB', 'Da controllare', 'Da togliere', 'Cos’è Immagine scaricata', 'Creato da Docker', 'Se lo togli Quando ti serve va riscaricata', 'Si recupera? No: non passa dal Cestino.']) expect(t).toContain(r);
+  for (const r of ['nginx:latest', 'Fino a 190 MB', 'Da controllare', 'Da togliere', 'Cos’è Immagine scaricata', 'Creato da Docker', 'Se lo togli Quando ti serve va riscaricata', 'Si recupera? No: non passa dal Cestino.']) expect(t).toContain(r);
   // Quello che Orbita non toglie non passa da nessuna parte: la domanda non ha senso.
   expect(testo(scheda(di('docker-volumi')))).not.toContain('Si recupera?');
 });

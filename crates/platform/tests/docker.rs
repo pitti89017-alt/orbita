@@ -8,7 +8,6 @@ use orbita_platform::{
 use std::{
     io::{Read, Write},
     os::unix::net::UnixListener,
-    path::PathBuf,
     sync::{Arc, Mutex},
     thread,
     time::Duration,
@@ -300,13 +299,14 @@ fn chi_non_finisce_in_tempo_non_viene_interrotto() {
     assert!(*finito.lock().unwrap());
 }
 
-/// Con un Docker vero: solo sulle macchine usa e getta, con `ORBITA_STRUMENTI_VERI=1`. `ORBITA_DOCKER` dice dov'è il socket.
+/// Con un Docker vero: solo sulle macchine usa e getta, con `ORBITA_STRUMENTI_VERI=1`. `ORBITA_DOCKER` dice dov'è il socket. I Mac di GitHub non hanno Docker.
+#[cfg(target_os = "linux")]
 #[test]
 fn con_un_docker_vero() {
     if std::env::var_os("ORBITA_STRUMENTI_VERI").is_none() {
         return;
     }
-    let socket = std::env::var_os("ORBITA_DOCKER").map_or_else(|| PathBuf::from("/var/run/docker.sock"), PathBuf::from);
+    let socket = std::env::var_os("ORBITA_DOCKER").map_or_else(|| "/var/run/docker.sock".into(), std::path::PathBuf::from);
     let docker = |argomenti: &[&str], dentro: &[u8]| {
         let mut c = std::process::Command::new("docker")
             .env("DOCKER_HOST", format!("unix://{}", socket.display()))

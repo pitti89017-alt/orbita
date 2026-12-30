@@ -15,6 +15,7 @@ export function Scheda({ riga: r, dentro, ferma, togli }: Props) {
   const [guasto, setGuasto] = useState('');
   const { icona, colore } = LIVELLI[r.livello];
   const [avviso, protetti] = [nota(r), chiusi(r)];
+  const pesa = quantoPesa(r).replace(/^./, l => l.toUpperCase());
   const apri = () => {
     setGuasto('');
     motore.apriBackup().catch(e => setGuasto(String(e)));
@@ -31,9 +32,9 @@ export function Scheda({ riga: r, dentro, ferma, togli }: Props) {
     <div className="grid gap-2.5">
       {!dentro && <div>
         <h3 className="text-base leading-tight font-medium tracking-[-0.015em] [overflow-wrap:anywhere] select-text"><bdi>{nomeRiga(r)}</bdi></h3>
-        <p className="text-tenue tabular-nums">{quantoPesa(r)}</p>
+        <p className="text-tenue tabular-nums">{pesa}</p>
       </div>}
-      {dentro && (r.stima || r.peso === null) && <p className="text-tenue tabular-nums first-letter:uppercase">{quantoPesa(r)}</p>}
+      {dentro && (r.stima || r.peso === null) && <p className="text-tenue tabular-nums">{pesa}</p>}
       <p className="flex items-center gap-1.5"><Icona nome={icona} className={`size-4 ${colore}`} />{r.livello === 'rosso' ? 'Dati tuoi' : LIVELLI[r.livello].nome}</p>
       {avviso && <p className="flex gap-1.5"><Icona nome="avviso" className="mt-0.5 size-4 text-attento" /><span>{avviso}</span></p>}
       {protetti && <p className="flex gap-1.5"><Icona nome="lucchettoPieno" className="mt-0.5 size-4 text-tenue" /><span>{protetti}</span></p>}

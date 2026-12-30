@@ -23,7 +23,7 @@ La seconda riga ha fatto trovare un errore: Orbita diceva «almeno 60 MB». L'al
 | Prova | Esito |
 |---|---|
 | Docker vero su Linux: toglie un'immagine libera, si vede rifiutare quella usata, il volume resta identico | sì |
-| Xcode vero su Mac: crea un simulatore, lo toglie, gli altri restano | |
+| Xcode vero su macOS 15: crea un simulatore, lo toglie, gli altri restano | sì |
 
 ## Computer dell'utente
 
@@ -36,5 +36,16 @@ MacBook con Apple M2, 8 GB di memoria, macOS 27.2.1, con Xcode e Docker Desktop.
 | Docker Desktop: tolta un'immagine, spazio tornato subito e dopo qualche minuto | |
 | Un simulatore che non serve più | |
 | Backup di iPhone e iPad con e senza «Accesso completo al disco» | |
+
+## L'app vera, usata dall'inizio alla fine
+
+Compilata per Linux, con il Docker di prova e una casa di prova. I clic e i tasti li dà un programma al posto di una persona.
+
+| Passo | Esito |
+|---|---|
+| Analisi, poi la sezione in fondo a Pulizia: immagini, cache, contenitori e volumi veri | sì |
+| Nella conferma, Invio subito: il tasto scelto è «Annulla» e non si toglie niente | sì |
+| «Togli l'immagine»: sparisce quella e basta, contenitori e volumi identici | sì |
+| «Fino a 24 MB», liberati 12: li dice la finestra, e li ricorda il Registro | sì |
 
 Docker su Windows non è ancora stato provato con un Docker vero.
