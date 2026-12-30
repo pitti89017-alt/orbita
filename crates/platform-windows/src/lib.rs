@@ -10,6 +10,7 @@ mod cestino;
 mod disco;
 #[cfg(windows)]
 mod identita;
+pub mod installate;
 #[cfg(windows)]
 mod spento;
 
