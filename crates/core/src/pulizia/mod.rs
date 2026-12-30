@@ -37,6 +37,11 @@ pub fn chi_c_e(via: &Path) -> io::Result<Option<IdFile>> {
     }
 }
 
+/// Il percorso come lo scrive il disco, con le sue maiuscole. `None` se non c'è, o se per arrivarci si passa da un collegamento.
+pub fn nome_sul_disco(via: &Path) -> Option<std::path::PathBuf> {
+    guarda(via).ok().flatten().map(|g| g.via)
+}
+
 /// Un file com'è adesso, senza seguire collegamenti. `None` se nel percorso ce n'è uno.
 pub(crate) fn guarda(via: &Path) -> io::Result<Option<Guardata>> {
     #[cfg(target_os = "macos")]

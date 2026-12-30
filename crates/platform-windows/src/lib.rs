@@ -135,3 +135,24 @@ mod win {
         }
     }
 }
+
+/// Un percorso di cartella con la barra in fondo. Senza, «aprendo» `C:\X\Foo` Windows può avviare il `Foo.exe` che sta accanto.
+fn scritta_da_cartella(via: &std::path::Path) -> std::ffi::OsString {
+    let mut scritta = via.as_os_str().to_os_string();
+    if !scritta.to_string_lossy().ends_with('\\') {
+        scritta.push("\\");
+    }
+    scritta
+}
+
+#[cfg(test)]
+mod prove {
+    #[test]
+    fn una_cartella_da_aprire_finisce_con_la_barra() {
+        // Senza, se accanto c'è «Foo.exe» Windows può avviare quello.
+        let scritta = |v: &str| super::scritta_da_cartella(std::path::Path::new(v)).into_string().unwrap();
+        assert_eq!(scritta(r"C:\Programmi\Foo"), r"C:\Programmi\Foo\");
+        assert_eq!(scritta(r"C:\Programmi\Foo\"), r"C:\Programmi\Foo\");
+        assert_eq!(scritta(r"C:\"), r"C:\");
+    }
+}

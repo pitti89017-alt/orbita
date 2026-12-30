@@ -56,9 +56,9 @@ pub fn apri_cartella(via: &Path) -> io::Result<()> {
     if !via.is_dir() {
         return Err(io::ErrorKind::NotFound.into());
     }
-    let via: Vec<u16> = via.as_os_str().encode_wide().chain([0]).collect();
-    // SAFETY: due testi che finiscono con zero, e nessun parametro.
-    let esito = unsafe { ShellExecuteW(null_mut(), w!("open"), via.as_ptr(), null(), null(), SW_SHOWNORMAL) };
+    let via: Vec<u16> = crate::scritta_da_cartella(via).encode_wide().chain([0]).collect();
+    // SAFETY: due testi che finiscono con zero, e nessun parametro. «explore» vale solo per le cartelle.
+    let esito = unsafe { ShellExecuteW(null_mut(), w!("explore"), via.as_ptr(), null(), null(), SW_SHOWNORMAL) };
     if esito as usize > 32 { Ok(()) } else { Err(io::Error::other("Esplora file non risponde.")) }
 }
 

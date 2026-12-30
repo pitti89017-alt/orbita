@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Permesso } from '../disco/Permesso';
 import { quanti } from '../disco/testi';
 import { peso } from '../misure';
@@ -15,10 +15,10 @@ import type { StatoInstallate } from './stato';
 import { aperta as quandoAperta, COSE_APP } from './testi';
 import { useScheda } from './scheda';
 
-type Props = { installate: StatoInstallate; prova: Prova; dopo: () => void };
+type Props = { installate: StatoInstallate; prova: Prova; dopo: () => void; /** Ferma la rilettura del disco: per l'anteprima serve il motore. */ lascia?: () => Promise<unknown> };
 
 /** Le app installate, dalla più pesante. Se ne toglie una per volta, guardando cosa lascia. */
-export function Installate({ installate: { letto, errore, righe, pesate, pesando, rileggi }, prova, dopo }: Props) {
+export function Installate({ installate: { letto, errore, righe, pesate, pesando, rileggi, scaduto }, prova, dopo, lascia }: Props) {
   const [cercato, setCercato] = useState('');
   const [foglio, setFoglio] = useState<Avvio | 'permesso' | null>(null);
   const stretto = useStretto(1000);
@@ -29,6 +29,10 @@ export function Installate({ installate: { letto, errore, righe, pesate, pesando
   const vista = righe.find(r => r.id === s.aperta);
   const posto = voci.findIndex(v => v.id === s.aperta);
   const mac = letto?.sistema !== 'windows';
+  // Il suo programma di rimozione può averla tolta anche se nessuno torna a dirlo.
+  useEffect(() => {
+    if (s.avviato) scaduto();
+  }, [s.avviato, scaduto]);
 
   if (errore) return <Vuota capo titolo="L’elenco non è riuscito." testo={errore}><button type="button" className="bottone" onClick={rileggi}>Riprova</button></Vuota>;
   if (!letto) return <Vuota capo titolo="Cerco le app installate." testo=""><progress aria-label="Elenco in preparazione" className="sottile" /></Vuota>;
@@ -39,7 +43,11 @@ export function Installate({ installate: { letto, errore, righe, pesate, pesando
       // Su Windows resta una cosa sola: la sua cartella.
       : [{ id: 0, nome: app.nome, peso: 0 }];
     const elenco = letto.elenco;
-    setFoglio({ fa: 'sposta', chiedi: ids => motore.appAnteprima(elenco, app.id, ids), scelte, prova: prova.accesa });
+    const chiedi = async (ids: number[]) => {
+      await lascia?.();
+      return motore.appAnteprima(elenco, app.id, ids);
+    };
+    setFoglio({ fa: 'sposta', chiedi, scelte, prova: prova.accesa });
   };
   const scheda = (app: Riga, dentro?: boolean) => (
     <SchedaApp

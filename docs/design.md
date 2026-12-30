@@ -37,5 +37,6 @@ Stessa forma di Pulizia e File grandi: elenco, scheda a fianco, in fondo quanto 
 - Sul Mac le icone sono quelle delle app; su Windows ce n’è una uguale per tutte.
 - Il tasto che toglie sta in fondo, come nelle altre pagine. Nella scheda resta quello che non cancella niente: «Mostra nel Finder», e l’avvio del programma di rimozione.
 - Il verde è sulle caselle già proposte: quello che si rifà da solo, o che senza l’app non serve.
+- Dopo una disinstallazione il disco si rilegge quando si lascia la pagina: intanto se ne può togliere un’altra. L’elenco non si ricarica sotto le dita.
 - Prima di disegnarla: Pearcleaner (elenco con il peso, dettaglio a destra), Bulk Crap Uninstaller (tabella con editore e peso), AppCleaner (cosa si toglie, spuntato prima di confermare).
 

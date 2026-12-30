@@ -443,3 +443,57 @@ fn dopo_il_programma_di_rimozione_si_tolgono_i_residui() {
     assert_eq!(r.voci[0].esito, Esito::Saltato(Salto::SenzaPermesso));
     assert_eq!(r.voci.iter().filter(|v| v.esito == Esito::NelCestino).count(), d.residui().len() - 2, "{:?}", r.voci);
 }
+
+#[test]
+fn un_app_tornata_dopo_l_anteprima_si_tiene_le_sue_cose() {
+    let mut p = prova();
+    fs::remove_dir_all(&p.c.app).unwrap();
+    let d = Arc::new(p.d.senza_app(&[]).unwrap());
+    let piano = anteprima(&d, &[0, 1], &p.c.protetti, &ora(&[]), &Controllo::default()).unwrap();
+    // Reinstallata mentre il foglio della conferma era aperto.
+    scrivi(&p.c.app.join("Contents/Info.plist"));
+    let r = p.esegui(piano, &[]);
+    assert_eq!(r.voci.iter().map(|v| v.esito.clone()).collect::<Vec<_>>(), [Esito::Saltato(Salto::AppRimasta), Esito::Saltato(Salto::AppRimasta)]);
+    assert!(d.residui().iter().all(|(v, _)| v.exists()));
+}
+
+#[test]
+fn il_programma_di_rimozione_di_un_altra_app_non_si_propone() {
+    let c = computer();
+    let sistema = &c.cartelle[0];
+    let finto = |via: PathBuf| scrivi(&via.join("Contents/Info.plist"));
+    let trova = |app: &str| disinstallatore(&sistema.join(app), &c.cartelle);
+    // In «Utility» e nelle cartelle condivise ci sono app che non c'entrano una con l'altra.
+    for (cartella, di_un_altro) in [("Utilities", "Uninstall Bar.app"), ("Utilities", "Uninstaller.app"), ("Ditta", "Uninstall Bar.app")] {
+        let (foo, altro) = (format!("{cartella}/Foo.app"), format!("{cartella}/{di_un_altro}"));
+        finto(sistema.join(&foo));
+        finto(sistema.join(&altro));
+        assert_eq!(trova(&foo), None, "{altro}");
+        fs::remove_dir_all(sistema.join(cartella)).unwrap();
+    }
+    // Un nome corto, o l'inizio di un altro, non è lo stesso nome.
+    finto(sistema.join("Go.app"));
+    finto(sistema.join("Uninstall Google Drive.app"));
+    finto(sistema.join("Uninstall Prova Pro.app"));
+    assert_eq!(trova("Go.app"), None);
+    assert_eq!(trova("Prova.app"), None);
+    // Il suo resta suo, comunque sia scritto.
+    finto(sistema.join("ProvaUninstaller.app"));
+    assert_eq!(trova("Prova.app"), Some(sistema.join("ProvaUninstaller.app")));
+    // In una cartella con più app, «Uninstaller» da solo non dice di quale è; con il nome della cartella sì, se l'app è una.
+    for via in ["Suite/Uno.app", "Suite/Due.app", "Suite/Uninstaller.app"] {
+        finto(sistema.join(via));
+    }
+    assert_eq!(trova("Suite/Uno.app"), None);
+    finto(sistema.join("Studio Tre/Tre.app"));
+    finto(sistema.join("Studio Tre/Uninstall Studio Tre.app"));
+    assert_eq!(trova("Studio Tre/Tre.app"), Some(sistema.join("Studio Tre/Uninstall Studio Tre.app")));
+}
+
+#[test]
+fn la_cartella_dei_pezzi_condivisi_di_windows_non_e_di_nessuna_app() {
+    let b = Banco::nuovo(Sistema::Windows);
+    let programmi = b.posti.locale.as_ref().unwrap().join("Programs");
+    scrivi(&programmi.join("Common/dentro"));
+    assert!(DaTogliere::rimasta(&programmi, &programmi.join("Common")).is_none());
+}

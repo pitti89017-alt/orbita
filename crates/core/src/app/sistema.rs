@@ -110,10 +110,24 @@ pub fn disinstallatore(app: &Path, cartelle: &[PathBuf]) -> Option<PathBuf> {
         return Some(trovato);
     }
     let su = app.parent()?;
-    // Nella cartella di tutte le app deve dire di chi è; in una cartella sua no.
-    let di_tutte = cartelle.iter().any(|c| c == su);
-    let suo = nome(app);
-    in_cartella(su.into()).filter(|v| di_rimozione(v) && (!di_tutte || nome(v).contains(&suo))).min()
+    // Accanto deve dire di chi è, e il nome dev'essere proprio quello: «Go» non è «Google Drive».
+    let senza = |testo: &str| {
+        let mut resto: String = testo.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect();
+        for parola in ["disinstallatore", "disinstalla", "uninstaller", "uninstall"] {
+            resto = resto.replace(parola, "");
+        }
+        resto
+    };
+    let chi = |v: &Path| senza(&v.file_stem().unwrap_or_default().to_string_lossy());
+    let (suo, cartella) = (chi(app), senza(&su.file_name().unwrap_or_default().to_string_lossy()));
+    // Uno che dice solo «Uninstaller», o il nome della cartella, è suo solo se lì dentro c'è soltanto lei.
+    // In «Applicazioni» e in «Utility» le app non c'entrano una con l'altra.
+    let di_app = |v: &Path| v.extension().is_some_and(|e| e.eq_ignore_ascii_case("app")) && !di_rimozione(v);
+    let tutta_sua = !cartelle.iter().any(|c| c == su) && cartella != "utilities" && in_cartella(su.into()).filter(|v| di_app(v)).count() == 1;
+    in_cartella(su.into()).filter(|v| {
+        let di = chi(v);
+        di_rimozione(v) && ((!suo.is_empty() && di == suo) || (tutta_sua && (di.is_empty() || di == cartella)))
+    }).min()
 }
 
 /// Mostra una cartella nel Finder o in Esplora file. Un'app del Mac, invece, la avvia.

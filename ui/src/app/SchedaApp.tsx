@@ -108,16 +108,20 @@ export function BarraApp({ scheda, scelti, rimasta, prova, togli }: PropsBarra) 
   );
 }
 
-function Mac({ scheda, scelti, scegli, prova, avviato, rimasta, rimuovi, controlla, permesso }: Dentro) {
+/** Dopo che se n'è andata l'elenco è di prima: la si vede ancora finché non lo si rilegge. */
+const Rileggi = ({ rileggi }: { rileggi: () => void }) => <Tasti><button type="button" className="bottone" onClick={rileggi}>Rileggi l’elenco</button></Tasti>;
+
+function Mac({ scheda, scelti, scegli, prova, avviato, rimasta, rimuovi, controlla, permesso, rileggi }: Dentro) {
   if (!scheda.voci.length) return <Nota>Orbita non la può togliere da qui: non sta in una delle cartelle delle app. Puoi farlo tu dal Finder.</Nota>;
   const voci = presenti(scheda, rimasta);
-  if (!voci.length) return <Fatto>Rimossa. Non è rimasto niente di suo.</Fatto>;
+  if (!voci.length) return <><Fatto>Rimossa. Non è rimasto niente di suo.</Fatto><Rileggi rileggi={rileggi} /></>;
   const suo = !rimasta?.rimossa && scheda.disinstallatore;
   return (
     <>
       {suo && (
         <>
           <Nota>Questa app ha un suo programma di rimozione: conviene usare quello, e poi togliere quello che resta.</Nota>
+          <Via>{suo}</Via>
           {avviato ? <Aspetto controlla={controlla} /> : <Tasti><button type="button" className="bottone-primo" disabled={prova} onClick={rimuovi}>Avvia la rimozione</button></Tasti>}
           {rimasta && <p role="status">L’app è ancora al suo posto.</p>}
           {prova && <Nota>Modalità prova: Orbita non tocca niente.</Nota>}
@@ -157,11 +161,11 @@ function Mac({ scheda, scelti, scegli, prova, avviato, rimasta, rimuovi, control
   );
 }
 
-function Windows({ scheda, prova, avviato, rimasta, togli, mostra, rimuovi, controlla }: Dentro) {
+function Windows({ scheda, prova, avviato, rimasta, togli, mostra, rimuovi, controlla, rileggi }: Dentro) {
   const esplora = <button type="button" className="bottone" onClick={mostra}>Apri in Esplora file</button>;
-  if (!scheda.comando) return <><Nota>Orbita non la può togliere: non ha un programma di rimozione.</Nota><Tasti>{esplora}</Tasti></>;
+  if (!scheda.comando) return <><Nota>Da qui non si può togliere: Orbita non sa avviare il suo programma di rimozione. Puoi provare dalle Impostazioni di Windows, alla voce App.</Nota><Tasti>{esplora}</Tasti></>;
   if (rimasta?.rimossa) {
-    if (!rimasta.cartella) return <Fatto>Rimossa. Non è rimasto niente nella sua cartella.</Fatto>;
+    if (!rimasta.cartella) return <><Fatto>Rimossa. Non è rimasto niente nella sua cartella.</Fatto><Rileggi rileggi={rileggi} /></>;
     return (
       <>
         <Fatto>{rimasta.si_puo ? 'Rimossa. È rimasta la sua cartella.' : 'Rimossa. È rimasta la sua cartella, in un posto che Orbita non tocca.'}</Fatto>
@@ -171,6 +175,7 @@ function Windows({ scheda, prova, avviato, rimasta, togli, mostra, rimuovi, cont
           {rimasta.si_puo && <button type="button" className="bottone-primo" onClick={togli}>{prova ? 'Guarda l’anteprima' : 'Sposta nel Cestino…'}</button>}
           {esplora}
         </Tasti>
+        {!rimasta.si_puo && <Rileggi rileggi={rileggi} />}
       </>
     );
   }

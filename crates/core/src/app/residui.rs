@@ -109,7 +109,9 @@ impl DaTogliere {
     /// Windows: la cartella che un programma disinstallato ha lasciato in `programmi`, cioè «AppData\Local\Programs».
     /// `None` se non è proprio una delle sue cartelle. Chi la chiama ha già visto che il programma non c'è più.
     pub fn rimasta(programmi: &Path, cartella: &Path) -> Option<DaTogliere> {
-        let sua = cartella.is_absolute() && cartella.parent() == Some(programmi) && cartella.symlink_metadata().is_ok_and(|m| m.is_dir());
+        // «Common» è dei pezzi che più programmi usano insieme.
+        let di_tutti = cartella.file_name().is_some_and(|n| n.eq_ignore_ascii_case("common"));
+        let sua = !di_tutti && cartella.is_absolute() && cartella.parent() == Some(programmi) && cartella.symlink_metadata().is_ok_and(|m| m.is_dir());
         sua.then(|| DaTogliere { app: cartella.into(), id: String::new(), pacchetto: false, residui: Vec::new(), tolta: false })
     }
 

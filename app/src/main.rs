@@ -355,6 +355,11 @@ async fn app_pesa(app: AppHandle, elenco: u64, canale: Channel<Pesata>) -> Resul
     .await
 }
 
+/// Dove Windows installa le app di un solo utente.
+fn programmi_di_windows(posti: &Posti) -> Option<std::path::PathBuf> {
+    posti.locale.as_ref().map(|l| l.join("Programs"))
+}
+
 /// Cosa si toglierebbe disinstallando quell'app. Non tocca niente.
 #[tauri::command]
 async fn app_scheda(app: AppHandle, elenco: u64, id: usize) -> Result<Scheda, String> {
@@ -371,6 +376,8 @@ async fn app_anteprima(app: AppHandle, elenco: u64, id: usize, scelti: Vec<u32>)
     let a = app.clone();
     una_alla_volta(&app, move |controllo| {
         let posti = Posti::del_sistema().map_err(|e| e.to_string())?;
+        let programmi = programmi_di_windows(&posti);
+        a.state::<Installate>().riguarda(elenco, id, &posti.personale, || installate(&posti.personale), programmi.as_deref())?;
         let piano = a.state::<Installate>().anteprima(elenco, id, &scelti, &Protetti::del_sistema(&posti), &Adesso::del_sistema(), controllo)?;
         Ok(piano.map(|p| {
             let voci: Vec<_> = p.voci.iter().map(Into::into).collect();
@@ -389,8 +396,7 @@ fn app_mostra(i: State<'_, Installate>, elenco: u64, id: usize) -> Result<(), St
 /// Avvia il programma di rimozione di quell'app. Le domande le fa lui.
 #[tauri::command]
 fn app_rimozione(i: State<'_, Installate>, elenco: u64, id: usize) -> Result<(), String> {
-    let posti = Posti::del_sistema().map_err(|e| e.to_string())?;
-    i.rimozione(elenco, id, &posti.personale)
+    i.rimozione(elenco, id)
 }
 
 /// Dopo il programma di rimozione: l’app c’è ancora? E cosa ha lasciato?
@@ -398,7 +404,7 @@ fn app_rimozione(i: State<'_, Installate>, elenco: u64, id: usize) -> Result<(),
 async fn app_controlla(app: AppHandle, elenco: u64, id: usize) -> Result<Rimasta, String> {
     in_disparte(move || {
         let posti = Posti::del_sistema().map_err(|e| e.to_string())?;
-        let programmi = posti.locale.as_ref().map(|l| l.join("Programs"));
+        let programmi = programmi_di_windows(&posti);
         app.state::<Installate>().controlla(elenco, id, &posti.personale, &installate(&posti.personale), programmi.as_deref())
     })
     .await

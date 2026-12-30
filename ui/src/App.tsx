@@ -53,6 +53,22 @@ export function App() {
     void rileggi();
     void analizza();
   }, [rileggi, analizza]);
+  // Dalla pagina App il disco si rilegge quando la si lascia: intanto se ne può togliere un'altra, e l'elenco resta fermo.
+  const { rinfresca, lascia, rileggi: situazione } = stato;
+  const arretrato = useRef(false);
+  const dopoApp = useCallback(() => {
+    arretrato.current = true;
+    void rileggi();
+    void situazione();
+  }, [rileggi, situazione]);
+  const lasciaPerApp = useCallback(async () => {
+    if (await lascia() === 'fermata') arretrato.current = true;
+  }, [lascia]);
+  useEffect(() => {
+    if (pagina === 'app' || !arretrato.current) return;
+    arretrato.current = false;
+    void rinfresca();
+  }, [pagina, rinfresca]);
   // Dopo un'eliminazione dalla mappa il disco si rilegge mentre la si guarda. Le altre pagine aspettano i numeri nuovi, come per ogni analisi.
   const inCorso = !!stato.corsa || stato.rilegge;
   const altrove = useMemo(() => (stato.rilegge ? { ...stato, corsa: { avanza: null, pausa: false } } : stato), [stato]);
@@ -102,7 +118,7 @@ export function App() {
           : pagina === 'pulizia' ? <Pulizia stato={altrove} pulizia={pulizia} strumenti={strumenti} prova={prova} superata={registro.superata} alDisco={porta('disco')} dopo={dopo} />
           : pagina === 'grandi' ? <Grandi stato={altrove} grandi={grandi} prova={prova} superata={registro.superata} alDisco={porta('disco')} dopo={dopo} />
           // Senza un'analisi non se ne fa partire una: basta rileggere il registro.
-          : pagina === 'app' ? <Installate installate={installate} prova={prova} dopo={analisi ? dopo : () => void rileggi()} />
+          : pagina === 'app' ? <Installate installate={installate} prova={prova} dopo={analisi ? dopoApp : () => void rileggi()} lascia={lasciaPerApp} />
           : pagina === 'registro' ? <Registro registro={registro} attrezzi={attrezzi} corsa={inCorso} prova={prova} dopo={dopo} />
           : <Suspense><Prove prima={prima} /></Suspense>}
       </main>

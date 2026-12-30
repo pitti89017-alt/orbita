@@ -130,6 +130,11 @@ impl Giro<'_> {
             return Err(Esito::Saltato(Salto::Interrotto));
         }
         let (_, pesi) = guardata.map_err(Esito::Saltato)?;
+        // L'app può essere tornata dopo l'anteprima, e le sue cose le servono di nuovo.
+        if app.is_some_and(|d| d.tolta() && d.app().symlink_metadata().is_ok()) {
+            self.basta = Some(Salto::AppRimasta);
+            return Err(Esito::Saltato(Salto::AppRimasta));
+        }
         // Guardare una cartella grande può durare secondi: chi è e dov'è si richiede un attimo prima di toccarla.
         permesso(&v.via, v.regola, app, &|i| v.e_lei(i, di_un_app), self.protetti).map_err(Esito::Saltato)?;
 

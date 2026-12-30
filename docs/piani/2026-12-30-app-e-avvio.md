@@ -77,10 +77,10 @@ ls ~/Library/HTTPStorages ~/Library/Saved\ Application\ State ~/Library/WebKit |
 
 Ogni app: nome, nome interno, editore, versione, dove sta, ultimo utilizzo (solo Mac; su Windows «non disponibile»). Mac: `/Applications` e `~/Applications`, anche nelle sottocartelle di un livello. Editore dalla firma; se non si legge, dal copyright dichiarato.
 
-- [ ] Test `trova_le_app_anche_in_una_sottocartella`, su cartelle finte.
-- [ ] Test `le_app_di_apple_e_orbita_non_ci_sono`.
-- [ ] Test `un_info_plist_rotto_non_ferma_l_elenco`.
-- [ ] Windows: test `le_voci_nascoste_non_si_mostrano`, con chiavi scritte apposta.
+- [x] Test `trova_le_app_anche_in_una_sottocartella`, su cartelle finte.
+- [x] Test `le_app_di_apple_e_orbita_non_ci_sono`.
+- [x] Test `un_info_plist_rotto_non_ferma_l_elenco`.
+- [x] Windows: test `le_voci_nascoste_non_si_mostrano`, con chiavi scritte apposta.
 
 ### Lavoro 2. Quanto pesa
 
@@ -88,8 +88,8 @@ Ogni app: nome, nome interno, editore, versione, dove sta, ultimo utilizzo (solo
 
 Peso = app più le cartelle del lavoro 3 che esistono. L'elenco compare subito; i pesi arrivano dopo, con il motore di scansione di sempre.
 
-- [ ] Test `il_peso_conta_app_e_residui_una_volta_sola`.
-- [ ] Test `si_puo_annullare_mentre_misura`.
+- [x] Test `il_peso_conta_app_e_residui_una_volta_sola`.
+- [x] Test `si_puo_annullare_mentre_misura`.
 
 ### Lavoro 3. Il permesso stretto
 
@@ -99,12 +99,12 @@ Si apre solo l'app scelta, e per il suo nome interno `<id>` solo: `Application S
 
 `<id>` vale solo se: ha la forma `a.b.c`, non comincia con `com.apple.`, non è quello di Orbita, e lo ha **una sola** app installata.
 
-- [ ] Test `si_apre_solo_quello_dell_app_scelta`: il resto di Library resta vietato come prima.
-- [ ] Test `un_nome_interno_strano_non_apre_niente`: vuoto, `..`, con `/`, di Apple, di Orbita, con `*`.
-- [ ] Test `due_app_con_lo_stesso_nome_interno_niente_residui`.
-- [ ] Test `un_collegamento_non_si_segue`.
-- [ ] I test dei percorsi protetti che ci sono già **non cambiano**.
-- [ ] `senior-security` e un revisore separato su questo lavoro.
+- [x] Test `si_apre_solo_quello_dell_app_scelta`: il resto di Library resta vietato come prima.
+- [x] Test `un_nome_interno_strano_non_apre_niente`: vuoto, `..`, con `/`, di Apple, di Orbita, con `*`.
+- [x] Test `due_app_con_lo_stesso_nome_interno_niente_residui`.
+- [x] Test `un_collegamento_non_si_segue`.
+- [x] I test dei percorsi protetti che ci sono già **non cambiano**.
+- [ ] `senior-security` e un revisore separato su questo lavoro. *(Il revisore separato è stato quello di tutto il ramo, non uno solo per questo lavoro.)*
 
 ### Lavoro 4. Disinstallare sul Mac
 
@@ -112,10 +112,10 @@ Si apre solo l'app scelta, e per il suo nome interno `<id>` solo: `Application S
 
 Anteprima, conferma, poi **prima l'app**: se non si sposta, i residui restano dove sono. Ogni voce nel Registro, con «Rimetti a posto». Se accanto o dentro c'è un programma di rimozione, si propone quello.
 
-- [ ] Test `se_l_app_non_si_sposta_i_residui_restano`.
-- [ ] Test `con_l_app_aperta_non_si_tocca_niente`.
-- [ ] Test `quello_che_ho_tolto_si_rimette_a_posto`.
-- [ ] Prova col Cestino vero sulla macchina Mac di GitHub, con un'app finta.
+- [x] Test `se_l_app_non_si_sposta_i_residui_restano`.
+- [x] Test `con_l_app_aperta_non_si_tocca_niente`.
+- [x] Test `quello_che_ho_tolto_si_rimette_a_posto`.
+- [x] Prova col Cestino vero sulla macchina Mac di GitHub, con un'app finta.
 - [ ] Sul tuo Mac, con la 0.7.0 pubblicata: un'app che non ti serve, per vedere cosa chiede macOS. Si vede solo lì; se rifiuta in un modo non previsto, si corregge subito dopo.
 
 ### Lavoro 5. Disinstallare su Windows
@@ -124,9 +124,9 @@ Anteprima, conferma, poi **prima l'app**: se non si sposta, i residui restano do
 
 Orbita avvia il programma di rimozione dell'app: per i pacchetti MSI `msiexec /x {codice}`, per gli altri il comando scritto da chi l'ha installata, **senza passare da una shell** e dopo avertelo mostrato. I permessi li chiede Windows. Dopo, se la cartella di installazione c'è ancora ed è nella tua cartella, si propone per il Cestino; le altre si aprono in Esplora file.
 
-- [ ] Test `il_comando_si_divide_come_fa_windows`: percorsi con spazi e virgolette.
-- [ ] Test `un_codice_msi_strano_non_si_lancia`.
-- [ ] Prova sulla macchina Windows di GitHub con un programma di rimozione finto.
+- [x] Test `il_comando_si_divide_come_fa_windows`: percorsi con spazi e virgolette.
+- [x] Test `un_codice_msi_strano_non_si_lancia`.
+- [x] Prova sulla macchina Windows di GitHub con un programma di rimozione finto.
 
 ### Lavoro 6. La pagina
 
@@ -134,11 +134,11 @@ Orbita avvia il programma di rimozione dell'app: per i pacchetti MSI `msiexec /x
 
 Elenco dal più pesante, con icona (Mac; su Windows una uguale per tutte), editore, ultimo utilizzo e peso. Scegliendone una: cosa si toglie, spuntato o no, con il perché. Stati di caricamento, vuoto, errore e permesso mancante. Stessa identità delle altre pagine; prima di disegnarla guardo tre o quattro programmi veri che fanno la stessa cosa.
 
-- [ ] Test sui componenti, poi schermate a 1120×760 e 720×560, chiaro e scuro, con axe e tastiera.
+- [x] Test sui componenti, poi schermate a 1120×760 e 720×560, chiaro e scuro, con axe e tastiera.
 
 ### Lavoro 7. Consegna 0.7.0
 
-- [ ] Versione, `README.md`, `docs/design.md`; tutti i controlli; revisione del ramo; pull request. **Si unisce solo con il tuo ok.**
+- [x] Versione, `README.md`, `docs/design.md`; tutti i controlli; revisione del ramo; pull request. **Si unisce solo con il tuo ok.**
 
 ## Consegna B: all'avvio (0.8.0)
 

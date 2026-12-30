@@ -14,8 +14,10 @@ export function useScheda(elenco: number | undefined) {
   const [rimasta, setRimasta] = useState<motore.Rimasta | null>(null);
   // I numeri delle app valgono solo per il loro elenco.
   const aperta = scelta && scelta.elenco === elenco ? scelta.id : null;
-  const adesso = useRef(aperta);
-  adesso.current = aperta;
+  // Lo stesso numero in un elenco nuovo è un'altra app: si tiene la scelta, non il numero.
+  const questa = aperta === null ? null : scelta;
+  const adesso = useRef(questa);
+  adesso.current = questa;
 
   useEffect(() => {
     setScheda(null);
@@ -41,8 +43,8 @@ export function useScheda(elenco: number | undefined) {
     if (elenco === undefined || aperta === null) return;
     setErrore(null);
     cosa(elenco, aperta).then(
-      r => adesso.current === aperta && poi(r),
-      e => adesso.current === aperta && setErrore(String(e)),
+      r => adesso.current === questa && poi(r),
+      e => adesso.current === questa && setErrore(String(e)),
     );
   };
 

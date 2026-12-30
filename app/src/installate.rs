@@ -4,11 +4,12 @@ use crate::apri;
 use orbita_core::{
     Controllo,
     app::{Cosa, DaTogliere, Installata, anteprima, apri as apri_via, avvia_rimozione, cartelle_app, comando_di_rimozione, da_togliere, disinstallatore, firma, icona, pesa, pesa_via, ultimo_uso},
-    pulizia::{Adesso, NientePiano, Piano, Protetti, percorso_vero},
+    pulizia::{Adesso, NientePiano, Piano, Protetti, nome_sul_disco, percorso_vero},
 };
 use orbita_platform::Lettore;
 use serde::Serialize;
 use std::{
+    collections::HashMap,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
@@ -90,8 +91,23 @@ pub struct Rimasta {
 struct Visto {
     elenco: u64,
     app: Vec<Installata>,
-    /// L'ultima scheda mostrata: l'anteprima parla di quella, anche se intanto sul disco è comparso altro.
-    scelta: Option<(usize, Arc<DaTogliere>)>,
+    /// Una per app: così una scheda che arriva tardi non tocca quella di un'altra.
+    schede: HashMap<usize, Mostrata>,
+}
+
+/// Quello che la scheda di un'app ha mostrato. L'anteprima e il programma di rimozione parlano di questo,
+/// anche se intanto sul disco è comparso altro.
+#[derive(Default)]
+struct Mostrata {
+    d: Option<Arc<DaTogliere>>,
+    rimozione: Option<PathBuf>,
+}
+
+impl Visto {
+    /// La scheda di quell'app, se l'elenco è ancora lo stesso.
+    fn scheda(&self, elenco: u64, id: usize) -> Option<&Mostrata> {
+        self.schede.get(&id).filter(|_| self.elenco == elenco)
+    }
 }
 
 /// Le app dell'ultimo elenco chiesto.
@@ -108,7 +124,7 @@ impl Installate {
         self.basta();
         let righe = app.iter().enumerate().map(|(id, a)| AppRiga { id, nome: a.nome.clone(), versione: a.versione.clone(), editore: a.editore.clone(), peso: (a.peso > 0).then_some(a.peso) }).collect();
         let mut visto = apri(&self.visto);
-        *visto = Visto { elenco: visto.elenco + 1, app, scelta: None };
+        *visto = Visto { elenco: visto.elenco + 1, app, schede: HashMap::new() };
         ElencoApp { elenco: visto.elenco, sistema: std::env::consts::OS, app: righe }
     }
 
@@ -163,22 +179,28 @@ impl Installate {
         }
         let (d, altre) = da_togliere(personale, &a, &tutte);
         scheda.altre = altre.iter().map(|v| testo(v)).collect();
-        scheda.disinstallatore = disinstallatore(&a.via, &cartelle_app(personale)).map(|v| testo(&v));
-        let Some(d) = d.map(Arc::new) else { return Ok(scheda) };
-        let voci = std::iter::once((d.app(), Cosa::App)).chain(d.residui().iter().map(|(v, c)| (v.as_path(), *c)));
-        scheda.voci = voci.enumerate().map(|(n, (via, cosa))| {
-            // Un controllo mai annullato: qui si tratta di poche cartelle.
-            let peso = pesa_via(via, lettore, &Controllo::default()).map_or((0, true), |p| (p.byte, p.parziale));
-            SchedaVoce { n: n as u32, cosa: cosa.chiave(), via: testo(via), peso: peso.0, parziale: peso.1, proposto: cosa.proposto() }
-        }).collect();
-        apri(&self.visto).scelta = Some((id, d));
+        let rimozione = disinstallatore(&a.via, &cartelle_app(personale));
+        scheda.disinstallatore = rimozione.as_deref().map(testo);
+        let d = d.map(Arc::new);
+        if let Some(d) = &d {
+            let voci = std::iter::once((d.app(), Cosa::App)).chain(d.residui().iter().map(|(v, c)| (v.as_path(), *c)));
+            scheda.voci = voci.enumerate().map(|(n, (via, cosa))| {
+                // Un controllo mai annullato: qui si tratta di poche cartelle.
+                let peso = pesa_via(via, lettore, &Controllo::default()).map_or((0, true), |p| (p.byte, p.parziale));
+                SchedaVoce { n: n as u32, cosa: cosa.chiave(), via: testo(via), peso: peso.0, parziale: peso.1, proposto: cosa.proposto() }
+            }).collect();
+        }
+        let mut visto = apri(&self.visto);
+        // Misurare può durare secondi: se intanto l'elenco è cambiato, questa scheda non vale più.
+        if visto.elenco == elenco {
+            visto.schede.insert(id, Mostrata { d, rimozione });
+        }
         Ok(scheda)
     }
 
     /// L'anteprima dell'app con le voci `scelti` della sua scheda. L'app c'è sempre. `None` se è stata annullata.
     pub fn anteprima(&self, elenco: u64, id: usize, scelti: &[u32], protetti: &Protetti, adesso: &Adesso, controllo: &Controllo) -> Result<Option<Piano>, String> {
-        self.lei(elenco, id)?;
-        let d = apri(&self.visto).scelta.as_ref().filter(|(di, _)| *di == id).map(|(_, d)| d.clone()).ok_or(VECCHIO)?;
+        let d = apri(&self.visto).scheda(elenco, id).and_then(|s| s.d.clone()).ok_or(VECCHIO)?;
         let residui: Vec<usize> = scelti.iter().filter(|n| **n > 0).map(|n| *n as usize - 1).collect();
         match anteprima(&d, &residui, protetti, adesso, controllo) {
             Ok(piano) => Ok(Some(piano)),
@@ -194,12 +216,17 @@ impl Installate {
         cartella.filter(|c| c.is_dir()).map(Path::to_path_buf).ok_or_else(|| "Di quest’app non si sa la cartella.".into())
     }
 
+    /// Il programma di rimozione che la scheda ha mostrato.
+    fn da_avviare(&self, elenco: u64, id: usize) -> Result<PathBuf, String> {
+        apri(&self.visto).scheda(elenco, id).and_then(|s| s.rimozione.clone()).ok_or_else(|| VECCHIO.into())
+    }
+
     /// Avvia il programma di rimozione: quello di Windows, o quello che l'app del Mac porta con sé.
-    pub fn rimozione(&self, elenco: u64, id: usize, personale: &Path) -> Result<(), String> {
+    pub fn rimozione(&self, elenco: u64, id: usize) -> Result<(), String> {
         let (a, _) = self.lei(elenco, id)?;
         let esito = match &a.rimozione {
             Some(r) => avvia_rimozione(r),
-            None => disinstallatore(&a.via, &cartelle_app(personale)).map_or_else(|| Err(std::io::ErrorKind::NotFound.into()), |p| apri_via(&p)),
+            None => apri_via(&self.da_avviare(elenco, id)?),
         };
         esito.map_err(|e| {
             eprintln!("programma di rimozione non partito: {e}");
@@ -207,33 +234,57 @@ impl Installate {
         })
     }
 
+    /// Windows, prima di confermare: intanto l'app può essere stata rimessa al suo posto.
+    pub fn riguarda(&self, elenco: u64, id: usize, personale: &Path, ora: impl FnOnce() -> Vec<Installata>, programmi: Option<&Path>) -> Result<(), String> {
+        if self.lei(elenco, id)?.0.rimozione.is_some() {
+            self.controlla(elenco, id, personale, &ora(), programmi)?;
+        }
+        Ok(())
+    }
+
     /// Dopo il programma di rimozione. `ora` è l'elenco riletto adesso, `programmi` è «AppData\Local\Programs» su Windows.
     pub fn controlla(&self, elenco: u64, id: usize, personale: &Path, ora: &[Installata], programmi: Option<&Path>) -> Result<Rimasta, String> {
         let (a, _) = self.lei(elenco, id)?;
         if a.rimozione.is_none() {
-            return Ok(self.controlla_il_mac(id, &a, personale, ora));
+            return Ok(self.controlla_il_mac(elenco, id, &a, personale, ora));
         }
         let rimossa = !ora.iter().any(|altra| altra.id.eq_ignore_ascii_case(&a.id));
-        // Il nome come lo scrive il disco: nel registro le maiuscole possono essere altre.
-        let cartella = percorso_vero(&a.via).ok().filter(|v| !a.via.as_os_str().is_empty() && v.is_dir());
-        let d = cartella.as_deref().filter(|_| rimossa).and_then(|c| DaTogliere::rimasta(programmi?, c));
+        // Senza la barra in fondo, che farebbe entrare in un collegamento.
+        let scritta: PathBuf = a.via.components().collect();
+        // Il nome come lo scrive il disco, ma senza seguire collegamenti: dietro una giunzione c'è la cartella di un altro.
+        let vera = nome_sul_disco(&scritta).filter(|v| v.is_dir());
+        let d = vera.as_deref().filter(|c| rimossa && !occupata(c, ora)).and_then(|c| DaTogliere::rimasta(programmi?, c));
         let si_puo = d.is_some();
-        apri(&self.visto).scelta = d.map(|d| (id, Arc::new(d)));
+        let cartella = vera.or_else(|| Some(scritta).filter(|v| v.is_dir()));
+        let mut visto = apri(&self.visto);
+        if visto.elenco == elenco {
+            visto.schede.entry(id).or_default().d = d.map(Arc::new);
+        }
         Ok(Rimasta { rimossa, cartella: cartella.map(|c| c.to_string_lossy().into_owned()), si_puo, restano: Vec::new() })
     }
 
     /// L'app c'è ancora? Se no, quello che la scheda aveva trovato si può togliere senza di lei.
-    fn controlla_il_mac(&self, id: usize, a: &Installata, personale: &Path, ora: &[Installata]) -> Rimasta {
+    fn controlla_il_mac(&self, elenco: u64, id: usize, a: &Installata, personale: &Path, ora: &[Installata]) -> Rimasta {
         let rimossa = a.via.symlink_metadata().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
         let (_, altre) = da_togliere(personale, a, ora);
         let mut visto = apri(&self.visto);
-        let dopo = visto.scelta.as_ref().filter(|(di, _)| *di == id).and_then(|(_, d)| d.senza_app(&altre));
+        let dopo = visto.scheda(elenco, id).and_then(|s| s.d.as_ref()).and_then(|d| d.senza_app(&altre));
         let restano: Vec<u32> = dopo.iter().flat_map(|d| d.residui().iter().enumerate()).filter(|(_, (v, _))| v.symlink_metadata().is_ok()).map(|(i, _)| i as u32 + 1).collect();
         if let Some(d) = dopo {
-            visto.scelta = Some((id, Arc::new(d)));
+            visto.schede.entry(id).or_default().d = Some(Arc::new(d));
         }
         Rimasta { rimossa, cartella: None, si_puo: !restano.is_empty(), restano }
     }
+}
+
+/// Un'altra app installata sta in quella cartella, o è proprio lei: spostarla porterebbe via anche quella.
+///
+/// Chi dice di stare in un posto più largo, fino a tutto il disco, non dice niente di questa cartella.
+fn occupata(cartella: &Path, altre: &[Installata]) -> bool {
+    let pezzi = |v: &Path| v.components().map(|p| p.as_os_str().to_string_lossy().to_lowercase()).collect::<Vec<_>>();
+    let qui = pezzi(cartella);
+    let dentro = |v: &Path| pezzi(v).starts_with(&qui);
+    altre.iter().filter(|a| !a.via.as_os_str().is_empty()).any(|a| dentro(&a.via) || percorso_vero(&a.via).is_ok_and(|v| dentro(&v)))
 }
 
 /// Il conto è ancora quello che vale: nessuno l'ha fermato o ne ha cominciato un altro.
@@ -372,5 +423,113 @@ mod prove {
         assert_eq!(r.restano, [1, 2]);
         let piano = c.i.anteprima(n, 0, &[2], &c.protetti, &adesso(), &Controllo::default()).unwrap().unwrap();
         assert_eq!(piano.voci.iter().map(|v| (v.via.clone(), v.salto.is_none())).collect::<Vec<_>>(), [(c.casa.join("Library/Caches").join(ID), true)]);
+    }
+
+    /// Un lettore che, la prima volta che legge, lascia fare altro alla finestra.
+    struct Lento<'a>(Mutex<Option<Box<dyn FnOnce() + Send + 'a>>>);
+    impl Lettore for Lento<'_> {
+        fn nome(&self) -> &'static str {
+            "lento"
+        }
+        fn leggi(&self, cartella: &Path, per_ogni: &mut dyn FnMut(orbita_platform::Voce)) -> std::io::Result<()> {
+            let intanto = self.0.lock().unwrap().take();
+            if let Some(intanto) = intanto {
+                intanto();
+            }
+            lettore_del_sistema().leggi(cartella, per_ogni)
+        }
+    }
+
+    #[test]
+    fn una_scheda_che_arriva_tardi_non_cambia_quella_che_si_vede() {
+        let c = computer();
+        let altra = c.casa.join("Applications/Zeta.app");
+        scrivi(&altra.join("Contents/Info.plist"));
+        let zeta = vec![Installata { nome: "Zeta".into(), id: "com.ditta.zeta".into(), via: altra.clone(), ..Default::default() }];
+        let vecchio = c.i.elenco(mac(&c)).elenco;
+        let nuovo = Mutex::new(0);
+        // Mentre si misura Prova, l'elenco si rilegge e si apre Zeta.
+        let lento = Lento(Mutex::new(Some(Box::new(|| {
+            let e = c.i.elenco(zeta.clone()).elenco;
+            c.i.scheda(e, 0, &c.casa, lettore_del_sistema()).unwrap();
+            *nuovo.lock().unwrap() = e;
+        }))));
+        let _ = c.i.scheda(vecchio, 0, &c.casa, &lento);
+        let n = *nuovo.lock().unwrap();
+        assert_ne!(n, 0, "il lettore lento non è stato usato");
+        let piano = c.i.anteprima(n, 0, &[], &c.protetti, &adesso(), &Controllo::default()).unwrap().unwrap();
+        assert_eq!(piano.voci[0].via, altra, "la finestra mostra Zeta");
+    }
+
+    #[test]
+    fn si_avvia_il_programma_di_rimozione_che_si_e_visto() {
+        let c = computer();
+        let suo = c.app.join("Contents/Resources/Uninstall.app");
+        scrivi(&suo.join("Contents/Info.plist"));
+        let n = c.i.elenco(mac(&c)).elenco;
+        assert!(c.i.da_avviare(n, 0).is_err(), "senza scheda non se n'è visto nessuno");
+        assert_eq!(c.i.scheda(n, 0, &c.casa, lettore_del_sistema()).unwrap().disinstallatore.map(PathBuf::from), Some(suo.clone()));
+        // Uno comparso dopo, anche se verrebbe scelto per primo, non è quello mostrato.
+        scrivi(&c.app.join("Contents/Helpers/Uninstall.app/Contents/Info.plist"));
+        assert_eq!(c.i.da_avviare(n, 0).unwrap(), suo);
+    }
+
+    /// Un'app di Windows installata in `via`.
+    fn win(nome: &str, via: PathBuf) -> Installata {
+        Installata { nome: nome.into(), id: nome.into(), via, rimozione: Some(Rimozione::Comando("x".into())), ..Default::default() }
+    }
+
+    /// `AppData\Local\Programs` di prova.
+    fn programmi(c: &Computer) -> PathBuf {
+        c.casa.join("AppData/Local/Programs")
+    }
+
+    #[test]
+    fn la_cartella_in_cui_sta_un_altra_app_non_si_propone() {
+        let c = computer();
+        let p = programmi(&c);
+        scrivi(&p.join("Ditta/B/b.exe"));
+        // Dentro, la stessa (anche con altre maiuscole), e sopra.
+        for di_b in [p.join("Ditta/B"), p.join("Ditta"), PathBuf::from(p.join("Ditta").to_string_lossy().to_uppercase())] {
+            let (a, b) = (win("A", p.join("Ditta")), win("B", di_b.clone()));
+            let n = c.i.elenco(vec![a, b.clone()]).elenco;
+            let r = c.i.controlla(n, 0, &c.casa, &[b], Some(&p)).unwrap();
+            assert!(r.rimossa && !r.si_puo && r.cartella.is_some(), "{di_b:?}: {r:?}");
+            assert!(c.i.anteprima(n, 0, &[], &c.protetti, &adesso(), &Controllo::default()).is_err());
+        }
+        // Un'app altrove, che non dice dov'è, o che dice di stare in tutta «Programs», non c'entra.
+        for di_b in [p.join("Ditta 2"), PathBuf::new(), p.clone(), PathBuf::from("/")] {
+            let (a, b) = (win("A", p.join("Ditta")), win("B", di_b));
+            let n = c.i.elenco(vec![a, b.clone()]).elenco;
+            assert!(c.i.controlla(n, 0, &c.casa, &[b], Some(&p)).unwrap().si_puo);
+        }
+    }
+
+    #[test]
+    fn un_collegamento_al_posto_della_cartella_non_si_segue() {
+        let c = computer();
+        let p = programmi(&c);
+        scrivi(&p.join("Altra/x.exe"));
+        std::os::unix::fs::symlink(p.join("Altra"), p.join("Prova")).unwrap();
+        let n = c.i.elenco(vec![win("A", p.join("Prova"))]).elenco;
+        let r = c.i.controlla(n, 0, &c.casa, &[], Some(&p)).unwrap();
+        assert!(r.rimossa && !r.si_puo, "{r:?}");
+        assert!(c.i.anteprima(n, 0, &[], &c.protetti, &adesso(), &Controllo::default()).is_err());
+    }
+
+    #[test]
+    fn un_app_rimessa_prima_di_confermare_non_si_sposta() {
+        let c = computer();
+        let p = programmi(&c);
+        scrivi(&p.join("Prova/resto.dat"));
+        let a = win("A", p.join("Prova"));
+        let n = c.i.elenco(vec![a.clone()]).elenco;
+        assert!(c.i.controlla(n, 0, &c.casa, &[], Some(&p)).unwrap().si_puo);
+        // Ancora tolta: l'anteprima si fa.
+        c.i.riguarda(n, 0, &c.casa, Vec::new, Some(&p)).unwrap();
+        assert!(c.i.anteprima(n, 0, &[], &c.protetti, &adesso(), &Controllo::default()).is_ok());
+        // Rimessa nel frattempo.
+        c.i.riguarda(n, 0, &c.casa, || vec![a.clone()], Some(&p)).unwrap();
+        assert!(c.i.anteprima(n, 0, &[], &c.protetti, &adesso(), &Controllo::default()).is_err());
     }
 }

@@ -35,7 +35,7 @@ test('per nome finché si misura, poi dalla più pesante; quello che si sa guard
 });
 
 const stato = (s: Partial<StatoInstallate> = {}): StatoInstallate => ({
-  letto: { elenco: 1, sistema: 'macos', app: APP }, errore: null, righe: ordina(unisci(APP, PESATE), false), pesate: 2, pesando: false, rileggi: niente, ...s,
+  letto: { elenco: 1, sistema: 'macos', app: APP }, errore: null, righe: ordina(unisci(APP, PESATE), false), pesate: 2, pesando: false, rileggi: niente, scaduto: niente, ...s,
 });
 const pagina = (s?: Partial<StatoInstallate>) => renderToStaticMarkup(<Installate installate={stato(s)} prova={PROVA} dopo={niente} />);
 
@@ -109,6 +109,8 @@ test('in fondo si legge quanto si è scelto, con il tasto per toglierlo', () => 
 
 test('con il suo programma di rimozione si propone quello, e poi si toglie quello che resta', () => {
   const sua: Scheda = { ...MAC, disinstallatore: '/Applications/Zoom.app/Contents/Uninstall.app' };
+  // Si vede quale programma si sta per avviare.
+  expect(testo(scheda({ scheda: sua }))).toContain('Applications/ Zoom.app/ Contents/ Uninstall.app');
   expect(bottoni(scheda({ scheda: sua })).map(b => b.testo)).toEqual(['Mostra nel Finder', 'Avvia la rimozione']);
   expect(bottoni(scheda({ scheda: sua, prova: true }))[1]!.fermo).toBe(true);
   expect(bottoni(scheda({ scheda: sua, avviato: true })).map(b => b.testo)).toContain('Ho finito');
@@ -116,7 +118,9 @@ test('con il suo programma di rimozione si propone quello, e poi si toglie quell
   const dopo = scheda({ scheda: sua, avviato: true, rimasta: { rimossa: true, cartella: null, si_puo: true, restano: [2] } });
   expect(caselle(dopo).map(c => c.nome)).toEqual(['Cache']);
   expect(bottoni(dopo).map(b => b.testo)).toEqual(['Mostra nel Finder']);
-  expect(testo(scheda({ scheda: sua, avviato: true, rimasta: { rimossa: true, cartella: null, si_puo: false, restano: [] } }))).toContain('Non è rimasto niente');
+  const pulita = scheda({ scheda: sua, avviato: true, rimasta: { rimossa: true, cartella: null, si_puo: false, restano: [] } });
+  expect(testo(pulita)).toContain('Non è rimasto niente');
+  expect(bottoni(pulita).map(b => b.testo)).toEqual(['Mostra nel Finder', 'Rileggi l’elenco']);
 });
 
 test('su Windows si vede il comando prima di avviarlo, e dopo cosa è rimasto', () => {
@@ -130,8 +134,14 @@ test('su Windows si vede il comando prima di avviarlo, e dopo cosa è rimasto', 
   // I percorsi di Windows vanno a capo alle barre, non a metà parola.
   expect(w()).toContain('C:\\<wbr/>Users\\<wbr/>anna\\<wbr/>AppData\\<wbr/>');
   const altrove = w({ avviato: true, rimasta: { rimossa: true, cartella: 'D:\\Zoom', si_puo: false, restano: [] } });
-  expect(bottoni(altrove).map(b => b.testo)).toEqual(['Apri in Esplora file']);
-  expect(testo(w({ avviato: true, rimasta: { rimossa: true, cartella: null, si_puo: false, restano: [] } }))).toContain('Non è rimasto niente');
+  expect(bottoni(altrove).map(b => b.testo)).toEqual(['Apri in Esplora file', 'Rileggi l’elenco']);
+  const niente_ = w({ avviato: true, rimasta: { rimossa: true, cartella: null, si_puo: false, restano: [] } });
+  expect(testo(niente_)).toContain('Non è rimasto niente');
+  expect(bottoni(niente_).map(b => b.testo)).toEqual(['Rileggi l’elenco']);
+  // Se il comando non si capisce, il programma di rimozione può esserci lo stesso: non si dice che non c’è.
+  const muta = w({ scheda: { ...win, comando: null } });
+  expect(testo(muta)).toContain('Orbita non sa avviare il suo programma di rimozione');
+  expect(testo(muta)).toContain('Impostazioni di Windows');
 });
 
 test('il registro dice di quale app è stata la disinstallazione, e perché qualcosa è rimasto', () => {
