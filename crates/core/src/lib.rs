@@ -222,6 +222,11 @@ impl Controllo {
         self.ripresa.notify_all();
     }
 
+    /// Qualcuno ha chiesto di smettere?
+    pub fn annullato(&self) -> bool {
+        self.annullata.load(Relaxed)
+    }
+
     pub fn annulla(&self) {
         self.annullata.store(true, Relaxed);
         self.pausa(false);

@@ -64,6 +64,8 @@ pub struct VoceVista {
     pub via: String,
     /// L'ha scelta l'utente: nessuna regola la riconosce.
     pub tua: bool,
+    /// L'app che si stava disinstallando.
+    pub app: Option<String>,
     pub peso: u64,
     pub stato: &'static str,
     /// Perché è rimasta dov'era.
@@ -158,6 +160,7 @@ fn racconta(v: &VoceRegistro) -> VoceVista {
         nome: nome(v),
         via: v.via.to_string_lossy().into_owned(),
         tua: v.regola.is_none(),
+        app: v.regola.as_deref().and_then(|r| r.strip_prefix("app:")).map(str::to_string),
         peso: v.peso,
         stato: match v.stato {
             Stato::Previsto | Stato::NonSo => "non-so",
@@ -190,6 +193,7 @@ mod prove {
         anteprima, elenco,
         comune::{Banco, CestinoDiProva, MB, Scena, ora, prova::cache},
     };
+    use orbita_core::app::DaTogliere;
     use std::{fs, sync::Arc};
 
     /// Il computer di prova, il suo Cestino e un registro che si può riaprire.
@@ -326,6 +330,19 @@ mod prove {
         // Quello che nessuna regola riconosce è dell'utente, e tiene il suo nome.
         let tue: Vec<_> = voci.iter().filter(|v| v.tua).map(|v| (v.nome.as_str(), p.s.b.nome(v.via.as_ref()))).collect();
         assert_eq!(tue, [("viaggio.mov", "Users/io/Movies/viaggio.mov".to_string())]);
+    }
+
+    #[test]
+    fn di_una_disinstallazione_il_registro_dice_l_app() {
+        let p = Prova::nuova(cache(&["com.ditta.prova"]));
+        let casa = p.s.b.posti.personale.clone();
+        let app = casa.join("Applications/Prova.app");
+        fs::create_dir_all(app.join("Contents")).unwrap();
+        let d = Arc::new(DaTogliere::nuova(&casa, &app, "com.ditta.prova", &[casa.join("Applications")], &[], &[]).unwrap());
+        let piano = orbita_core::app::anteprima(&d, &[0], &p.s.protetti, &ora(&[]), &Controllo::default()).unwrap();
+        p.esegui(p.c.metti(piano)).unwrap();
+        let voci = p.registro().operazioni.remove(0).voci;
+        assert_eq!(voci.iter().map(|v| (v.nome.as_str(), v.app.as_deref(), v.tua)).collect::<Vec<_>>(), [("Prova.app", Some("Prova"), false), ("com.ditta.prova", Some("Prova"), false)]);
     }
 
     #[test]

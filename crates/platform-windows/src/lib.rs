@@ -17,7 +17,7 @@ mod spento;
 #[cfg(windows)]
 pub use aperte::aperte;
 #[cfg(windows)]
-pub use cestino::{CestinoDiSistema, apri_cestino};
+pub use cestino::{CestinoDiSistema, apri_cartella, apri_cestino};
 #[cfg(windows)]
 pub use disco::{cartelle_note, disco_di_sistema};
 #[cfg(windows)]

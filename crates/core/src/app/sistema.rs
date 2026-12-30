@@ -116,6 +116,19 @@ pub fn disinstallatore(app: &Path, cartelle: &[PathBuf]) -> Option<PathBuf> {
     in_cartella(su.into()).filter(|v| di_rimozione(v) && (!di_tutte || nome(v).contains(&suo))).min()
 }
 
+/// Mostra una cartella nel Finder o in Esplora file. Un'app del Mac, invece, la avvia.
+pub fn apri(via: &Path) -> io::Result<()> {
+    #[cfg(target_os = "macos")]
+    return orbita_platform_macos::apri_cartella(via);
+    #[cfg(windows)]
+    return orbita_platform_windows::apri_cartella(via);
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        let _ = via;
+        Err(io::ErrorKind::Unsupported.into())
+    }
+}
+
 /// Windows: il comando di rimozione come verrà avviato, da mostrare prima. `None` se non si capisce senza indovinare.
 pub fn comando_di_rimozione(r: &Rimozione) -> Option<String> {
     #[cfg(windows)]

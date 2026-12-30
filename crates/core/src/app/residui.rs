@@ -156,22 +156,27 @@ pub struct Peso {
 pub fn pesa(d: &DaTogliere, lettore: &dyn Lettore, controllo: &Controllo) -> Option<Peso> {
     let mut peso = Peso { byte: 0, parziale: false };
     for via in std::iter::once(d.app()).chain(d.residui().iter().map(|(v, _)| v.as_path())) {
-        if !controllo.si_continua() {
-            return None;
-        }
-        match guarda(via) {
-            Ok(Some(g)) if g.voce.tipo == Tipo::Cartella => match analizza(via, lettore, 2, controllo, &Progresso::default()) {
-                Ok(e) => {
-                    peso.byte += e.totale.occupata;
-                    peso.parziale |= e.illeggibili > 0;
-                }
-                Err(_) => peso.parziale = true,
-            },
-            Ok(Some(g)) if g.voce.tipo == Tipo::File => peso.byte += g.voce.occupata,
-            // Diventato un collegamento, o qualcos'altro: non è roba sua da contare.
-            Ok(_) => {}
-            Err(_) => peso.parziale = true,
-        }
+        let uno = pesa_via(via, lettore, controllo)?;
+        peso.byte += uno.byte;
+        peso.parziale |= uno.parziale;
     }
-    controllo.si_continua().then_some(peso)
+    Some(peso)
+}
+
+/// Quanto pesa un file o una cartella. Un collegamento non si segue, e non pesa.
+pub fn pesa_via(via: &Path, lettore: &dyn Lettore, controllo: &Controllo) -> Option<Peso> {
+    if !controllo.si_continua() {
+        return None;
+    }
+    let (byte, parziale) = match guarda(via) {
+        Ok(Some(g)) if g.voce.tipo == Tipo::Cartella => match analizza(via, lettore, 2, controllo, &Progresso::default()) {
+            Ok(e) => (e.totale.occupata, e.illeggibili > 0),
+            Err(_) => (0, true),
+        },
+        Ok(Some(g)) if g.voce.tipo == Tipo::File => (g.voce.occupata, false),
+        // Un collegamento, o qualcos'altro: non è roba sua da contare.
+        Ok(_) => (0, false),
+        Err(_) => (0, true),
+    };
+    controllo.si_continua().then_some(Peso { byte, parziale })
 }
