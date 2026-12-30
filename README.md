@@ -51,6 +51,7 @@ Per pubblicare una versione si alza il numero in `app/Cargo.toml`: quando arriva
 | `app` | L'app (Tauri 2) |
 | `ui` | L'interfaccia (React, TypeScript, Tailwind) |
 | `design` | Le proposte grafiche; quella approvata è `tappa-0-v3` |
+| `sito` | Il sito da cui si scarica l'app |
 | `docs` | Specifica, piani e misure |
 
 ## Cosa scrive sul computer

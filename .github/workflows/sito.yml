@@ -1,0 +1,52 @@
+name: Sito
+
+on:
+  push:
+    branches: [main]
+    paths: ['sito/**', '.github/workflows/sito.yml']
+  pull_request:
+    paths: ['sito/**', '.github/workflows/sito.yml']
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+    working-directory: sito
+
+jobs:
+  sito:
+    name: Sito
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: sito/package-lock.json
+      # Nessun pacchetto del sito ha bisogno di lanciare programmi mentre si installa.
+      - run: npm ci --ignore-scripts
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm test
+      - run: npm run tipi
+      - run: npm run build
+      - name: I pulsanti portano ai file
+        run: |
+          npx next start -p 3100 &
+          for i in {1..20}; do curl -sf -o /dev/null localhost:3100 && break; sleep 1; done
+          for s in mac windows; do
+            dove=$(curl -s -o /dev/null -w '%{redirect_url}' "localhost:3100/scarica/$s")
+            echo "$s: $dove"
+            [[ $dove =~ ^https://github\.com/pitti89017-alt/orbita/releases/(latest$|download/v[0-9.]+/Orbita_) ]]
+          done
