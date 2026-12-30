@@ -17,7 +17,7 @@ export const seSiToglie = (v: Pick<Voce, 'seTolgo'>): Riga[] => [['Se lo togli',
 
 const quantoTempo = (giorni: number) =>
   giorni < 60 ? quanti(giorni, 'giorno', 'giorni') : giorni < 365 ? `${Math.floor(giorni / 30)} mesi` : giorni < 730 ? 'un anno' : `${Math.floor(giorni / 365)} anni`;
-const quandoFu = (giorni: number) => ['oggi', 'ieri'][giorni] ?? `${quantoTempo(giorni)} fa`;
+export const quandoFu = (giorni: number) => ['oggi', 'ieri'][giorni] ?? `${quantoTempo(giorni)} fa`;
 
 export const COSE = {
   togli: { nome: 'Meglio toglierlo', verbo: 'Toglilo', icona: 'ok', colore: 'text-luce', scritta: 'text-luce-testo' },
@@ -141,6 +141,7 @@ export const chiedoElimina = (voci: { peso: number }[]) => ({
 });
 
 const MOTIVI: Record<Exclude<Salto['perche'], 'app-aperta'>, string> = {
+  'app-rimasta': 'Resta perché resta l’app.',
   cambiato: 'È cambiato dopo l’analisi, o è stato usato da poco.',
   sparito: 'Non c’è più.',
   sincronizzato: 'È sincronizzato: sparirebbe anche dagli altri computer.',
@@ -207,6 +208,7 @@ export function comeSta({ voci }: Operazione): string {
 export function titoloOperazione({ voci }: Operazione): string {
   const una = voci.find(v => v.stato !== 'saltato') ?? voci[0];
   if (!una) return 'Niente';
+  if (una.app) return `Disinstallazione di ${nomeVisibile(una.app)}`;
   const altri = voci.length - 1;
   return `${nomeVisibile(una.nome)}${altri === 0 ? '' : altri === 1 ? ' e un altro elemento' : ` e altri ${elementi(altri)}`}`;
 }

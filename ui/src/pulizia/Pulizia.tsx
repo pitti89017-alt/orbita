@@ -5,6 +5,7 @@ import { quanti } from '../disco/testi';
 import { Icona } from '../icone';
 import { peso } from '../misure';
 import { useStretto } from '../stretto';
+import * as motore from '../motore';
 import type { RigaStrumento } from '../motore';
 import { Foglio as FoglioStrumento } from '../strumenti/Foglio';
 import { cercaRighe, inRighe, mute } from '../strumenti/righe';
@@ -136,7 +137,7 @@ export function Pulizia({ stato, pulizia, strumenti, prova, superata, alDisco, d
               {vista ? <SchedaVoce voce={vista} /> : vistoAttrezzo ? <Scheda key={vistoAttrezzo.id} riga={vistoAttrezzo} ferma={strumenti.legge} togli={togli} /> : <p className="text-tenue">Scegli una voce per vedere cos’è, chi l’ha creata e cosa succede se la togli.</p>}
             </aside>
           )}
-          <Azioni scelte={{ quante: scelte.length, peso: somma(scelte) }} deseleziona={deseleziona} prova={prova} vai={() => setFoglio({ fa: 'sposta', analisi: letto.analisi, scelte, prova: prova.accesa })} />
+          <Azioni scelte={{ quante: scelte.length, peso: somma(scelte) }} deseleziona={deseleziona} prova={prova} vai={() => setFoglio({ fa: 'sposta', chiedi: ids => motore.anteprima(letto.analisi, ids), scelte, prova: prova.accesa })} />
         </div>
       )}
       {foglio && foglio !== 'permesso' && <Foglio avvio={foglio} permesso={stato.situazione?.sistema === 'macos' ? () => setFoglio('permesso') : null} chiudi={toccato => { setFoglio(f => (f === foglio ? null : f)); if (toccato) dopo(); }} />}
