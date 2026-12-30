@@ -149,6 +149,7 @@ export type Grandi = {
 };
 /** Cosa si può togliere con lo strumento di chi l'ha fatto: non passa dal Cestino. */
 export type Toglie = 'simulatore' | 'sistema' | 'immagine' | 'cache';
+type Stima = 'almeno' | 'fino-a' | null;
 export type RigaStrumento = {
   id: number;
   regola: string;
@@ -168,8 +169,8 @@ export type RigaStrumento = {
   quante: number;
   /** Manca se non si sa. */
   peso: number | null;
-  /** Il peso è il minimo. */
-  almeno: boolean;
+  /** Il peso è il minimo, o il massimo. Manca se è esatto. */
+  stima: Stima;
   quando: number | null;
 };
 export type Strumenti = {
@@ -180,7 +181,7 @@ export type Strumenti = {
 /** Perché lo strumento non l'ha tolta. */
 export type Rifiuto = 'in-uso' | 'sparita' | 'spento' | 'non-risponde' | 'resta' | 'lento' | 'altro' | 'interrotta';
 export type Andata = { esito: 'tolta' | 'rimasta' | 'non-so'; perche: Rifiuto | null; parole: string; /** Misurati. Manca se non si sa. */ liberati: number | null };
-export type VoceStrumento = { numero: number; quando: number; toglie: Toglie; nome: string; chi: string; peso: number | null; almeno: boolean; stato: Andata['esito']; perche: Rifiuto | null; parole: string; liberati: number | null };
+export type VoceStrumento = { numero: number; quando: number; toglie: Toglie; nome: string; chi: string; peso: number | null; stima: Stima; stato: Andata['esito']; perche: Rifiuto | null; parole: string; liberati: number | null };
 /** Dalla più recente. */
 export type StoriaStrumenti = { ricominciato: boolean; voci: VoceStrumento[] };
 /** Come vanno gli aggiornamenti: l'unica cosa per cui Orbita usa la rete. */

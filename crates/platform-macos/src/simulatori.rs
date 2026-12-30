@@ -14,15 +14,8 @@ pub fn capisci(simulatori: &[u8], sistemi: &[u8]) -> Option<Vec<Trovata>> {
     let mut voci: Vec<_> = tutti().filter_map(|(sistema, v)| simulatore(sistema, v)).collect();
     let acceso = |sistema: &str| tutti().any(|(s, v)| s == sistema && v["state"] != "Shutdown");
     voci.extend(sistemi.as_object()?.values().filter_map(|v| sistema_simulato(v, acceso)));
-    voci.sort_by_key(|v| (v.regola == "sistema-simulato", std::cmp::Reverse(quanto(v.peso))));
+    voci.sort_by_key(|v| (v.regola == "sistema-simulato", std::cmp::Reverse(v.peso.byte())));
     Some(voci)
-}
-
-fn quanto(p: Peso) -> u64 {
-    match p {
-        Peso::Esatto(p) | Peso::Almeno(p) => p,
-        Peso::NonSiSa => 0,
-    }
 }
 
 fn simulatore(sistema: &str, v: &Value) -> Option<Trovata> {

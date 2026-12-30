@@ -52,7 +52,8 @@ Le prove sono del 30 dicembre 2026, su macchine usa e getta di GitHub: macOS 15.
 | Docker: il motore risponde su un socket del computer. Una richiesta `HTTP/1.0` riceve la risposta intera, senza librerie. `GET /system/df` dà pesi in byte e quanti contenitori usano ogni immagine | misurato con Docker 28.0.4, [API di Docker](https://github.com/moby/moby/blob/master/api/docs/v1.51.yaml) |
 | Docker: `DELETE /images/{id}` senza `force` rifiuta un'immagine usata, anche da un contenitore fermo: errore 409, con il motivo | misurato |
 | Docker: il programma `docker` può essere collegato a un altro computer (`DOCKER_HOST`). Con il socket locale non può succedere: Orbita non pulisce per sbaglio un server | misurato: con la variabile impostata, `docker context inspect` dà l'indirizzo remoto |
-| Docker: un'immagine costruita qui non ha `RepoDigests`: non c'è un posto da cui riscaricarla | misurato |
+| Docker: con il deposito vecchio un'immagine costruita qui non ha `RepoDigests`. **Con quello nuovo ce l'ha anche lei**, e quel segno non vale più: l'origine la dice `Identity`, dalla versione 1.53 dell'API | misurato con Docker 29.10.2. Corretto mentre si scriveva il codice |
+| Docker: il peso di un'immagine (`Size - SharedSize`) comprende i pezzi che ha in comune con la cache delle compilazioni. Una da 60 MB ne ha liberati 30 | misurato: se c'è cache in comune si dice «fino a» |
 | Docker: i volumi "are never removed automatically, because to do so could destroy data" | [Docker](https://github.com/docker/docs/blob/main/content/manuals/engine/manage-resources/pruning.md) |
 | Docker su Mac: "It might take a few minutes to reclaim space on the host" | [Docker](https://github.com/docker/docs/blob/main/content/manuals/desktop/troubleshoot-and-support/faqs/macfaqs.md) |
 | Docker su Windows ascolta su `\\.\pipe\docker_engine`; Docker Desktop su Mac su `~/.docker/run/docker.sock` | [Docker](https://github.com/moby/moby/blob/master/client/client_windows.go), [permessi su Mac](https://github.com/docker/docs/blob/main/content/manuals/desktop/setup/install/mac-permission-requirements.md) |
@@ -195,6 +196,17 @@ Parla con il socket del computer: su Mac `~/.docker/run/docker.sock` e `/var/run
 - [ ] App vera sulle macchine di GitHub: simulatori su Mac, Docker su Linux e, se c'è, su Windows Server.
 - [ ] Prova sul Mac dell'utente: prima una sola istantanea, guardando lo spazio prima e dopo.
 - [ ] README, `docs/misure-2c.md`, pull request.
+
+### Com'è andata davvero
+
+Le istantanee (lavoro 5) restano fuori dalla 0.5.0: sul Mac dell'utente adesso non ce n'è nessuna su cui provare, e codice che elimina senza una prova vera non si consegna. Il resto è fatto, con queste differenze dal piano:
+
+- Si toglie **una cosa per volta**: `usa` prende una voce sola, e il comando è `usa_strumento(lettura, riga)`. La finestra ha un tasto per riga, un elenco non serviva a nessuno.
+- Il tasto «Togli…» sta nella scheda della voce, come «Elimina» nella pagina Disco: prima si legge cosa si perde.
+- Un simulatore acceso e un'immagine con più nomi si vedono, con il motivo e senza tasto. Per l'immagine Docker chiederebbe di forzare.
+- Un peso può essere anche un massimo: «fino a».
+- Nel diario non c'è lo stato «non so»: la voce resta «prevista» e si chiarisce la volta dopo. Se la cosa c'è ancora dopo 15 minuti, si dice che è stata interrotta: prima lo strumento potrebbe ancora lavorarci.
+- Dopo aver tolto qualcosa il disco non si rianalizza: si rileggono gli strumenti e lo spazio libero.
 
 ## Consegna 2c-2: Windows (0.6.0)
 

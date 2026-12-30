@@ -76,10 +76,7 @@ pub fn usa(t: &Trovata, strumento: &dyn Strumento, diario: &mut Diario, quando: 
 /// Lo spazio torna un po' dopo: si aspetta che ne sia tornata almeno metà, ma non per sempre. Quello che si dice è il misurato.
 fn tornati(peso: Peso, prima: Option<u64>, liberi: &dyn Fn() -> Option<u64>, entro: Instant) -> Option<u64> {
     let prima = prima?;
-    let atteso = match peso {
-        Peso::Esatto(p) | Peso::Almeno(p) => p / 2,
-        Peso::NonSiSa => u64::MAX,
-    };
+    let atteso = peso.byte().map_or(u64::MAX, |p| p / 2);
     loop {
         let tornati = liberi()?.saturating_sub(prima);
         if tornati >= atteso || !aspetta(entro) {

@@ -12,11 +12,11 @@ const PAZIENZA: Duration = Duration::from_secs(2);
 /// Per quanti secondi una cosa lasciata a metà può essere ancora in corso: lo strumento va avanti anche se Orbita si è chiusa.
 const IN_CORSO: i64 = 15 * 60;
 
-/// `certo`: il peso era esatto. `perche` e `parole` ci sono solo per quello che non è stato tolto.
+/// `stima`: come leggere il peso, [`in_colonne`]. `perche` e `parole` ci sono solo per quello che non è stato tolto.
 const TABELLE: &str = "
 CREATE TABLE voci (
     id INTEGER PRIMARY KEY AUTOINCREMENT, quando INTEGER NOT NULL, azione TEXT NOT NULL, regola TEXT NOT NULL, nome TEXT NOT NULL,
-    peso INTEGER, certo INTEGER NOT NULL, stato INTEGER NOT NULL, perche TEXT, parole TEXT, liberati INTEGER
+    peso INTEGER, stima INTEGER NOT NULL, stato INTEGER NOT NULL, perche TEXT, parole TEXT, liberati INTEGER
 ) STRICT;
 ";
 
@@ -72,14 +72,10 @@ impl Diario {
 
     /// Da chiamare prima di chiedere: se non riesce, non si chiede.
     pub fn annota(&mut self, azione: &Azione, t: &Trovata, quando: i64) -> Result<u64, Guasto> {
-        let (peso, certo) = match t.peso {
-            Peso::Esatto(p) => (Some(p), true),
-            Peso::Almeno(p) => (Some(p), false),
-            Peso::NonSiSa => (None, false),
-        };
+        let (peso, stima) = in_colonne(t.peso);
         self.db.execute(
-            "INSERT INTO voci (quando, azione, regola, nome, peso, certo, stato) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            params![quando, azione.to_string(), t.regola, t.nome, peso, certo, stato_in_numero(Stato::Previsto)],
+            "INSERT INTO voci (quando, azione, regola, nome, peso, stima, stato) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            params![quando, azione.to_string(), t.regola, t.nome, peso, stima, stato_in_numero(Stato::Previsto)],
         )?;
         Ok(self.db.last_insert_rowid() as u64)
     }
@@ -100,7 +96,7 @@ impl Diario {
 
     /// Dalla più recente.
     pub fn voci(&self) -> Result<Vec<Fatta>, Guasto> {
-        let mut chiedi = self.db.prepare("SELECT id, quando, azione, regola, nome, peso, certo, stato, perche, parole, liberati FROM voci ORDER BY id DESC")?;
+        let mut chiedi = self.db.prepare("SELECT id, quando, azione, regola, nome, peso, stima, stato, perche, parole, liberati FROM voci ORDER BY id DESC")?;
         let mut righe = chiedi.query([])?;
         let mut voci = Vec::new();
         while let Some(r) = righe.next()? {
@@ -122,6 +118,15 @@ impl Diario {
     }
 }
 
+fn in_colonne(peso: Peso) -> (Option<u64>, i64) {
+    let stima = match peso {
+        Peso::Esatto(_) | Peso::NonSiSa => 0,
+        Peso::Almeno(_) => 1,
+        Peso::AlMassimo(_) => 2,
+    };
+    (peso.byte(), stima)
+}
+
 fn voce(r: &Row) -> Result<Fatta, Guasto> {
     Ok(Fatta {
         numero: r.get(0)?,
@@ -130,9 +135,11 @@ fn voce(r: &Row) -> Result<Fatta, Guasto> {
         regola: r.get(3)?,
         nome: r.get(4)?,
         peso: match (r.get(5)?, r.get(6)?) {
-            (Some(p), true) => Peso::Esatto(p),
-            (Some(p), false) => Peso::Almeno(p),
             (None, _) => Peso::NonSiSa,
+            (Some(p), 0) => Peso::Esatto(p),
+            (Some(p), 1) => Peso::Almeno(p),
+            (Some(p), 2) => Peso::AlMassimo(p),
+            _ => return Err(Guasto::Rovinato),
         },
         stato: stato_da_numero(r.get(7)?)?,
         perche: r.get::<_, Option<String>>(8)?.zip(r.get(9)?),

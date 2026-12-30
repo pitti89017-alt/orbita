@@ -49,8 +49,8 @@ pub struct RigaVista {
     pub quante: u32,
     /// Manca se non si sa.
     pub peso: Option<u64>,
-    /// Il peso è il minimo.
-    pub almeno: bool,
+    /// Il peso è il minimo, o il massimo. Manca se è esatto.
+    pub stima: Option<&'static str>,
     pub quando: Option<i64>,
 }
 
@@ -80,7 +80,7 @@ pub struct VoceStoria {
     pub nome: String,
     pub chi: &'static str,
     pub peso: Option<u64>,
-    pub almeno: bool,
+    pub stima: Option<&'static str>,
     pub stato: &'static str,
     pub perche: Option<String>,
     pub parole: String,
@@ -183,7 +183,6 @@ fn senza_diario(e: &Guasto) -> String {
 /// Una riga senza la sua regola non si mostra: non si saprebbe dire cosa succede togliendola.
 fn vista(id: usize, t: &Trovata) -> Option<RigaVista> {
     let r = regola(t.regola)?;
-    let (peso, almeno) = in_numeri(t.peso);
     Some(RigaVista {
         id,
         regola: &r.id,
@@ -200,17 +199,17 @@ fn vista(id: usize, t: &Trovata) -> Option<RigaVista> {
         consiglio: r.consiglio,
         perche: &r.perche,
         quante: t.quante,
-        peso,
-        almeno,
+        peso: t.peso.byte(),
+        stima: stima(t.peso),
         quando: t.quando,
     })
 }
 
-fn in_numeri(peso: Peso) -> (Option<u64>, bool) {
+fn stima(peso: Peso) -> Option<&'static str> {
     match peso {
-        Peso::Esatto(p) => (Some(p), false),
-        Peso::Almeno(p) => (Some(p), true),
-        Peso::NonSiSa => (None, false),
+        Peso::Almeno(_) => Some("almeno"),
+        Peso::AlMassimo(_) => Some("fino-a"),
+        Peso::Esatto(_) | Peso::NonSiSa => None,
     }
 }
 
@@ -224,7 +223,6 @@ fn tipo(a: &Azione) -> &'static str {
 }
 
 fn racconta(v: orbita_core::strumenti::Fatta) -> VoceStoria {
-    let (peso, almeno) = in_numeri(v.peso);
     let r = regola(&v.regola);
     let (perche, parole) = v.perche.unzip();
     VoceStoria {
@@ -233,8 +231,8 @@ fn racconta(v: orbita_core::strumenti::Fatta) -> VoceStoria {
         toglie: tipo(&v.azione),
         nome: if v.nome.is_empty() { r.map_or(String::new(), |r| r.nome.clone()) } else { v.nome },
         chi: r.map_or("", |r| &r.chi),
-        peso,
-        almeno,
+        peso: v.peso.byte(),
+        stima: stima(v.peso),
         stato: match v.stato {
             Stato::Previsto => "non-so",
             Stato::Fatta => "tolta",
@@ -279,7 +277,7 @@ mod prove {
         let t = |azione: Option<&str>, regola, nome: &str, peso| Trovata { azione: azione.map(|a| a.parse().unwrap()), nota: None, regola, nome: nome.into(), quante: 1, peso, quando: None };
         vec![
             t(Some("cache-docker"), "docker-cache", "", Peso::Almeno(700)),
-            t(Some(IMMAGINE), "docker-immagine", "nginx:latest", Peso::Esatto(500)),
+            t(Some(IMMAGINE), "docker-immagine", "nginx:latest", Peso::AlMassimo(500)),
             t(None, "docker-volumi", "", Peso::NonSiSa),
         ]
     }
@@ -316,11 +314,11 @@ mod prove {
         let v = p.s.guarda(Some(backup));
         assert_eq!(v.gruppi.iter().map(|g| (g.chi, g.stato, g.righe.len())).collect::<Vec<_>>(), [("Docker", "letto", 3), ("Xcode", "spento", 0), ("Finder", "letto", 1)]);
         let righe: Vec<_> = v.gruppi.iter().flat_map(|g| &g.righe).collect();
-        assert_eq!(righe.iter().map(|r| (r.id, r.toglie, r.peso, r.almeno)).collect::<Vec<_>>(), [
-            (0, Some("cache"), Some(700), true),
-            (1, Some("immagine"), Some(500), false),
-            (2, None, None, false),
-            (3, None, Some(40), false),
+        assert_eq!(righe.iter().map(|r| (r.id, r.toglie, r.peso, r.stima)).collect::<Vec<_>>(), [
+            (0, Some("cache"), Some(700), Some("almeno")),
+            (1, Some("immagine"), Some(500), Some("fino-a")),
+            (2, None, None, None),
+            (3, None, Some(40), None),
         ]);
         assert!(righe.iter().all(|r| (r.livello == Livello::Rosso) == r.toglie.is_none()));
         assert_eq!(righe[1].nome.as_deref(), Some("nginx:latest"));
@@ -364,8 +362,8 @@ mod prove {
         }
         let voci = p.s.storia(9).unwrap().voci;
         assert_eq!(
-            voci.iter().map(|v| (v.nome.as_str(), v.toglie, v.chi, v.stato, v.peso, v.almeno)).collect::<Vec<_>>(),
-            [("nginx:latest", "immagine", "Docker", "tolta", Some(500), false), ("Cache delle compilazioni", "cache", "Docker", "tolta", Some(700), true)]
+            voci.iter().map(|v| (v.nome.as_str(), v.toglie, v.chi, v.stato, v.peso, v.stima)).collect::<Vec<_>>(),
+            [("nginx:latest", "immagine", "Docker", "tolta", Some(500), Some("fino-a")), ("Cache delle compilazioni", "cache", "Docker", "tolta", Some(700), Some("almeno"))]
         );
     }
 

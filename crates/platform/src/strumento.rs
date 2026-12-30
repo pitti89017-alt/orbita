@@ -80,7 +80,19 @@ impl FromStr for Azione {
 pub enum Peso {
     Esatto(u64),
     Almeno(u64),
+    /// Una parte può tenerla qualcos'altro, e lo strumento non dice quanta.
+    AlMassimo(u64),
     NonSiSa,
+}
+
+impl Peso {
+    /// Il numero da solo, se c'è.
+    pub fn byte(self) -> Option<u64> {
+        match self {
+            Peso::Esatto(p) | Peso::Almeno(p) | Peso::AlMassimo(p) => Some(p),
+            Peso::NonSiSa => None,
+        }
+    }
 }
 
 /// Perché una cosa che di solito si può togliere adesso non si può.

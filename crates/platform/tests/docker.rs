@@ -106,11 +106,25 @@ fn si_vede_quello_che_c_e_con_il_suo_peso() {
     let f = vero("1.57", NUOVO);
     let v = voci(&f.docker());
     let a = una(&v, "alpine:3.20");
-    assert_eq!((a.regola, a.nota, a.peso, a.quando.is_some()), ("docker-immagine", None, Peso::Almeno(12_182_311), true));
+    assert_eq!((a.regola, a.nota, a.peso, a.quando.is_some()), ("docker-immagine", None, Peso::AlMassimo(12_182_311), true));
     assert_eq!(a.azione.as_ref().unwrap().to_string(), "immagine-docker:sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc");
     // È il numero che dice Docker stesso: `Reclaimable`.
     let cache = v.iter().find(|v| v.regola == "docker-cache").unwrap();
     assert_eq!((cache.azione.clone(), cache.peso), (Some(Azione::CacheDocker), Peso::Almeno(6_017_024)));
+}
+
+// Misurato: un'immagine costruita qui da 60 MB ne ha liberati 30, perché l'altra metà la teneva la cache. Docker non dice quanto è in comune.
+#[test]
+fn se_la_cache_ha_pezzi_in_comune_il_peso_e_un_massimo() {
+    let peso = |df: String| {
+        let f = vero("1.57", Box::leak(df.into_boxed_str()));
+        una(&voci(&f.docker()), "sola:latest").peso
+    };
+    let quanto = 24_016_780;
+    assert_eq!(peso(NUOVO.into()), Peso::AlMassimo(quanto));
+    let da_sola = NUOVO.replace("\"Shared\": true", "\"Shared\": false").replace("\"Shared\":true", "\"Shared\":false");
+    assert_ne!(da_sola, NUOVO);
+    assert_eq!(peso(da_sola), Peso::Almeno(quanto));
 }
 
 #[test]

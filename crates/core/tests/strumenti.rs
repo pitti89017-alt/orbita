@@ -319,11 +319,22 @@ fn i_backup_del_telefono_si_vedono_e_basta() {
         c.file(&format!("Library/Application Support/MobileSync/Backup/{telefono}/Manifest.db"), 2 * MB);
     }
     let r = guarda(&c, "nessuna").unwrap();
-    assert!(matches!(r.peso, Peso::Esatto(p) if p >= 4 * MB && p < 5 * MB), "{r:?}");
+    assert!(matches!(r.peso, Peso::Esatto(p) if (4 * MB..5 * MB).contains(&p)), "{r:?}");
     assert_eq!((r.quante, r.regola, r.azione), (2, "backup-telefoni", None));
     // Senza permesso non si sa se ci sono, e non si inventa.
     for chiusa in ["MobileSync", "Backup"] {
         let r = guarda(&c, chiusa).unwrap();
         assert_eq!((r.quante, r.peso), (0, Peso::NonSiSa));
     }
+}
+
+#[test]
+fn il_diario_ricorda_come_leggere_ogni_peso() {
+    let b = Banco::nuovo();
+    let mut d = b.diario();
+    let pesi = [Peso::Esatto(1), Peso::Almeno(2), Peso::AlMassimo(3), Peso::NonSiSa];
+    for peso in pesi {
+        d.annota(&azione(UNO), &Trovata { peso, ..trovata(UNO) }, 1).unwrap();
+    }
+    assert_eq!(d.voci().unwrap().iter().rev().map(|v| v.peso).collect::<Vec<_>>(), pesi);
 }

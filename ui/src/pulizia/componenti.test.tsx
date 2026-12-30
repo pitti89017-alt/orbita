@@ -217,7 +217,7 @@ test('in fondo alla Pulizia c’è quello che non passa dal Cestino, e in cima n
   expect(sola).not.toContain('Qui non c’è niente da togliere');
 });
 
-const tolto = (x: Partial<VoceStrumento> = {}): VoceStrumento => ({ numero: 1, quando: 1798468321, toglie: 'immagine', nome: 'nginx:latest', chi: 'Docker', peso: 1.9e8, almeno: true, stato: 'tolta', perche: null, parole: '', liberati: 1.8e8, ...x });
+const tolto = (x: Partial<VoceStrumento> = {}): VoceStrumento => ({ numero: 1, quando: 1798468321, toglie: 'immagine', nome: 'nginx:latest', chi: 'Docker', peso: 1.9e8, stima: 'fino-a', stato: 'tolta', perche: null, parole: '', liberati: 1.8e8, ...x });
 
 test('nel registro quello che non passa dal Cestino sta in ordine di tempo, e non si rimette a posto', () => {
   const op: Operazione = { numero: 1, quando: 1798468320, voci: [r(1, 'nel-cestino')] };

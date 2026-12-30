@@ -93,17 +93,18 @@ impl Docker {
             let r = parla(socket, "GET", &format!("/v1.{api}/images/{}/json", id.as_str()), SALUTO).ok()?;
             Some(!righe(&contenuto(&r).ok()?["Identity"]["Pull"]).is_empty())
         };
+        let in_comune = righe(parte("BuildCacheUsage", "BuildCache")).iter().any(|v| v["Shared"] != false);
         let mut voci: Vec<_> = righe(parte("ImageUsage", "Images"))
             .iter()
             .filter_map(|i| {
-                immagine(i, |id| match i.get("Descriptor") {
+                immagine(i, in_comune, |id| match i.get("Descriptor") {
                     // Con il deposito nuovo ogni immagine ha un `RepoDigests`, anche quelle costruite qui: non dice niente.
                     Some(_) => api >= CON_L_ORIGINE && origine(id).unwrap_or(false),
                     None => !righe(&i["RepoDigests"]).is_empty(),
                 })
             })
             .collect();
-        voci.sort_by_key(|v| std::cmp::Reverse(if let Peso::Almeno(p) = v.peso { p } else { 0 }));
+        voci.sort_by_key(|v| std::cmp::Reverse(v.peso.byte()));
         voci.extend(cache(parte("BuildCacheUsage", "BuildCache")));
         let fermi: Vec<_> = righe(parte("ContainerUsage", "Containers")).iter().filter(|c| matches!(c["State"].as_str(), Some("created" | "exited" | "dead"))).collect();
         voci.extend(insieme("docker-contenitori", fermi.iter().map(|c| &c["SizeRw"])));
@@ -168,7 +169,8 @@ fn righe(v: &Value) -> &[Value] {
 }
 
 /// Un'immagine che nessun contenitore usa. Se non si capisce fino in fondo, non c'è.
-fn immagine(i: &Value, si_riprende: impl Fn(&Sha256) -> bool) -> Option<Trovata> {
+/// `in_comune`: la cache delle compilazioni ha pezzi che servono anche alle immagini. Toglierne una li lascia lì, e Docker non dice quanti sono i suoi.
+fn immagine(i: &Value, in_comune: bool, si_riprende: impl Fn(&Sha256) -> bool) -> Option<Trovata> {
     let id = Sha256::da(i["Id"].as_str()?)?;
     if i["Containers"].as_i64()? != 0 {
         return None;
@@ -183,7 +185,7 @@ fn immagine(i: &Value, si_riprende: impl Fn(&Sha256) -> bool) -> Option<Trovata>
         regola,
         nome: nomi.join(", "),
         quante: 1,
-        peso: solo_suo.map_or(Peso::NonSiSa, Peso::Almeno),
+        peso: solo_suo.map_or(Peso::NonSiSa, if in_comune { Peso::AlMassimo } else { Peso::Almeno }),
         quando: i["Created"].as_i64().filter(|q| *q > 0),
     })
 }

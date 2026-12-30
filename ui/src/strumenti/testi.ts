@@ -19,7 +19,7 @@ export const DETTO = { togli: 'Da togliere', guarda: 'Guardaci prima', tieni: 'D
 /** Sotto il megabyte non c'è niente da spiegare. */
 const POCO = 1e6;
 
-export const quantoPesa = (r: Pick<RigaStrumento, 'peso' | 'almeno'>) => (r.peso === null ? 'Non si sa quanto pesa' : `${r.almeno ? 'almeno ' : ''}${peso(r.peso)}`);
+export const quantoPesa = (r: Pick<RigaStrumento, 'peso' | 'stima'>) => (r.peso === null ? 'Non si sa quanto pesa' : `${r.stima === 'almeno' ? 'almeno ' : r.stima === 'fino-a' ? 'fino a ' : ''}${peso(r.peso)}`);
 
 /** Perché adesso non si può togliere, se di solito si può. */
 export const notaCorta = (r: RigaStrumento) => (r.nota === 'acceso' ? 'Acceso adesso' : r.nota === 'piu-nomi' ? 'Ha più nomi: si toglie da Docker' : '');
@@ -83,6 +83,7 @@ export function andata(r: RigaStrumento, a: Andata, ora: { sistema: string; libe
     liberato: 0,
     testo: r.peso !== null && r.peso < POCO ? ''
       : a.liberati === null ? 'Orbita non ha potuto misurare quanto spazio è tornato.'
+      : r.stima === 'fino-a' && ora?.sistema !== 'macos' ? 'Lo spazio non è ancora tornato: può volerci qualche minuto, o può tenerlo la cache delle compilazioni.'
       : r.chi === 'Docker' && ora && ora.sistema !== 'linux' ? `Lo spazio non è ancora tornato: ${ora.sistema === 'macos' ? 'sul Mac' : `su ${nomeSistema(ora.sistema)}`} Docker lo restituisce dopo qualche minuto.`
       : 'Lo spazio non è ancora tornato: può volerci qualche minuto, o possono usarlo istantanee del disco.',
   };

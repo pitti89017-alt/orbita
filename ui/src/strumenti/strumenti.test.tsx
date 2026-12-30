@@ -37,7 +37,7 @@ test('il tasto non c’è sul rosso, né su quello che adesso non si può toglie
 
 test('la scheda dice cosa si perde, e che non si recupera', () => {
   const t = testo(scheda(di('docker-immagine')));
-  for (const r of ['nginx:latest', 'almeno 190 MB', 'Da controllare', 'Da togliere', 'Cos’è Immagine scaricata', 'Creato da Docker', 'Se lo togli Quando ti serve va riscaricata', 'Si recupera? No: non passa dal Cestino.']) expect(t).toContain(r);
+  for (const r of ['nginx:latest', 'fino a 190 MB', 'Da controllare', 'Da togliere', 'Cos’è Immagine scaricata', 'Creato da Docker', 'Se lo togli Quando ti serve va riscaricata', 'Si recupera? No: non passa dal Cestino.']) expect(t).toContain(r);
   // Quello che Orbita non toglie non passa da nessuna parte: la domanda non ha senso.
   expect(testo(scheda(di('docker-volumi')))).not.toContain('Si recupera?');
 });
@@ -45,8 +45,8 @@ test('la scheda dice cosa si perde, e che non si recupera', () => {
 test('un peso che non si sa si dice', () => {
   expect(quantoPesa(di('docker-volumi'))).toBe('Non si sa quanto pesa');
   expect(testo(scheda(di('docker-volumi')))).toContain('Non si sa quanto pesa');
-  expect(quantoPesa({ peso: 2e9, almeno: false })).toBe('2,0 GB');
-  const t = domanda({ ...di('docker-immagine'), peso: null, almeno: false }).testo;
+  expect(quantoPesa({ peso: 2e9, stima: null })).toBe('2,0 GB');
+  const t = domanda({ ...di('docker-immagine'), peso: null, stima: null }).testo;
   expect(t).toContain('Docker non dice quanto pesa.');
 });
 
@@ -95,6 +95,7 @@ test('lo spazio è quello misurato, anche quando è zero', () => {
   expect(come({ liberati: 0 }, { chi: 'Xcode', toglie: 'simulatore' }).testo).toContain('Lo spazio non è ancora tornato');
   expect(come({ liberati: 0 }, { chi: 'Xcode', toglie: 'simulatore' }).testo).not.toContain('Docker');
   expect(come({ liberati: null }).testo).toBe('Orbita non ha potuto misurare quanto spazio è tornato.');
+  expect(come({ liberati: 0 }, { stima: 'fino-a' }, { ...ORA, sistema: 'windows' }).testo).toContain('può tenerlo la cache delle compilazioni');
   // Pesava poco: non c'è niente da spiegare.
   expect(come({ liberati: 0 }, { peso: 4000 }).testo).toBe('');
 });
