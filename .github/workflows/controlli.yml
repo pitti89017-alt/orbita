@@ -3,9 +3,9 @@ name: Controlli
 on:
   push:
     branches: [main]
-    paths-ignore: ['design/**', 'docs/**', '**.md']
+    paths-ignore: ['design/**', 'docs/**', 'sito/**', '.github/workflows/sito.yml', '**.md']
   pull_request:
-    paths-ignore: ['design/**', 'docs/**', '**.md']
+    paths-ignore: ['design/**', 'docs/**', 'sito/**', '.github/workflows/sito.yml', '**.md']
   workflow_dispatch:
 
 # Un nuovo invio sostituisce i controlli ancora in corso su quello vecchio.
