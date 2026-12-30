@@ -147,6 +147,42 @@ export type Grandi = {
   voci: { id: number; nome: string; via: string; peso: number; modificata: number }[];
   sincronizzati: [quanti: number, peso: number];
 };
+/** Cosa si può togliere con lo strumento di chi l'ha fatto: non passa dal Cestino. */
+export type Toglie = 'simulatore' | 'sistema' | 'immagine' | 'cache';
+export type RigaStrumento = {
+  id: number;
+  regola: string;
+  /** Cosa toglie il tasto. Manca se si vede e basta. */
+  toglie: Toglie | null;
+  /** Perché una cosa che di solito si può togliere adesso non si può. */
+  nota: 'acceso' | 'piu-nomi' | null;
+  livello: 'verde' | 'giallo' | 'rosso';
+  /** Manca se basta `cosa`. */
+  nome: string | null;
+  cosa: string;
+  chi: string;
+  seTolgo: string;
+  consiglio: Consiglio['cosa'];
+  perche: string;
+  /** Quante cose ci sono in questa riga. Zero se non si sa. */
+  quante: number;
+  /** Manca se non si sa. */
+  peso: number | null;
+  /** Il peso è il minimo. */
+  almeno: boolean;
+  quando: number | null;
+};
+export type Strumenti = {
+  /** Va rimandata insieme alla riga: vale una volta sola. */
+  lettura: number;
+  gruppi: { chi: string; stato: 'letto' | 'spento' | 'non-risponde'; /** Quelle dello strumento, se non risponde. */ parole: string; righe: RigaStrumento[] }[];
+};
+/** Perché lo strumento non l'ha tolta. */
+export type Rifiuto = 'in-uso' | 'sparita' | 'spento' | 'non-risponde' | 'resta' | 'lento' | 'altro' | 'interrotta';
+export type Andata = { esito: 'tolta' | 'rimasta' | 'non-so'; perche: Rifiuto | null; parole: string; /** Misurati. Manca se non si sa. */ liberati: number | null };
+export type VoceStrumento = { numero: number; quando: number; toglie: Toglie; nome: string; chi: string; peso: number | null; almeno: boolean; stato: Andata['esito']; perche: Rifiuto | null; parole: string; liberati: number | null };
+/** Dalla più recente. */
+export type StoriaStrumenti = { ricominciato: boolean; voci: VoceStrumento[] };
 /** Come vanno gli aggiornamenti: l'unica cosa per cui Orbita usa la rete. */
 export type Aggiornamenti = {
   versione: string;
@@ -186,6 +222,12 @@ export const anteprima = (analisi: number, scelti: number[]) => invoke<Anteprima
 export const grandi = () => invoke<Grandi | null>('grandi');
 export const registro = () => invoke<Registro>('registro');
 export const apriCestino = () => invoke<void>('apri_cestino');
+/** Cosa hanno Docker, Xcode e il Finder. Può metterci qualche secondo. */
+export const strumenti = () => invoke<Strumenti>('strumenti');
+/** Toglie per sempre una riga di quella lettura. Una volta cominciato non si interrompe. */
+export const usaStrumento = (lettura: number, riga: number) => invoke<Andata>('usa_strumento', { lettura, riga });
+export const storiaStrumenti = () => invoke<StoriaStrumenti>('storia_strumenti');
+export const apriBackup = () => invoke<void>('apri_backup');
 export const via = (id: number) => invoke<string | null>('via', { id });
 export const computer = () => invoke<Computer>('computer');
 export const consumi = () => invoke<Consumi>('consumi');
