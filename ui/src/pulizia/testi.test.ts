@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { PULIZIA, SITUAZIONE, ANALISI } from '../disco/finti';
 import type { Consiglio, Operazione, Resta, Salto, Tornate, VoceAnteprima, VoceRegistro } from '../motore';
 import { aGruppi, cerca, inBlocco, quantiScelti, unite } from './elenco';
-import { avvisoElenco, chiedoElimina, comeSta, consiglio, eliminati, perche, percheResta, riassunto, rimessi, spostati, titoloOperazione } from './testi';
+import { avvisoElenco, chiedoElimina, comeSta, consiglio, eliminati, perche, percheNo, percheResta, riassunto, rimessi, spostati, titoloOperazione } from './testi';
 
 const voci = unite(PULIZIA);
 const [chrome, pacchetti, temporaneo] = [11, 12, 13];
@@ -49,6 +49,30 @@ test('si cerca per nome, per chi l’ha creata, per cosa è e per dove sta', () 
     .toEqual([[pacchetti], [pacchetti], [temporaneo], [chrome], [], [chrome, pacchetti, temporaneo]]);
 });
 
+test('dal disco le parole sono quelle di chi elimina una cosa sola', () => {
+  const di = (guardata: 'cartella' | 'file', x: Partial<VoceAnteprima> = {}, prova = false) => riassunto([a(1, x)], { prova, tuoi: x.salto ? 0 : 1, guardata });
+  const c = di('cartella');
+  expect([c.titolo, c.spazio]).toEqual(['Eliminare questa cartella?', 'Va nel Cestino. Sono 1,0 GB. Lo spazio si libera solo svuotando il Cestino. Fino ad allora puoi rimetterla a posto.']);
+  expect(c.tuoi).toBe('È una cartella tua. Se non hai altrove una copia di quello che contiene, lo perdi quando la elimini per sempre. Se un programma la tiene uguale su più computer, sparisce subito anche dagli altri.');
+  expect([di('file').titolo, di('file').spazio]).toEqual(['Eliminare questo file?', 'Va nel Cestino. Sono 1,0 GB. Lo spazio si libera solo svuotando il Cestino. Fino ad allora puoi rimetterlo a posto.']);
+  // Una cartella vuota non ha spazio da liberare.
+  expect(di('cartella', { peso: 0, libera: 0 }).spazio).toBe('Va nel Cestino. Non occupa spazio. Finché resta lì puoi rimetterla a posto.');
+  const ferma = { salto: { perche: 'contiene-protetti' } as Salto };
+  expect([di('cartella', ferma).titolo, di('cartella', ferma).spazio]).toEqual(['Questa cartella non si può eliminare', '']);
+  // In prova si racconta e basta.
+  expect([di('cartella', {}, true).titolo, di('file', {}, true).titolo]).toEqual(['Questa cartella andrebbe nel Cestino', 'Questo file andrebbe nel Cestino']);
+  expect(di('file', {}, true).spazio).toBe('Sono 1,0 GB. Lo spazio si libera solo svuotando il Cestino.');
+});
+
+test('chi guarda una voce sa perché non si elimina', () => {
+  const no = (perche: string) => percheNo({ perche } as Salto);
+  expect(no('vietato')).toBe('È del sistema o di un’app: da qui non si elimina.');
+  expect(no('contiene-protetti')).toBe('Questa cartella deve restare. Puoi eliminare quello che contiene.');
+  expect(no('sincronizzato')).toBe('È in una cartella sincronizzata: sparirebbe anche dagli altri computer.');
+  expect(no('cambiato')).toBe('È cambiato dopo l’analisi. Analizza di nuovo per eliminarlo.');
+  expect(no('senza-permesso')).toBe('Orbita non ha il permesso di toccarlo, o di guardarlo tutto.');
+});
+
 const a = (id: number, x: Partial<VoceAnteprima> = {}): VoceAnteprima => ({ id, peso: 1e9, libera: 1e9, trattenuti: 0, salto: null, ...x });
 
 test('l’anteprima dice quanto andrebbe nel Cestino e quanto spazio torna', () => {
@@ -92,7 +116,7 @@ test('se sono file dell’utente lo si dice prima, anche in prova', () => {
   expect(dice(2, 5, true)).toMatch(/^2 sono file tuoi\. .+ li perdi /);
 });
 
-const SALTI: Record<Exclude<Salto['perche'], 'app-aperta'>, 1> = { cambiato: 1, sparito: 1, sincronizzato: 1, vietato: 1, 'altro-disco': 1, 'in-uso': 1, 'senza-permesso': 1, occupato: 1, 'non-ci-sta': 1, 'non-riuscito': 1, 'senza-registro': 1, 'senza-cestino': 1, interrotto: 1, 'non-so': 1 };
+const SALTI: Record<Exclude<Salto['perche'], 'app-aperta'>, 1> = { cambiato: 1, sparito: 1, sincronizzato: 1, vietato: 1, 'contiene-protetti': 1, 'altro-disco': 1, 'in-uso': 1, 'senza-permesso': 1, occupato: 1, 'non-ci-sta': 1, 'non-riuscito': 1, 'senza-registro': 1, 'senza-cestino': 1, interrotto: 1, 'non-so': 1 };
 const RESTA: Record<Resta, 1> = { 'posto-occupato': 1, 'senza-cartella': 1, svuotato: 1, occupato: 1, 'senza-permesso': 1, 'altro-disco': 1, 'non-riuscito': 1, 'senza-registro': 1, interrotto: 1 };
 
 test('ogni_salto_ha_la_sua_frase', () => {

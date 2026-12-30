@@ -73,10 +73,32 @@ fn chi_contiene_un_protetto_e_protetto() {
 }
 
 #[test]
-fn a_mano_si_scelgono_solo_file_propri() {
+fn a_mano_si_sceglie_solo_roba_propria() {
     let c = computer();
-    for p in ["Users/io/Progetti/sito", "Users/io/Library/Caches/grande.bin", "Users/io/Library/Caches/com.app.una", "Temporanei/T/lavoro", "Users/io/AppData/Local/CrashDumps/app.dmp"] {
+    for p in ["Users/io/Progetti", "Users/io/Progetti/sito", "Users/io/Giochi", "Users/io/Documents/Tesi"] {
+        assert_eq!(c.prova(p, Motivo::Scelta), Ok(()), "{p}");
+    }
+    // Le cache e i temporanei li conoscono le regole: a mano no.
+    for p in ["Users/io/Library/Caches/grande.bin", "Users/io/Library/Caches/com.app.una", "Temporanei/T/lavoro", "Users/io/AppData/Local/CrashDumps/app.dmp"] {
         assert_eq!(c.prova(p, Motivo::Scelta), Err(Divieto::NonPermesso), "{p}");
+    }
+}
+
+/// Per chi le usa certe cartelle sono un documento solo: si toglie intero, mai un pezzo. Un'app o una libreria di foto nemmeno intere.
+#[test]
+fn un_documento_fatto_a_cartella_si_toglie_solo_intero() {
+    let c = computer();
+    let casa = &c.posti.personale;
+    for p in ["Movies/Mare.imovielibrary", "Documents/Relazione.pages", "Lavoro/Windows.utm", "Lavoro/Canzone.band"] {
+        fs::create_dir_all(casa.join(p).join("Dati")).unwrap();
+        let via = format!("Users/io/{p}");
+        assert_eq!(c.prova(&via, Motivo::Scelta), Ok(()), "{p}");
+        assert!(c.prova(&format!("{via}/Dati"), Motivo::Scelta).is_err(), "un pezzo di {p}");
+        assert!(c.prova(&via, Motivo::Regola).is_err(), "una regola non decide di {p}");
+    }
+    for p in ["Pictures/Foto.photoslibrary", "Giochi/Gioco.app", "Lavoro/Mac.backupbundle", "Lavoro/.nascosta/Relazione.pages"] {
+        fs::create_dir_all(casa.join(p)).unwrap();
+        assert!(c.prova(&format!("Users/io/{p}"), Motivo::Scelta).is_err(), "{p}");
     }
 }
 

@@ -5,10 +5,11 @@ import { diFretta } from './clic';
 import { Conferma, ConfermaElimina, conNome, Preparo, SenzaCestino } from './Conferma';
 import { type Cosa, Titolo } from './Mucchio';
 import { Eliminati, Rimessi, Spostati } from './Riepilogo';
+import type { Guardata } from './testi';
 
 /** Da dove si comincia: da quello che si è scelto in un elenco, o da un'operazione del registro. */
 export type Avvio =
-  | { fa: 'sposta'; analisi: number; scelte: Cosa[]; /** Si guarda soltanto. */ prova: boolean }
+  | { fa: 'sposta'; analisi: number; scelte: Cosa[]; /** Si guarda soltanto. */ prova: boolean; /** Una voce sola, dal tasto «Elimina» del disco. */ guardata?: Guardata }
   | { fa: 'rimetti' | 'elimina'; operazione: number; voci: Cosa[] };
 
 type Passo =
@@ -38,6 +39,7 @@ export function Foglio({ avvio, permesso, chiudi }: Props) {
   const visti = useRef(0);
   const [p, setPasso] = useState<Passo>(() => (avvio.fa === 'elimina' ? { passo: 'chiedo', ...avvio, prima: null } : { passo: 'preparo' }));
   const nomi = useMemo(() => new Map(avvio.fa === 'sposta' ? avvio.scelte.map(v => [v.id, v.nome]) : []), [avvio]);
+  const guardata = avvio.fa === 'sposta' ? avvio.guardata : undefined;
   const via = () => foglio.current?.close();
 
   const guarda = useCallback(() => {
@@ -66,10 +68,10 @@ export function Foglio({ avvio, permesso, chiudi }: Props) {
     toccato.current ||= voci.some(v => (!v.salto && !v.resta) || v.salto?.perche === 'non-so' || v.resta === 'svuotato');
   };
   const sposta = ({ piano, voci }: motore.Anteprima) =>
-    lavora('sposta', conNome(voci, nomi), a => motore.esegui(piano, a), fatte => {
+    lavora(guardata ? 'cestina' : 'sposta', conNome(voci, nomi), a => motore.esegui(piano, a), fatte => {
       tocca(fatte.voci);
       return { passo: 'spostati', fatte };
-    }, { titolo: 'Lo spostamento non è riuscito', riprova: guarda });
+    }, { titolo: guardata ? 'L’eliminazione non è riuscita' : 'Lo spostamento non è riuscito', riprova: guarda });
   const rimetti = (operazione: number, voci: Cosa[]) =>
     void lavora('rimetti', voci, a => motore.rimetti(operazione, a), tornate => {
       tocca(tornate.voci);
@@ -118,10 +120,10 @@ export function Foglio({ avvio, permesso, chiudi }: Props) {
         if (!prova && !anteprima.pronto) return [<SenzaCestino mac={!!permesso} />, <>{chiude('Chiudi')}{permesso && <button type="button" className="bottone-primo" onClick={permesso}>Come dare il permesso</button>}</>];
         const niente = anteprima.voci.every(v => v.salto);
         return [
-          <Conferma anteprima={anteprima} nomi={nomi} prova={prova} />,
-          prova ? <><p className="flex-1 basis-[200px] text-tenue">Modalità prova: Orbita non tocca nulla.</p>{chiude('Chiudi')}</>
+          <Conferma anteprima={anteprima} nomi={nomi} prova={prova} guardata={guardata} />,
+          prova ? <><p className="flex-1 basis-[200px] text-tenue">Modalità prova: Orbita non tocca nulla.{guardata && ' Si spegne in Pulizia.'}</p>{chiude('Chiudi')}</>
             : niente ? chiude('Chiudi')
-            : <>{chiude('Annulla')}<button type="button" className="bottone-primo" onClick={conCalma(() => void sposta(anteprima))}>Sposta nel Cestino</button></>,
+            : <>{chiude('Annulla')}<button type="button" className="bottone-primo" onClick={conCalma(() => void sposta(anteprima))}>{guardata ? 'Elimina' : 'Sposta nel Cestino'}</button></>,
         ];
       }
       case 'lavoro':
@@ -130,7 +132,7 @@ export function Foglio({ avvio, permesso, chiudi }: Props) {
         const { operazione, voci } = p.fatte;
         const mossi = conNome(voci.filter(v => !v.salto), nomi);
         return [
-          <Spostati fatte={p.fatte} nomi={nomi} />,
+          <Spostati fatte={p.fatte} nomi={nomi} guardata={guardata} />,
           operazione !== null && mossi.length ? (
             <>
               <button type="button" className="bottone mr-auto" onClick={() => rimetti(operazione, mossi)}>Rimetti a posto</button>

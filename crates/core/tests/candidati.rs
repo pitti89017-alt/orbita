@@ -209,7 +209,7 @@ fn quello_che_non_si_sa_non_si_propone() {
             "finto"
         }
         fn leggi(&self, c: &Path, f: &mut dyn FnMut(Voce)) -> io::Result<()> {
-            let voce = |nome: &str, tipo, peso, modificata| Voce { nome: nome.into(), tipo, logica: peso, occupata: peso, modificata, id: None, nomi: 1, solo_cloud: false, clone: None, privata: None };
+            let voce = |nome: &str, tipo, peso, modificata| Voce { nome: nome.into(), tipo, logica: peso, occupata: peso, modificata, id: None, nomi: 1, solo_cloud: false, sincronizzata: false, clone: None, privata: None };
             match c.file_name().unwrap().to_str().unwrap() {
                 "T" => {
                     ["buona", "senza data", "chiusa", "a meta"].into_iter().for_each(|n| f(voce(n, Tipo::Cartella, 0, 5)));
@@ -368,7 +368,7 @@ fn mezzo_milione_di_voci() {
             "tanti"
         }
         fn leggi(&self, c: &Path, f: &mut dyn FnMut(Voce)) -> io::Result<()> {
-            let mut voce = |nome: &str, tipo, peso| f(Voce { nome: nome.into(), tipo, logica: peso, occupata: peso, modificata: 5, id: None, nomi: 1, solo_cloud: false, clone: None, privata: None });
+            let mut voce = |nome: &str, tipo, peso| f(Voce { nome: nome.into(), tipo, logica: peso, occupata: peso, modificata: 5, id: None, nomi: 1, solo_cloud: false, sincronizzata: false, clone: None, privata: None });
             match c.components().count() {
                 2 => (0..700).for_each(|i| voce(&format!("progetto {i}"), Tipo::Cartella, 0)),
                 3 => ["src", "node_modules", "dist", "target"].iter().for_each(|n| voce(n, Tipo::Cartella, 0)),

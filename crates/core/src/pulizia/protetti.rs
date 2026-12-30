@@ -25,7 +25,7 @@ pub struct Identita {
 pub enum Motivo {
     /// Una regola lo riconosce.
     Regola,
-    /// L'utente ha scelto questo file, uno per uno.
+    /// L'utente ha scelto proprio questo file o questa cartella.
     Scelta,
 }
 
@@ -33,7 +33,7 @@ pub enum Motivo {
 pub enum Divieto {
     NonPermesso,
     Protetto,
-    /// Non è protetto lui, ma contiene qualcosa che lo è.
+    /// Una cartella che deve restare: contiene qualcosa di protetto, o è di quelle che ogni utente ha. Il resto di quello che contiene si può toccare.
     ContieneProtetti,
     /// Per arrivarci si passa da un collegamento, che può portare ovunque.
     Link,
@@ -107,14 +107,17 @@ const SEGNI_CON_CODICE: &[(&str, &str)] = &[(".sync_", ".db"), ("._sync_", ".db"
 
 /// Chiavi e storie dei progetti: non si toccano in nessuna cartella.
 const SEGRETI: &[&str] = &[".ssh", ".gnupg", ".aws", ".kube", ".git", ".hg", ".svn"];
+/// Di queste non se ne va nessuna nemmeno insieme alla cartella che le contiene. La storia di un progetto invece segue il progetto.
+const CHIAVI: &[&str] = &[".ssh", ".gnupg", ".aws", ".kube"];
 /// Dati dei browser che stanno accanto alle loro cache.
 const DEL_BROWSER: &[&str] = &["cookies", "login data", "local state", "web data", "bookmarks", "history", "preferences", "indexeddb", "local storage"];
 
-/// Cartelle che per chi le usa sono un documento solo o un programma.
-const PACCHETTI: &[&str] = &[
-    "app", "photoslibrary", "photolibrary", "aplibrary", "musiclibrary", "tvlibrary", "imovielibrary", "theater", "fcpbundle", "logicx", "band", "sparsebundle", "backupbundle",
-    "utm", "pvm", "vmwarevm", "lrlibrary", "lrdata", "bundle", "framework", "plugin", "kext", "rtfd", "pages", "numbers", "key",
-];
+/// Cartelle che per chi le usa sono un documento solo: a mano si tolgono intere, mai un pezzo.
+const DOCUMENTI: &[&str] = &["imovielibrary", "theater", "fcpbundle", "logicx", "band", "utm", "pvm", "vmwarevm", "lrlibrary", "lrdata", "rtfd", "pages", "numbers", "key"];
+/// Le raccolte di una vita e i backup: non si toccano, e non se ne vanno nemmeno insieme alla cartella che li contiene.
+const RACCOLTE: &[&str] = &["photoslibrary", "photolibrary", "aplibrary", "musiclibrary", "tvlibrary", "sparsebundle", "backupbundle"];
+/// I programmi si disinstallano, non si buttano.
+const PROGRAMMI: &[&str] = &["app", "bundle", "framework", "plugin", "kext"];
 
 const ORBITA: &str = "com.orbita.desktop";
 
@@ -124,6 +127,8 @@ enum Zona {
     Aperta,
     /// Cartelle dell'utente.
     Libera { nascosta: bool },
+    /// Un documento fatto a cartella: lui sì, quello che contiene no.
+    Documento,
     Chiusa(Divieto),
 }
 
@@ -224,7 +229,7 @@ impl Protetti {
         match (zona, motivo) {
             (Zona::Chiusa(divieto), _) => Err(divieto),
             (Zona::Aperta | Zona::Libera { .. }, Motivo::Regola) if matches!(g.voce.tipo, Tipo::File | Tipo::Cartella) => Ok(()),
-            (Zona::Libera { nascosta: false }, Motivo::Scelta) if g.voce.tipo == Tipo::File => Ok(()),
+            (Zona::Libera { nascosta: false } | Zona::Documento, Motivo::Scelta) if matches!(g.voce.tipo, Tipo::File | Tipo::Cartella) => Ok(()),
             _ => Err(Divieto::NonPermesso),
         }?;
         match self.nomi.sincronizzata(&g.via, &mut HashMap::new()) {
@@ -246,10 +251,11 @@ impl Nomi {
         scritto_bene(via) && pezzi(via).is_some_and(|p| matches!(self.zona(&p), Zona::Aperta | Zona::Libera { .. }))
     }
 
-    /// Come sopra, per un file che nessuna regola riconosce.
+    /// Come sopra, per un file grande che nessuna regola riconosce.
     pub(super) fn si_puo_scegliere(&self, via: &Path) -> Result<(), Divieto> {
         match pezzi(via).filter(|_| scritto_bene(via)).map(|p| self.zona(&p)) {
             Some(Zona::Libera { nascosta: false }) => Ok(()),
+            Some(Zona::Documento) => Err(Divieto::Protetto),
             Some(Zona::Chiusa(divieto)) => Err(divieto),
             _ => Err(Divieto::NonPermesso),
         }
@@ -308,12 +314,21 @@ impl Nomi {
         if nel_cloud || in_casa || dentro.iter().any(|p| SINCRONIZZATE.iter().any(|s| nome_esatto(p, s))) {
             return Zona::Chiusa(Divieto::Sincronizzato);
         }
-        let chiusa = primo.starts_with('.') || primo.starts_with("ntuser") || ["library", "appdata", "applications"].contains(&primo.as_str()) || dentro.len() == 1 && DI_SERIE.contains(&primo.as_str());
-        let pacchetto = |p: &String| p.rsplit_once('.').is_some_and(|(_, e)| PACCHETTI.contains(&e));
-        if chiusa || ha(SEGRETI, dentro) || dentro.iter().any(pacchetto) {
+        let chiusa = primo.starts_with('.') || primo.starts_with("ntuser") || ["library", "appdata", "applications"].contains(&primo.as_str());
+        let nascosta = dentro.iter().any(|p| p.starts_with('.'));
+        // Il primo pacchetto che si incontra: quello che c'è dopo è un suo pezzo.
+        let documento = match dentro.iter().position(|p| di_tipo(p, DOCUMENTI) || di_tipo(p, RACCOLTE) || di_tipo(p, PROGRAMMI)) {
+            Some(i) if i + 1 == dentro.len() && di_tipo(&dentro[i], DOCUMENTI) && !nascosta => true,
+            Some(_) => return Zona::Chiusa(Divieto::Protetto),
+            None => false,
+        };
+        if chiusa || ha(SEGRETI, dentro) {
             return Zona::Chiusa(Divieto::Protetto);
         }
-        Zona::Libera { nascosta: dentro.iter().any(|p| p.starts_with('.')) }
+        if dentro.len() == 1 && DI_SERIE.contains(&primo.as_str()) {
+            return Zona::Chiusa(Divieto::ContieneProtetti);
+        }
+        if documento { Zona::Documento } else { Zona::Libera { nascosta } }
     }
 }
 
@@ -323,6 +338,22 @@ pub(crate) fn di_chi_e(primo: &str, secondo: Option<&str>) -> Livello {
     let nel_cloud = primo == "library" && secondo.map(piega).is_some_and(|s| s == "mobile documents" || s == "cloudstorage");
     let di_app = primo.starts_with('.') || primo.starts_with("ntuser") || ["library", "appdata", "applications"].contains(&primo.as_str());
     if di_app && !nel_cloud { Livello::Bloccato } else { Livello::Rosso }
+}
+
+/// Una cartella scelta a mano si porta dietro tutto: questa cosa, trovata lì dentro, la ferma?
+pub(super) fn resta_dov_e(v: &Voce) -> Option<Divieto> {
+    let nome = piega(&v.nome);
+    let cartella = v.tipo == Tipo::Cartella;
+    // Le cartelle vere hanno almeno una maiuscola; «dropbox» dentro un progetto è un pezzo di codice.
+    let ha_una_maiuscola = || v.nome.to_string_lossy().chars().any(char::is_uppercase);
+    if e_un_segno(&nome) || cartella && SINCRONIZZATE.iter().any(|s| nome_esatto(&nome, s)) && ha_una_maiuscola() {
+        return Some(Divieto::Sincronizzato);
+    }
+    (cartella && (CHIAVI.contains(&nome.as_str()) || di_tipo(&nome, RACCOLTE))).then_some(Divieto::ContieneProtetti)
+}
+
+fn di_tipo(nome: &str, tipi: &[&str]) -> bool {
+    nome.rsplit_once('.').is_some_and(|(_, e)| tipi.contains(&e))
 }
 
 /// «OneDrive», «OneDrive - Ditta», «Dropbox (Personale)», ma non «boxe».
@@ -337,12 +368,15 @@ fn nome_esatto(nome: &str, programma: &str) -> bool {
 
 fn ha_un_segno(cartella: &Path) -> io::Result<bool> {
     for v in std::fs::read_dir(cartella)? {
-        let nome = piega(v?.file_name());
-        if SEGNI.contains(&nome.as_str()) || SEGNI_CON_CODICE.iter().any(|(inizio, fine)| nome.starts_with(inizio) && nome.ends_with(fine)) {
+        if e_un_segno(&piega(v?.file_name())) {
             return Ok(true);
         }
     }
     Ok(false)
+}
+
+fn e_un_segno(nome: &str) -> bool {
+    SEGNI.contains(&nome) || SEGNI_CON_CODICE.iter().any(|(inizio, fine)| nome.starts_with(inizio) && nome.ends_with(fine))
 }
 
 /// Quello che resta di `via` dopo `modello`, se comincia così. `*` vale per un nome qualsiasi.

@@ -17,7 +17,7 @@ pub use consiglio::{Consiglio, Cosa, Perche, consiglia};
 pub use esecuzione::{Esito, Riepilogo, VoceFatta, esegui};
 pub use grandi::{Grande, Grandi, grandi};
 pub(crate) use protetti::di_chi_e;
-pub use piano::{Adesso, NientePiano, Piani, Piano, Salto, VocePiano, prepara};
+pub use piano::{Adesso, NientePiano, Piani, Piano, Salto, VocePiano, prepara, si_puo_togliere};
 pub use posti::{Posti, percorso_vero};
 pub use protetti::{Divieto, Identita, Motivo, Protetti};
 pub use registro::{Nuova, Operazione, Registro, Stato, VoceRegistro};

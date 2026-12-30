@@ -292,6 +292,16 @@ async fn grandi(app: AppHandle) -> Result<Option<Grandi>, String> {
     .await
 }
 
+/// Perché una voce che si sta guardando non si può eliminare. Vuoto se si può. Non tocca niente.
+#[tauri::command]
+async fn eliminabile(app: AppHandle, analisi: i64, id: u32) -> Result<Option<pulizia::Perche>, String> {
+    in_disparte(move || {
+        let posti = Posti::del_sistema().map_err(|e| e.to_string())?;
+        pulizia::eliminabile(app.state::<Analista>().vista().as_deref(), analisi, id, &Protetti::del_sistema(&posti))
+    })
+    .await
+}
+
 /// Riguarda sul disco le voci scelte e dice cosa succederebbe togliendole. Non tocca niente. Risponde vuoto se è stata annullata.
 #[tauri::command]
 async fn anteprima(app: AppHandle, analisi: i64, scelti: Vec<u32>) -> Result<Option<Anteprima>, String> {
@@ -469,7 +479,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             pronta, situazione, analizza_disco, ramo, via, pausa, annulla, computer, consumi, scansiona, riposa, tieni, pulizia,
-            grandi, anteprima, esegui, rimetti, elimina, registro, apri_cestino,
+            grandi, eliminabile, anteprima, esegui, rimetti, elimina, registro, apri_cestino,
             aggiornamenti, aggiorna_da_sola, cerca_aggiornamenti, aggiorna_adesso
         ])
         .setup(move |app| {

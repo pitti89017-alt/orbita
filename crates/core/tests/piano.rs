@@ -4,7 +4,7 @@ mod comune;
 use comune::{Banco, MB, Scena, TRA, impronta, ora, progetto};
 use orbita_core::{
     Controllo, IdNodo, lettore_del_sistema,
-    pulizia::{Adesso, Divieto, NientePiano, Piani, Piano, Salto, Sistema, VocePiano, prepara},
+    pulizia::{Adesso, Divieto, NientePiano, Piani, Piano, Salto, Sistema, VocePiano, prepara, si_puo_togliere},
 };
 use orbita_platform::{Lettore, Tipo, Voce};
 use std::{fs, io, path::Path};
@@ -66,9 +66,105 @@ fn file_sincronizzato_si_rifiuta() {
     let s = Scena::nuova(b);
     assert_eq!(s.salto("Dropbox/film.mov"), Some(Salto::Vietato(Divieto::Sincronizzato)));
     assert_eq!(s.salto("Documents/film.mov"), None);
-    // Una cartella intera non si sceglie a mano, e quelle dell'utente nemmeno.
-    assert_eq!(s.salto("Documents/viaggio"), Some(Salto::Vietato(Divieto::NonPermesso)));
+    // Una cartella sua si può scegliere intera, quelle di ogni utente no.
+    assert_eq!(s.salto("Documents/viaggio"), None);
     assert!(matches!(s.salto("Documents"), Some(Salto::Vietato(_))));
+}
+
+/// Una cartella scelta a mano si porta dietro tutto: quello che da solo non si potrebbe toccare non deve andarsene con lei.
+#[test]
+fn una_cartella_scelta_a_mano_si_guarda_anche_dentro() {
+    let sincronizzato = Some(Salto::Vietato(Divieto::Sincronizzato));
+    let protetto = Some(Salto::Vietato(Divieto::ContieneProtetti));
+    let casi = [
+        ("foto/2024/mare.jpg", None),
+        // La storia di un progetto va via con il progetto, e così le cose nascoste e i programmi che ha compilato.
+        ("sito/.git/objects/x", None),
+        ("sito/.env", None),
+        ("sito/dist/Sito.app/Contents/x", None),
+        ("video/Mare.imovielibrary/x", None),
+        // Un pezzo di codice che si chiama come un programma non è la sua cartella.
+        ("sito/node_modules/dropbox/x", None),
+        ("sotto/.stfolder/x", sincronizzato.clone()),
+        ("sotto/._sync_1a2b.db", sincronizzato.clone()),
+        ("sotto/Dropbox/x", sincronizzato.clone()),
+        ("sotto/OneDrive - Ditta/x", sincronizzato.clone()),
+        ("sotto/vecchio mac/.ssh/id", protetto.clone()),
+        ("sotto/vecchio mac/.gnupg/x", protetto.clone()),
+        ("sotto/Foto.photoslibrary/x", protetto.clone()),
+        ("sotto/Mac.sparsebundle/x", protetto.clone()),
+    ];
+    for (f, atteso) in casi {
+        let b = Banco::nuovo(Sistema::Macos);
+        b.file(&format!("Lavoro/roba/{f}"), MB);
+        b.file("Lavoro/roba/altro", MB);
+        let s = Scena::nuova(b);
+        assert_eq!(s.salto("Lavoro/roba"), atteso, "{f}");
+        assert_eq!(s.salto("Lavoro"), atteso, "{f}, un livello più su");
+    }
+}
+
+/// Quello che la finestra chiede mentre si gira per le cartelle: risponde subito, senza leggere cosa contengono.
+#[test]
+fn si_sa_subito_se_una_voce_si_puo_togliere() {
+    let b = Banco::nuovo(Sistema::Macos);
+    b.file("{cache}/Homebrew/x", MB);
+    b.file("Library/Application Support/Una/dati", MB);
+    b.file("Documents/viaggio/mare.jpg", MB);
+    b.file("Documents/tesi.docx", MB);
+    b.file("Vecchio/.ssh/id", MB);
+    b.file("Dropbox/x", MB);
+    b.file(".zshrc", MB);
+    let s = Scena::nuova(b);
+    let chiedi = |p: &str| si_puo_togliere(&s.v, s.nodo(p), &s.protetti).unwrap().map(|no| no.chiave().0);
+    for p in ["Documents/viaggio", "Documents/viaggio/mare.jpg", "Documents/tesi.docx", "{cache}/Homebrew"] {
+        assert_eq!(chiedi(p), None, "{p}");
+    }
+    // Una cartella che deve restare, ma che si può aprire per scegliere dentro.
+    assert_eq!(["Documents", "Library", "{cache}"].map(chiedi), [Some("contiene-protetti"); 3]);
+    assert_eq!(["Library/Application Support/Una", ".zshrc", "Vecchio/.ssh"].map(chiedi), [Some("vietato"); 3]);
+    assert_eq!(chiedi("Dropbox"), Some("sincronizzato"));
+    // Che dentro ci siano delle chiavi si scopre solo leggendola: lo dice l'anteprima.
+    assert_eq!((chiedi("Vecchio"), s.salto("Vecchio").map(|s| s.chiave().0)), (None, Some("contiene-protetti")));
+
+    s.b.file("Documents/tesi.docx", 2 * MB);
+    std::fs::remove_dir_all(s.b.via("Documents/viaggio")).unwrap();
+    assert_eq!(["Documents/tesi.docx", "Documents/viaggio"].map(chiedi), [Some("cambiato"), Some("sparito")]);
+    assert_eq!(si_puo_togliere(&s.v, IdNodo(9_999_999), &s.protetti), Err(NientePiano::NumeroInventato));
+}
+
+/// La cartella che un programma tiene uguale su più computer può essere proprio quella scelta.
+#[test]
+fn la_radice_di_una_cartella_sincronizzata_non_si_sceglie() {
+    let b = Banco::nuovo(Sistema::Macos);
+    b.file("Lavoro/roba/.stfolder/x", 5);
+    b.file("Lavoro/roba/film.mov", MB);
+    let s = Scena::nuova(b);
+    assert_eq!(s.salto("Lavoro/roba"), Some(Salto::Vietato(Divieto::Sincronizzato)));
+}
+
+/// Windows lo dice di ogni cartella, comunque si chiami e anche se i file sono tutti sul computer.
+#[test]
+fn una_cartella_sincronizzata_dentro_a_un_altra_si_riconosce_dal_sistema() {
+    let b = Banco::nuovo(Sistema::Macos);
+    b.file("Lavoro/roba/ditta/x", MB);
+    b.file("{cache}/Homebrew/ditta/x", MB);
+    let s = Scena::nuova(b);
+    let segnata = Truccato(|v| v.sincronizzata = v.nome == "ditta", "-");
+    for p in ["Lavoro", "Lavoro/roba", "{cache}/Homebrew"] {
+        assert_eq!(s.con(&[p], &Adesso { lettore: &segnata, ..ora(&[]) }).voci[0].salto, Some(Salto::Vietato(Divieto::Sincronizzato)), "{p}");
+    }
+}
+
+/// Quello che è comparso dopo l'analisi conta come il resto.
+#[test]
+fn dentro_una_cartella_si_guarda_il_disco_di_adesso() {
+    let b = Banco::nuovo(Sistema::Macos);
+    b.file("Lavoro/roba/film.mov", MB);
+    let s = Scena::nuova(b);
+    assert_eq!(s.salto("Lavoro/roba"), None);
+    s.b.file("Lavoro/roba/chiavi/.ssh/id", 5);
+    assert_eq!(s.salto("Lavoro/roba"), Some(Salto::Vietato(Divieto::ContieneProtetti)));
 }
 
 /// Il disco vero, con qualche voce truccata.

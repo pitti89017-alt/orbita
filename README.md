@@ -2,7 +2,7 @@
 
 App per capire cosa occupa spazio sul computer e fare pulizia senza rischi. Mac con Apple Silicon e Windows 10 e 11. Il nome è provvisorio.
 
-Ora siamo alla **tappa 2, consegna 2b** (0.3.1). Orbita legge il disco, mostra dove va lo spazio e dice cosa si potrebbe togliere: chi l'ha creato, quanto pesa, cosa succede se lo togli e un consiglio con il motivo. A scegliere resta chi usa il computer.
+Ora siamo alla **tappa 2, consegna 2b**, con in più il tasto per eliminare dalla pagina Disco (0.4.0). Orbita legge il disco, mostra dove va lo spazio e dice cosa si potrebbe togliere: chi l'ha creato, quanto pesa, cosa succede se lo togli e un consiglio con il motivo. A scegliere resta chi usa il computer.
 
 ## Come toglie le cose
 
@@ -11,9 +11,11 @@ Ora siamo alla **tappa 2, consegna 2b** (0.3.1). Orbita legge il disco, mostra d
 3. Lo spazio si libera solo eliminando per sempre. Finché non succede, dal **Registro** si può rimettere tutto a posto.
 4. Orbita elimina per sempre solo quello che ha messo lei nel Cestino, con una conferma a parte. Il resto del Cestino non lo tocca.
 
+Dalla pagina **Disco** si può eliminare la cartella aperta o il file scelto, una cosa alla volta e con gli stessi passaggi. Se una cosa deve restare, al posto del tasto c'è scritto perché: cosa si può e cosa no è in [docs/piani/2026-12-29-elimina-dal-disco.md](docs/piani/2026-12-29-elimina-dal-disco.md).
+
 Se non riesce a scrivere il registro, o a guardare nel Cestino, non sposta niente. Non usa mai i poteri di amministratore.
 
-I file sincronizzati con un cloud non li tocca, quando li riconosce: da quello che dice il sistema (iCloud, OneDrive e gli altri programmi che usano le sue funzioni), dal nome che la cartella ha di solito, o dai segni che lasciano dentro Dropbox, Google Drive, Nextcloud, ownCloud, Syncthing, Resilio e Synology Drive. Un programma che non lascia segni, in una cartella con un altro nome, non si può riconoscere: per questo prima di spostare un file scelto a mano Orbita lo ricorda.
+I file sincronizzati con un cloud non li tocca, quando li riconosce: da quello che dice il sistema (iCloud, OneDrive e gli altri programmi che usano le sue funzioni), dal nome che la cartella ha di solito, o dai segni che lasciano dentro Dropbox, Google Drive, Nextcloud, ownCloud, Syncthing, Resilio e Synology Drive. Un programma che non lascia segni, in una cartella con un altro nome, non si può riconoscere: per questo prima di spostare un file o una cartella scelti a mano Orbita lo ricorda.
 
 Sul Mac un file in uso si riconosce se un programma dello stesso utente lo tiene aperto. Se lo ha letto e poi chiuso, macOS non lo dice.
 

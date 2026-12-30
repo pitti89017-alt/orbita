@@ -89,7 +89,7 @@ export function App() {
         </div>
       </nav>
       <main className="corpo mt-2.5 mr-2.5 mb-2.5 flex min-h-0 min-w-0 flex-col overflow-hidden">
-        {pagina === 'disco' ? <Disco stato={stato} pulizia={pulizia} nelCestino={registro.nelCestino} inPulizia={porta('pulizia')} inRegistro={porta('registro')} />
+        {pagina === 'disco' ? <Disco stato={stato} pulizia={pulizia} nelCestino={registro.nelCestino} prova={prova.accesa} inPulizia={porta('pulizia')} inRegistro={porta('registro')} dopo={dopo} />
           : pagina === 'pulizia' ? <Pulizia stato={stato} pulizia={pulizia} prova={prova} superata={registro.superata} alDisco={porta('disco')} dopo={dopo} />
           : pagina === 'grandi' ? <Grandi stato={stato} grandi={grandi} prova={prova} superata={registro.superata} alDisco={porta('disco')} dopo={dopo} />
           : pagina === 'registro' ? <Registro registro={registro} corsa={inCorso} prova={prova} dopo={dopo} />

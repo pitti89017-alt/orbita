@@ -2,7 +2,7 @@
 
 use orbita_core::{
     Controllo, IdNodo, Vista,
-    pulizia::{Adesso, Consiglio, Livello, NientePiano, Piano, Posti, Protetti, Salto, VocePiano, consiglia, grandi, prepara},
+    pulizia::{Adesso, Consiglio, Livello, NientePiano, Piano, Posti, Protetti, Salto, VocePiano, consiglia, grandi, prepara, si_puo_togliere},
 };
 use serde::Serialize;
 
@@ -148,6 +148,12 @@ pub fn anteprima(v: Option<&Vista>, analisi: i64, scelti: &[u32], protetti: &Pro
     }
 }
 
+/// Perché la voce `id` non si può eliminare, se non si può. Risponde subito: cosa contiene lo guarda l'anteprima.
+pub fn eliminabile(v: Option<&Vista>, analisi: i64, id: u32, protetti: &Protetti) -> Result<Option<Perche>, String> {
+    let v = v.filter(|v| v.analisi().quando == analisi).ok_or("C’è un’analisi più nuova.")?;
+    si_puo_togliere(v, IdNodo(id), protetti).map(|no| no.as_ref().map(Perche::from)).map_err(|_| "Questa voce non c’è più nell’analisi.".into())
+}
+
 /// Il computer di prova del motore: cartelle vere con file veri.
 #[cfg(test)]
 #[path = "../../crates/core/tests/comune/mod.rs"]
@@ -217,7 +223,22 @@ mod prove {
         }
         // Un numero vero che non è nell'elenco passa comunque dai percorsi protetti.
         let tutto = prova(p.analisi, &[0]).unwrap().unwrap();
-        assert_eq!(VoceAnteprima::from(&tutto.voci[0]).salto.unwrap().perche, "vietato");
+        assert_eq!(VoceAnteprima::from(&tutto.voci[0]).salto.unwrap().perche, "contiene-protetti");
+    }
+
+    #[test]
+    fn la_finestra_sa_subito_se_mostrare_il_tasto_elimina() {
+        let b = banco();
+        let v = vista(&b, TRA);
+        let (quando, protetti) = (v.analisi().quando, Protetti::con(&b.posti, &[]));
+        let chiedi = |analisi, id| eliminabile(Some(&v), analisi, id, &protetti);
+        let di = |nome: &str| (0..v.analisi().albero.nodi() as u32).find(|i| v.analisi().albero.via(IdNodo(*i)).is_some_and(|p| p.ends_with(nome))).unwrap();
+        assert_eq!(chiedi(quando, di("tesi.docx")), Ok(None));
+        assert_eq!(chiedi(quando, di("sito")), Ok(None));
+        assert_eq!(chiedi(quando, di("Una")), Ok(Some(Perche { perche: "vietato".into(), app: None })));
+        // I numeri di un'altra analisi, quelli inventati e quelli che nella finestra indicano un gruppo.
+        assert!(chiedi(quando - 1, di("sito")).is_err() && eliminabile(None, quando, 0, &protetti).is_err());
+        assert!([9_999_999, 0x8000_0000, 0x8000_0001, u32::MAX].iter().all(|i| chiedi(quando, *i).is_err()));
     }
 
     #[test]
@@ -237,5 +258,6 @@ mod prove {
         assert_eq!(json(Salto::SenzaPermesso), r#"{"perche":"senza-permesso"}"#);
         assert_eq!(json(Salto::Vietato(Divieto::Sincronizzato)), r#"{"perche":"sincronizzato"}"#);
         assert_eq!(json(Salto::Vietato(Divieto::Link)), r#"{"perche":"vietato"}"#);
+        assert_eq!(json(Salto::Vietato(Divieto::ContieneProtetti)), r#"{"perche":"contiene-protetti"}"#);
     }
 }
