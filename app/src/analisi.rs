@@ -1,11 +1,12 @@
 //! L'analisi del disco: la fa partire, tiene l'ultima buona, la salva, e risponde alla finestra un pezzo alla volta.
 
 use orbita_core::{
-    Analisi, ContoVista, Controllo, Disco, Guasto, Indice, LetteMale, Luoghi, Progresso, Ramo, Vista, analizza, conto, dettagli_del_disco, lavoratori,
+    Analisi, ContoVista, Controllo, Disco, Guasto, Indice, LetteMale, Luoghi, Progresso, Punto, Ramo, Vista, analizza, cambiamenti, conto, dettagli_del_disco, lavoratori,
 };
 use orbita_platform::Lettore;
 use serde::Serialize;
 use std::{
+    collections::BTreeMap,
     io,
     path::PathBuf,
     sync::{Arc, Mutex, atomic::Ordering::Relaxed, mpsc::RecvTimeoutError, mpsc::channel},
@@ -51,6 +52,43 @@ pub struct AnalisiVista {
     pub cartelle: u64,
     pub solo_cloud: u64,
     pub lette_male: LetteMale,
+}
+
+/// Quanto si elenca di quello che è cresciuto e di quello che è calato.
+const CRESCIUTE: usize = 10;
+const CALATE: usize = 5;
+/// Quanti giorni di spazio libero si disegnano.
+const GIORNI: usize = 90;
+
+/// Cosa è cambiato da un'analisi di prima.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Cambiamenti {
+    /// Quando è stata fatta l'analisi con cui si confronta.
+    pub da: i64,
+    /// Prima le cartelle cresciute, poi quelle calate, ognuna dalla differenza più grande.
+    pub righe: Vec<CambioVisto>,
+    /// Lo spazio libero giorno per giorno, dal più vecchio.
+    pub liberi: Vec<(i64, u64)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CambioVisto {
+    /// Il numero per aprire la cartella: manca se non c'è più.
+    pub id: Option<u32>,
+    /// Vuota: cambiamenti sparsi per il disco.
+    pub via: String,
+    pub delta: i64,
+    pub peso: u64,
+    /// Vero se le cartelle che contiene hanno già le loro righe: questa è quello che resta.
+    pub resto: bool,
+}
+
+/// L'ultima analisi di ogni giorno.
+fn per_giorno(storico: &[Punto]) -> Vec<(i64, u64)> {
+    let giorni: BTreeMap<i64, (i64, u64)> = storico.iter().map(|p| (p.quando.div_euclid(86_400), (p.quando, p.liberi))).collect();
+    giorni.values().skip(giorni.len().saturating_sub(GIORNI)).copied().collect()
 }
 
 /// Quello che si è letto finora. Sono i numeri veri del motore, non una stima.
@@ -194,6 +232,30 @@ impl Analista {
     pub fn via(&self, analisi: i64, id: u32) -> Option<String> {
         self.vista_di(analisi)?.via(id)
     }
+
+    /// `None` se non c'è niente con cui confrontare: la prima analisi, o una che non si è potuta salvare.
+    pub fn cambiamenti(&self, analisi: i64) -> Option<Cambiamenti> {
+        let vista = self.vista_di(analisi)?;
+        let d = apri(&self.dentro);
+        let indice = d.indice.as_ref()?;
+        let letto = || -> Result<Option<Cambiamenti>, Guasto> {
+            let storico = indice.storico()?;
+            if storico.last().is_none_or(|p| p.quando != analisi) {
+                return Ok(None);
+            }
+            let Some((da, prima)) = indice.di_prima()? else { return Ok(None) };
+            let (cresciute, calate): (Vec<_>, Vec<_>) = cambiamenti(&prima, &indice.ultime_cartelle()?).into_iter().partition(|c| c.delta > 0);
+            let righe = cresciute.into_iter().take(CRESCIUTE).chain(calate.into_iter().take(CALATE)).map(|c| {
+                let (id, via) = vista.cartella(&c.via);
+                CambioVisto { id, via, delta: c.delta, peso: c.peso, resto: c.resto }
+            });
+            Ok(Some(Cambiamenti { da, righe: righe.collect(), liberi: per_giorno(&storico) }))
+        };
+        letto().unwrap_or_else(|e| {
+            eprintln!("storico non leggibile: {e:?}");
+            None
+        })
+    }
 }
 
 fn racconta(v: &Vista) -> AnalisiVista {
@@ -320,6 +382,48 @@ mod prove {
         assert!(a.ramo(fatta.quando - 1, dentro, 1).is_none());
         let prima = a.via(fatta.quando - 1, dentro);
         assert_eq!(prima, None);
+    }
+
+    /// Due analisi: fra l'una e l'altra `dentro/dentro/file.bin` cresce e nasce niente altro.
+    fn due_analisi(a: &Analista) -> (AnalisiVista, AnalisiVista) {
+        situazione(a);
+        let prima = fai(a, &Finto { pesa: 100.into(), annulla: None }, &Controllo::default()).unwrap();
+        // Le analisi hanno l'ora vera: perché non siano la stessa serve che passi un secondo.
+        thread::sleep(Duration::from_millis(1100));
+        let dopo = fai(a, &Finto { pesa: 900.into(), annulla: None }, &Controllo::default()).unwrap();
+        (prima, dopo)
+    }
+
+    #[test]
+    fn dice_cosa_e_cresciuto_dall_analisi_di_prima() {
+        let d = tempfile::tempdir().unwrap();
+        let a = Analista::nuovo(d.path().join("analisi.db"));
+        let (prima, dopo) = due_analisi(&a);
+        let c = a.cambiamenti(dopo.quando).unwrap();
+        assert_eq!(c.da, prima.quando);
+        // Tre file, uno per livello, tutti cresciuti di 800 MB: ognuno si dice alla sua cartella, senza contare due volte.
+        assert_eq!(c.righe.iter().map(|r| r.delta).sum::<i64>(), 3 * 800 * MB as i64);
+        let in_fondo = c.righe.iter().find(|r| r.via.ends_with("dentro/dentro") || r.via.ends_with("dentro\\dentro")).unwrap();
+        assert!(a.ramo(dopo.quando, in_fondo.id.unwrap(), 1).is_some(), "la riga apre la sua cartella");
+        assert_eq!(c.liberi.last(), Some(&(dopo.quando, dopo.liberi)));
+        assert_eq!(c.liberi.len(), 1, "un punto al giorno");
+    }
+
+    #[test]
+    fn i_cambiamenti_di_un_altra_analisi_non_ci_sono() {
+        let d = tempfile::tempdir().unwrap();
+        let a = Analista::nuovo(d.path().join("analisi.db"));
+        let (prima, _) = due_analisi(&a);
+        assert_eq!(a.cambiamenti(prima.quando), None);
+    }
+
+    #[test]
+    fn senza_un_punto_di_prima_non_c_e_confronto() {
+        let d = tempfile::tempdir().unwrap();
+        let a = Analista::nuovo(d.path().join("analisi.db"));
+        situazione(&a);
+        let prima = fai(&a, &Finto { pesa: 10.into(), annulla: None }, &Controllo::default()).unwrap();
+        assert_eq!(a.cambiamenti(prima.quando), None);
     }
 
     #[test]

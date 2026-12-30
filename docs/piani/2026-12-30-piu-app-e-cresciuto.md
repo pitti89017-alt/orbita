@@ -18,7 +18,7 @@
 
 ## Scelte proposte, da approvare con il piano
 
-1. **Niente pagina nuova.** Un tasto «Cosa è cambiato» nella pagina Disco, accanto a «Dettagli», apre un foglio con il confronto e il grafico.
+1. **Niente pagina nuova.** Un tasto «Cosa è cambiato» nella pagina Disco apre un foglio con il confronto e il grafico.
 2. **Si confronta con l'analisi di almeno 24 ore prima** (se non c'è, con la più vecchia che c'è). Orbita rilegge il disco dopo ogni eliminazione: confrontare con «l'ultima» direbbe quasi sempre niente.
 3. **Si tengono al massimo 30 confronti, uno al giorno.**
 4. **Safari e Teams restano fuori.** Orbita non tocca le cache delle app di Apple. Per Teams Microsoft indica di cancellare tutti i dati dell'app, non solo una cache.
@@ -121,18 +121,20 @@ Deciso scrivendo: di una cartella con altre righe dentro si scrive **il resto** 
 
 **Produce:** `cambiamenti(analisi: i64) -> Option<Cambiamenti>`, con `{ da: i64, righe: Vec<{ id: Option<u32>, via: String, delta: i64, peso: u64 }>, liberi: Vec<(i64, u64)> }`. Al massimo 10 cresciute e 5 calate. `id` manca se la cartella non c'è più.
 
-- [ ] Test `i_cambiamenti_di_un_altra_analisi_non_ci_sono`.
-- [ ] Test `senza_un_punto_di_prima_non_c_e_confronto`.
+- [x] Test `i_cambiamenti_di_un_altra_analisi_non_ci_sono`.
+- [x] Test `senza_un_punto_di_prima_non_c_e_confronto`.
 
 ## Lavoro 4. La finestra
 
 **File:** `ui/src/disco/Cambiamenti.tsx` (nuovo), `Disco.tsx`, test in `componenti.test.tsx`.
 
-- [ ] Test `senza_confronto_il_tasto_non_c_e`.
-- [ ] Test `una_riga_apre_la_sua_cartella`: il foglio si chiude e la mappa va lì.
-- [ ] Test `dice_da_quando`: «Rispetto a 3 giorni fa».
-- [ ] Grafico dello spazio libero nel tempo con `dataviz`; leggibile anche senza il grafico (la tabella dei numeri).
-- [ ] Guardare il risultato con Playwright, computer e finestra minima 720×560, tema chiaro e scuro.
+- [x] Test `senza_confronto_il_tasto_non_c_e`.
+- [x] Test `una_riga_apre_la_sua_cartella`: il foglio si chiude e la mappa va lì.
+- [x] Test `dice_da_quando`: «Rispetto a 3 giorni fa».
+- [x] Grafico dello spazio libero nel tempo con `dataviz`; leggibile anche senza il grafico (la tabella dei numeri).
+- [x] Guardare il risultato con Playwright, computer e finestra minima 720×560, tema chiaro e scuro.
+
+Deciso guardandola: il tasto sta **in alto**, accanto ad «Analizza di nuovo» (sotto, con la finestra piccola, andava a capo), e c’è solo quando si guarda il disco intero.
 
 ## Lavoro 5. Le regole nuove
 

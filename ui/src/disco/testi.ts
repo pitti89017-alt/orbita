@@ -49,6 +49,15 @@ export function quando(secondi: number, ora = new Date()): string {
   return `il ${data(secondi, ora)} ${alle}`;
 }
 
+/** Da quando si guarda cosa è cambiato. */
+export function rispettoA(secondi: number, ora = new Date()): string {
+  const mezzanotte = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const giorni = Math.round((mezzanotte(ora) - mezzanotte(new Date(secondi * 1000))) / 86_400_000);
+  if (giorni < 0) return 'Rispetto all’analisi di prima.';
+  if (giorni < 2) return `Rispetto a ${quando(secondi, ora)}.`;
+  return `Rispetto a ${giorni} giorni fa, il ${data(secondi, ora)}.`;
+}
+
 export function data(secondi: number, ora = new Date()): string {
   const d = new Date(secondi * 1000);
   const mese = d.toLocaleDateString('it-IT', { month: 'long' });

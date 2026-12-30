@@ -7,6 +7,7 @@ import type { StatoPulizia } from '../pulizia/stato';
 import { LIVELLI } from '../pulizia/testi';
 import type { StatoAnalisi } from './analisi';
 import { aperture, clicRipetuto, type Poi, ritrova } from './aperture';
+import { Cambiamenti, TastoCambiamenti } from './Cambiamenti';
 import { Dettagli } from './Dettagli';
 import { Elenco } from './Elenco';
 import { Elimina } from './Elimina';
@@ -42,7 +43,8 @@ export function Disco({ stato, pulizia, nelCestino, prova, inPulizia, inRegistro
   const [tolto, setTolto] = useState<Tolto | null>(null);
   const [scelta, setScelta] = useState<motore.VoceVista | null>(null);
   const [guasto, setGuasto] = useState<string | null>(null);
-  const [foglio, setFoglio] = useState<'dettagli' | 'permesso' | Avvio | null>(null);
+  const [foglio, setFoglio] = useState<'dettagli' | 'cambiamenti' | 'permesso' | Avvio | null>(null);
+  const [cambi, setCambi] = useState<motore.Cambiamenti | null>(null);
   const [zitto, setZitto] = useState(false);
   const [voluta, setVoluta] = useState<Forma>(formaRicordata);
   const [senza3D, setSenza3D] = useState(false);
@@ -86,6 +88,16 @@ export function Disco({ stato, pulizia, nelCestino, prova, inPulizia, inRegistro
     void ritrova(analisi.radice, segue ? vista.current.ramo!.strada : [], id => motore.ramo(analisi.quando, id, 1)).then(id => vale && chiedi(analisi.quando, id, { segue }));
     return () => void (vale = false);
   }, [analisi?.quando, analisi?.radice, chiedi]);
+
+  // Il confronto è di un'analisi precisa: quando ne arriva un'altra, quello di prima non vale più.
+  useEffect(() => {
+    setCambi(null);
+    setFoglio(f => (f === 'cambiamenti' ? null : f));
+    if (!analisi) return;
+    let vale = true;
+    motore.cambiamenti(analisi.quando).then(c => vale && setCambi(c), () => {});
+    return () => void (vale = false);
+  }, [analisi?.quando]);
 
   useEffect(() => {
     const dove = fuoco.current;
@@ -218,6 +230,7 @@ export function Disco({ stato, pulizia, nelCestino, prova, inPulizia, inRegistro
             <button type="button" aria-label="Rettangoli" title="Rettangoli" aria-pressed={forma === 'rettangoli'} onClick={() => cambia('rettangoli')}><Icona nome="rettangoli" /></button>
           </div>
         )}
+        {finita && !sopra && <TastoCambiamenti dati={cambi} apri={() => setFoglio('cambiamenti')} />}
         {finita && (rilegge ? <p className="flex h-[34px] items-center gap-2 px-3 whitespace-nowrap text-tenue"><Icona nome="aggiorna" />Rileggo il disco…</p>
           : !(esito && esito !== 'annullata') && <button type="button" className="bottone" onClick={analizza}><Icona nome="aggiorna" />Analizza di nuovo</button>)}
       </header>
@@ -293,6 +306,7 @@ export function Disco({ stato, pulizia, nelCestino, prova, inPulizia, inRegistro
         )}
       </div>
       {foglio === 'dettagli' && pronta && <Dettagli voce={aperta} di={pronta.analisi} pulizia={dellaPulizia(aperta)} analisi={finita} sistema={sistema} permesso={manca ? () => setFoglio('permesso') : null} chiudi={() => setFoglio(f => (f === 'dettagli' ? null : f))} />}
+      {foglio === 'cambiamenti' && cambi && <Cambiamenti dati={cambi} apri={id => vai(id)} chiudi={() => setFoglio(f => (f === 'cambiamenti' ? null : f))} />}
       {foglio && typeof foglio === 'object' && <Foglio avvio={foglio} permesso={sistema === 'macos' ? () => setFoglio('permesso') : null} chiudi={(toccato, fine) => foglioChiuso(foglio, toccato, fine)} />}
       {foglio === 'permesso' && <Permesso chiudi={() => setFoglio(null)} />}
     </div>
