@@ -98,6 +98,16 @@ const GIORNO = 86_400;
 const cambiati = (d: Partial<Cambiati> = {}): Cambiati => ({ da: Date.now() / 1000 - 3 * GIORNO, righe: [cambio({})], liberi: [[1_798_000_000, 200e9], [1_798_600_000, 186.4e9]], ...d });
 const foglio = (d: Partial<Cambiati> = {}) => renderToStaticMarkup(<Cambiamenti dati={cambiati(d)} apri={niente} chiudi={niente} />);
 
+test('dopo un’eliminazione il confronto di prima non si offre', () => {
+  expect(renderToStaticMarkup(<TastoCambiamenti dati={cambiati()} superato apri={niente} />)).toBe('');
+});
+
+test('una cartella scesa sotto i 20 MB c’è ancora: non si dice che è sparita', () => {
+  const html = foglio({ righe: [cambio({ id: 5, via: 'Cache/Vecchia', delta: -3e8, peso: 0 })] });
+  expect(testo(html)).not.toContain('Non c’è più');
+  expect(html).toContain('data-cartella="5"');
+});
+
 test('senza confronto il tasto non c’è', () => {
   expect(renderToStaticMarkup(<TastoCambiamenti dati={null} apri={niente} />)).toBe('');
   expect(testo(renderToStaticMarkup(<TastoCambiamenti dati={cambiati()} apri={niente} />))).toContain('Cosa è cambiato');

@@ -21,7 +21,8 @@ Scelta il 30 dicembre 2026 fra tre versioni provate dal vivo.
 ## Cosa è cambiato
 
 - Il tasto sta in alto, accanto ad «Analizza di nuovo», solo sul disco intero e solo se c’è un’analisi con cui confrontare.
-- È un foglio: prima le cartelle cresciute, poi quelle calate. Una riga apre la sua cartella.
+- È un foglio: prima le cartelle cresciute, poi quelle calate. Una riga apre la sua cartella, e il fuoco della tastiera va sulla prima voce.
+- Dopo un’eliminazione il tasto si toglie: il confronto era stato fatto con la voce ancora lì.
 - Lo spazio libero è una linea sola, nel colore neutro della pietra: il verde resta per quello che si ricrea da solo. La scala non parte da zero, perciò ai due estremi ci sono i numeri, e sotto la tabella di tutti.
 
 ## Dopo un'eliminazione

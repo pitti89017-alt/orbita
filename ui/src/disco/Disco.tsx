@@ -230,7 +230,7 @@ export function Disco({ stato, pulizia, nelCestino, prova, inPulizia, inRegistro
             <button type="button" aria-label="Rettangoli" title="Rettangoli" aria-pressed={forma === 'rettangoli'} onClick={() => cambia('rettangoli')}><Icona nome="rettangoli" /></button>
           </div>
         )}
-        {finita && !sopra && <TastoCambiamenti dati={cambi} apri={() => setFoglio('cambiamenti')} />}
+        {finita && !sopra && <TastoCambiamenti dati={cambi} superato={rilegge || tolte.some(t => t.analisi === finita.quando)} apri={() => setFoglio('cambiamenti')} />}
         {finita && (rilegge ? <p className="flex h-[34px] items-center gap-2 px-3 whitespace-nowrap text-tenue"><Icona nome="aggiorna" />Rileggo il disco…</p>
           : !(esito && esito !== 'annullata') && <button type="button" className="bottone" onClick={analizza}><Icona nome="aggiorna" />Analizza di nuovo</button>)}
       </header>
@@ -306,7 +306,7 @@ export function Disco({ stato, pulizia, nelCestino, prova, inPulizia, inRegistro
         )}
       </div>
       {foglio === 'dettagli' && pronta && <Dettagli voce={aperta} di={pronta.analisi} pulizia={dellaPulizia(aperta)} analisi={finita} sistema={sistema} permesso={manca ? () => setFoglio('permesso') : null} chiudi={() => setFoglio(f => (f === 'dettagli' ? null : f))} />}
-      {foglio === 'cambiamenti' && cambi && <Cambiamenti dati={cambi} apri={id => vai(id)} chiudi={() => setFoglio(f => (f === 'cambiamenti' ? null : f))} />}
+      {foglio === 'cambiamenti' && cambi && <Cambiamenti dati={cambi} apri={id => vai(id, { fuoco: 'prima' })} chiudi={() => setFoglio(f => (f === 'cambiamenti' ? null : f))} />}
       {foglio && typeof foglio === 'object' && <Foglio avvio={foglio} permesso={sistema === 'macos' ? () => setFoglio('permesso') : null} chiudi={(toccato, fine) => foglioChiuso(foglio, toccato, fine)} />}
       {foglio === 'permesso' && <Permesso chiudi={() => setFoglio(null)} />}
     </div>

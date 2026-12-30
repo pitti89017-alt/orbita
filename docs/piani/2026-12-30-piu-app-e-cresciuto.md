@@ -11,7 +11,7 @@
 ## Cosa c'è oggi
 
 - `analisi.db` tiene per intero **solo l'ultima** analisi. Di quelle prima salva lo spazio libero e i **sei gruppi** grandi: non le singole cartelle.
-- L'ultima analisi però è ancora sul disco quando parte la successiva: il primo confronto si può fare già dalla prima analisi dopo l'aggiornamento.
+- L'ultima analisi però è ancora sul disco quando parte la successiva: il primo confronto si può fare già dalla prima analisi dopo l'aggiornamento. **Cambiato dopo la revisione:** vedi in fondo.
 - Il grafico dello spazio libero ha dati fin dalla prima analisi mai fatta.
 - Le cartelle di `~/Library/Caches` che nessuna regola conosce compaiono già, in giallo, come «Cache di un'altra app».
 - `~/Library/Application Support` è chiusa per intero (`protetti.rs`, elenco `MAI`).
@@ -37,7 +37,7 @@
 | Cosa | Fonte |
 |---|---|
 | Cache di Yarn: Mac `~/Library/Caches/Yarn`, Windows `%LOCALAPPDATA%\Yarn\Cache` | codice di Yarn, [user-dirs.js](https://github.com/yarnpkg/yarn/blob/master/src/util/user-dirs.js) |
-| Cache di Go: cartella `go-build` nella cartella delle cache dell'utente; `go clean -cache` la svuota tutta | [Go](https://github.com/golang/go/blob/master/src/cmd/go/internal/help/helpdoc.go), [default.go](https://github.com/golang/go/blob/master/src/cmd/go/internal/cache/default.go) |
+| Cache di Go: cartella `go-build` nella cartella delle cache dell'utente; `go clean -cache` la svuota tranne la cartella `fuzz` | [Go](https://github.com/golang/go/blob/master/src/cmd/go/internal/help/helpdoc.go), [default.go](https://github.com/golang/go/blob/master/src/cmd/go/internal/cache/default.go) |
 | Cache di Bun: `~/.bun/install/cache` | [Bun](https://github.com/oven-sh/bun/blob/main/docs/pm/global-cache.mdx) |
 | Cache di CocoaPods: `~/Library/Caches/CocoaPods` | codice, [config.rb](https://github.com/CocoaPods/CocoaPods/blob/master/lib/cocoapods/config.rb) |
 | Browser di Playwright: `~/Library/Caches/ms-playwright`, si riscaricano con `npx playwright install` | [Playwright](https://github.com/microsoft/playwright/blob/main/docs/src/browsers.md) |
@@ -83,10 +83,10 @@ impl Indice {
     pub fn ultime_cartelle(&self) -> Result<Vec<Cartella>, Guasto>;
 }
 ```
-Tabella nuova `storico_cartelle`, creata con `CREATE TABLE IF NOT EXISTS` **senza alzare `VERSIONE`**: così la 0.5.1 continua a leggere l'archivio. Se è vuota, `salva` prima di sostituire l'ultima analisi ne ricava le cartelle.
+Tabella nuova `storico_cartelle`, creata con `CREATE TABLE IF NOT EXISTS` **senza alzare `VERSIONE`**: così la 0.5.1 continua a leggere l'archivio. Il confronto parte dalla seconda analisi fatta con la 0.6.0.
 
 - [x] Test `salva_tiene_le_cartelle_di_almeno_20_mb`: con i loro pesi e `chiuse`; niente file.
-- [x] Test `la_prima_volta_prende_anche_l_analisi_di_prima`: archivio con un'analisi e senza la tabella.
+- [x] Test `con_l_analisi_di_una_versione_di_prima_non_si_confronta`: archivio con un'analisi e senza la tabella.
 - [x] Test `resta_un_punto_al_giorno_e_al_massimo_30`.
 - [x] Test `si_confronta_con_almeno_24_ore_prima`: se no con il più vecchio; un punto nel futuro non dà errore.
 - [x] Test `un_archivio_di_prima_si_apre_e_non_perde_niente`.
@@ -168,10 +168,24 @@ Cartelle ammesse, per nome intero, sotto `Library/Application Support/{Slack,dis
 
 ## Lavoro 7. Consegna
 
-- [ ] Versione 0.6.0 in `app/Cargo.toml`, `Cargo.lock`, `README.md`.
-- [ ] `cargo test --workspace --locked`, `cargo clippy`, `npx tsc --noEmit`, `npx vitest run`, `npx vite build`.
+- [x] Versione 0.6.0 in `app/Cargo.toml`, `Cargo.lock`, `README.md`.
+- [x] `cargo test --workspace --locked`, `cargo clippy`, `npx tsc --noEmit`, `npx vitest run`, `npx vite build`.
 - [ ] Revisione di tutto il ramo, poi pull request. **Si unisce solo con l'ok dell'utente.**
 - [ ] Da provare sul Mac: il confronto dopo due giorni, le cache nuove.
+
+## Dopo la revisione
+
+Sei problemi importanti, corretti ognuno con un test che prima falliva:
+
+- Un file con più nomi (hard link, copie del Mac) pesava in una cartella a caso, e il confronto si inventava cambiamenti. Ora nel confronto pesa in ogni cartella in cui ha un nome. **Limite:** una copia fatta dal Mac conta come crescita anche se non occupa altro spazio; la scheda della cartella lo dice.
+- Per la stessa ragione non si confronta più con l'analisi fatta da una versione di prima: il primo confronto arriva alla seconda analisi.
+- Un guasto alla tabella nuova (disco pieno, pagine rovinate) poteva impedire di aprire o salvare l'analisi. Ora le cartelle si scrivono a parte, e se non ci si riesce si perde solo il confronto.
+- La cache di Go non si propone se contiene le prove del fuzzing (`fuzz`), che `go clean -cache` lascia ([clean.go](https://github.com/golang/go/blob/master/src/cmd/go/internal/clean/clean.go)).
+- «Non c'è più» si scrive solo per le cartelle che non ci sono davvero.
+
+Con loro: il tasto si nasconde dopo un'eliminazione, il fuoco della tastiera va sulla cartella aperta, l'eccezione ai percorsi protetti per Playwright vale solo per i browser, e una cartella che non si riesce a guardare non si propone.
+
+Lasciati per dopo: «nessuna cartella è cambiata» anche quando sono cambiati solo i permessi; il grafico raggruppa i giorni col fuso di Greenwich; i numeri delle righe vengono dall'ultima analisi, non da quella che la mappa sta mostrando.
 
 ## Finita quando
 

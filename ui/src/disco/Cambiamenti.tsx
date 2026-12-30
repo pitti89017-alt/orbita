@@ -5,9 +5,9 @@ import { data, nomeVisibile, rispettoA } from './testi';
 
 const differenza = (n: number) => `${n > 0 ? '+' : '−'}${peso(Math.abs(n))}`;
 
-/** C'è solo quando c'è un'analisi con cui confrontare. */
-export function TastoCambiamenti({ dati, apri }: { dati: Dati | null; apri: () => void }) {
-  return dati && <button type="button" className="bottone" onClick={apri}>Cosa è cambiato</button>;
+/** C'è solo quando c'è un'analisi con cui confrontare, e finché quello che dice è ancora vero. */
+export function TastoCambiamenti({ dati, superato, apri }: { dati: Dati | null; superato?: boolean; apri: () => void }) {
+  return dati && !superato && <button type="button" className="bottone" onClick={apri}>Cosa è cambiato</button>;
 }
 
 /** Le cartelle cresciute e calate dall'analisi di prima, e lo spazio libero nel tempo. */
@@ -36,7 +36,8 @@ export function Cambiamenti({ dati, apri, chiudi }: { dati: Dati; apri: (id: num
 function Riga({ c, vai }: { c: Cambio; vai: (id: number) => void }) {
   // Il disco intero e le cartelle sparite non hanno dove portare.
   const id = c.via && c.id !== null ? c.id : null;
-  const nota = !c.via ? null : c.resto ? 'Il resto di questa cartella' : !c.peso && c.delta < 0 ? 'Non c’è più' : null;
+  // Senza numero non è più fra le cartelle dell'analisi. Il peso a zero non basta: sotto i 20 MB non si ricorda.
+  const nota = !c.via ? null : c.resto ? 'Il resto di questa cartella' : c.id === null ? 'Non c’è più' : null;
   const dentro = (
     <>
       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
