@@ -136,6 +136,10 @@ pub enum Rifiutata {
     InUso,
     Sparita,
     Spento,
+    /// Non dice com'è la situazione adesso: nel dubbio non si è chiesto niente.
+    NonRisponde,
+    /// Ha detto di sì, ma la cosa c'è ancora.
+    Resta,
     /// Non ha ancora finito, e non si può dire come andrà.
     Lento,
     /// Con le parole dello strumento.

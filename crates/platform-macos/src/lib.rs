@@ -16,6 +16,7 @@ mod disco;
 mod identita;
 #[cfg(target_os = "macos")]
 mod in_uso;
+pub mod simulatori;
 
 #[cfg(target_os = "macos")]
 pub use aperte::{aperte, installata};
