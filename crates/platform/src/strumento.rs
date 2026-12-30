@@ -34,14 +34,19 @@ identificativo!(
     Sha256,
     |b| b.strip_prefix(b"sha256:").is_some_and(|c| c.len() == 64 && c.iter().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f')))
 );
+identificativo!(
+    /// Di un Docker: su un computer può essercene più di uno, e quello che si è visto in uno non si chiede a un altro.
+    Motore,
+    |b| (1..=100).contains(&b.len()) && b.iter().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b':'))
+);
 
 /// Tutto quello che Orbita può chiedere a uno strumento.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Azione {
     Simulatore(Uuid),
     SistemaSimulato(Uuid),
-    ImmagineDocker(Sha256),
-    CacheDocker,
+    ImmagineDocker(Sha256, Motore),
+    CacheDocker(Motore),
 }
 
 /// Come sta scritta nel diario.
@@ -50,8 +55,8 @@ impl fmt::Display for Azione {
         match self {
             Azione::Simulatore(u) => write!(f, "simulatore:{}", u.as_str()),
             Azione::SistemaSimulato(u) => write!(f, "sistema-simulato:{}", u.as_str()),
-            Azione::ImmagineDocker(s) => write!(f, "immagine-docker:{}", s.as_str()),
-            Azione::CacheDocker => f.write_str("cache-docker"),
+            Azione::ImmagineDocker(s, m) => write!(f, "immagine-docker:{}@{}", s.as_str(), m.as_str()),
+            Azione::CacheDocker(m) => write!(f, "cache-docker:@{}", m.as_str()),
         }
     }
 }
@@ -63,15 +68,18 @@ impl FromStr for Azione {
     type Err = NonSiCapisce;
 
     fn from_str(testo: &str) -> Result<Azione, NonSiCapisce> {
-        let (cosa, quale) = testo.split_once(':').map_or((testo, None), |(c, q)| (c, Some(q)));
-        match (cosa, quale) {
-            ("simulatore", Some(q)) => Uuid::da(q).map(Azione::Simulatore),
-            ("sistema-simulato", Some(q)) => Uuid::da(q).map(Azione::SistemaSimulato),
-            ("immagine-docker", Some(q)) => Sha256::da(q).map(Azione::ImmagineDocker),
-            ("cache-docker", None) => Some(Azione::CacheDocker),
-            _ => None,
-        }
-        .ok_or(NonSiCapisce)
+        let capisci = || {
+            let (cosa, quale) = testo.split_once(':')?;
+            let (quale, chi) = quale.split_once('@').map_or((quale, None), |(q, c)| (q, Some(c)));
+            Some(match (cosa, quale, chi) {
+                ("simulatore", q, None) => Azione::Simulatore(Uuid::da(q)?),
+                ("sistema-simulato", q, None) => Azione::SistemaSimulato(Uuid::da(q)?),
+                ("immagine-docker", q, Some(c)) => Azione::ImmagineDocker(Sha256::da(q)?, Motore::da(c)?),
+                ("cache-docker", "", Some(c)) => Azione::CacheDocker(Motore::da(c)?),
+                _ => return None,
+            })
+        };
+        capisci().ok_or(NonSiCapisce)
     }
 }
 
@@ -119,6 +127,8 @@ pub struct Trovata {
     pub peso: Peso,
     /// Quando è stata fatta o usata l'ultima volta, se lo strumento lo dice. Secondi dal 1970.
     pub quando: Option<i64>,
+    /// Com'era quando si è vista, detto dallo strumento. Se cambia non è più la cosa che si è scelta: vedi [`Adesso::CE`].
+    pub segno: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -133,9 +143,10 @@ pub enum Lettura {
 }
 
 /// Com'è una cosa adesso, un attimo prima o un attimo dopo aver provato a toglierla.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Adesso {
-    CE,
+    /// C'è, e questo è il suo segno: va confrontato con quello di [`Trovata::segno`].
+    CE(String),
     /// C'è, ma la sta usando qualcuno.
     InUso,
     NonCePiu,
@@ -147,6 +158,8 @@ pub enum Adesso {
 pub enum Rifiutata {
     InUso,
     Sparita,
+    /// C'è, ma non è più com'era quando si è vista: ha un altro nome, o è stata usata.
+    Cambiata,
     Spento,
     /// Non dice com'è la situazione adesso: nel dubbio non si è chiesto niente.
     NonRisponde,
@@ -164,6 +177,7 @@ impl Rifiutata {
         match self {
             Rifiutata::InUso => "in-uso",
             Rifiutata::Sparita => "sparita",
+            Rifiutata::Cambiata => "cambiata",
             Rifiutata::Spento => "spento",
             Rifiutata::NonRisponde => "non-risponde",
             Rifiutata::Resta => "resta",

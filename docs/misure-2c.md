@@ -47,5 +47,7 @@ Compilata per Linux, con il Docker di prova e una casa di prova. I clic e i tast
 | Nella conferma, Invio subito: il tasto scelto è «Annulla» e non si toglie niente | sì |
 | «Togli l'immagine»: sparisce quella e basta, contenitori e volumi identici | sì |
 | «Fino a 24 MB», liberati 12: li dice la finestra, e li ricorda il Registro | sì |
+| Immagine rinominata da Docker mentre la conferma è aperta: «È cambiata», a Docker non arriva nessuna richiesta di toglierla | sì |
+| Docker che ci mette 26 secondi: dopo 20 si può chiudere, il Registro si apre intanto e dice «Da controllare», poi «Tolta per sempre» | sì |
 
-Docker su Windows non è ancora stato provato con un Docker vero.
+Non provato con l'app vera: uscire mentre uno strumento lavora. Docker su Windows non è ancora stato provato con un Docker vero.

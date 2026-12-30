@@ -11,35 +11,55 @@ pub fn capisci(simulatori: &[u8], sistemi: &[u8]) -> Option<Vec<Trovata>> {
     let sistemi: Value = serde_json::from_slice(sistemi).ok()?;
     let per_sistema = simulatori["devices"].as_object()?;
     let tutti = || per_sistema.iter().flat_map(|(sistema, v)| v.as_array().into_iter().flatten().map(move |v| (sistema.as_str(), v)));
-    let mut voci: Vec<_> = tutti().filter_map(|(sistema, v)| simulatore(sistema, v)).collect();
+    let sistemi = sistemi.as_object()?;
+    let pronto = |sistema: &str| sistemi.values().any(|v| v["runtimeIdentifier"] == sistema && v["state"] == "Ready");
+    let mut voci: Vec<_> = tutti().filter_map(|(sistema, v)| simulatore(sistema, v, pronto(sistema))).collect();
     let acceso = |sistema: &str| tutti().any(|(s, v)| s == sistema && v["state"] != "Shutdown");
-    voci.extend(sistemi.as_object()?.values().filter_map(|v| sistema_simulato(v, acceso)));
+    voci.extend(sistemi.values().filter_map(|v| sistema_simulato(v, acceso)));
+    let mut voci = distinti(voci);
     voci.sort_by_key(|v| (v.regola == "sistema-simulato", std::cmp::Reverse(v.peso.byte())));
     Some(voci)
 }
 
-fn simulatore(sistema: &str, v: &Value) -> Option<Trovata> {
+/// A quelli con lo stesso nome si aggiunge quello che hanno di diverso: sbagliarsi vorrebbe dire togliere l'altro.
+fn distinti(voci: Vec<(Trovata, String)>) -> Vec<Trovata> {
+    let nomi: Vec<_> = voci.iter().map(|(t, _)| t.nome.clone()).collect();
+    let doppio = |nome: &str| nomi.iter().filter(|n| *n == nome).count() > 1;
+    voci.into_iter().map(|(t, di_suo)| if doppio(&t.nome) { Trovata { nome: format!("{} ({di_suo})", t.nome), ..t } } else { t }).collect()
+}
+
+/// Com'è fatto e quando si è acceso l'ultima volta: se cambia, dentro può esserci altro.
+fn segno(v: &Value) -> String {
+    format!("{} {}", v["name"], v["lastBootedAt"])
+}
+
+/// `pronto`: il suo sistema c'è.
+fn simulatore(sistema: &str, v: &Value, pronto: bool) -> Option<(Trovata, String)> {
     let udid = Uuid::da(v["udid"].as_str()?)?;
     let spento = v["state"] == "Shutdown";
-    Some(Trovata {
+    let di_suo = udid.as_str()[..8].to_string();
+    let trovata = Trovata {
         azione: spento.then_some(Azione::Simulatore(udid)),
         nota: (!spento).then_some(Nota::Acceso),
-        regola: if v["isAvailable"] == false { "simulatore-rotto" } else { "simulatore" },
+        regola: if v["isAvailable"] == false && !pronto { "simulatore-rotto" } else { "simulatore" },
         nome: format!("{}, {}", v["name"].as_str()?, nome_del_sistema(sistema)),
         quante: 1,
         peso: v["dataPathSize"].as_u64().map_or(Peso::NonSiSa, Peso::Esatto),
         quando: v["lastBootedAt"].as_str().and_then(secondi),
-    })
+        segno: segno(v),
+    };
+    Some((trovata, di_suo))
 }
 
 /// Se ne va anche la sua cache, che `simctl` non conta: per questo il peso è «almeno».
-fn sistema_simulato(v: &Value, acceso: impl Fn(&str) -> bool) -> Option<Trovata> {
+fn sistema_simulato(v: &Value, acceso: impl Fn(&str) -> bool) -> Option<(Trovata, String)> {
     let (quale, id) = (v["runtimeIdentifier"].as_str()?, Uuid::da(v["identifier"].as_str()?)?);
     if v["deletable"] != true || v["state"] != "Ready" {
         return None;
     }
     let acceso = acceso(quale);
-    Some(Trovata {
+    let di_suo = v["build"].as_str().unwrap_or(&id.as_str()[..8]).to_string();
+    let trovata = Trovata {
         azione: (!acceso).then_some(Azione::SistemaSimulato(id)),
         nota: acceso.then_some(Nota::Acceso),
         regola: "sistema-simulato",
@@ -47,7 +67,9 @@ fn sistema_simulato(v: &Value, acceso: impl Fn(&str) -> bool) -> Option<Trovata>
         quante: 1,
         peso: v["sizeBytes"].as_u64().map_or(Peso::NonSiSa, Peso::Almeno),
         quando: None,
-    })
+        segno: String::new(),
+    };
+    Some((trovata, di_suo))
 }
 
 /// `com.apple.CoreSimulator.SimRuntime.iOS-26-5` è «iOS 26.5».
@@ -77,7 +99,7 @@ pub use mac::Simulatori;
 
 #[cfg(target_os = "macos")]
 mod mac {
-    use super::capisci;
+    use super::{capisci, segno};
     use orbita_platform::{
         comando::{Guasto, Uscita, chiedi, ordina},
         strumento::{Adesso, Azione, Lettura, Rifiutata, Strumento},
@@ -135,6 +157,10 @@ mod mac {
         }
 
         fn adesso(&self, azione: &Azione) -> Adesso {
+            // `simctl` può metterci: per le cose degli altri non si sveglia.
+            if !matches!(azione, Azione::Simulatore(_) | Azione::SistemaSimulato(_)) {
+                return Adesso::NonSiSa;
+            }
             let Some(simctl) = self.simctl() else { return Adesso::NonSiSa };
             let leggi = |argomenti: &[&str]| chiedi(&simctl, argomenti, LETTURA).ok().filter(|u| u.codice == 0).and_then(|u| serde_json::from_slice::<Value>(&u.testo).ok());
             let simulatori = leggi(&["list", "-j", "devices"]);
@@ -142,7 +168,7 @@ mod mac {
             match azione {
                 Azione::Simulatore(udid) => match simulatori.values().filter_map(Value::as_array).flatten().find(|v| v["udid"] == udid.as_str()) {
                     None => Adesso::NonCePiu,
-                    Some(v) if v["state"] == "Shutdown" => Adesso::CE,
+                    Some(v) if v["state"] == "Shutdown" => Adesso::CE(segno(v)),
                     Some(_) => Adesso::InUso,
                 },
                 Azione::SistemaSimulato(id) => {
@@ -153,7 +179,7 @@ mod mac {
                         Some(v) if v["state"].as_str().is_some_and(|s| s.starts_with("Delet")) => Adesso::NonCePiu,
                         Some(v) => {
                             let suoi = v["runtimeIdentifier"].as_str().and_then(|r| simulatori.get(r)).and_then(Value::as_array);
-                            if suoi.into_iter().flatten().any(|s| s["state"] != "Shutdown") { Adesso::InUso } else { Adesso::CE }
+                            if suoi.into_iter().flatten().any(|s| s["state"] != "Shutdown") { Adesso::InUso } else { Adesso::CE(String::new()) }
                         }
                     }
                 }

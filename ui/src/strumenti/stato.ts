@@ -32,10 +32,22 @@ export type StatoStrumenti = ReturnType<typeof useStrumenti>;
 export function useStoria(aperta: boolean) {
   const [letta, setLetta] = useState<motore.StoriaStrumenti | null>(null);
   const [errore, setErrore] = useState<string | null>(null);
+  const [chiarisce, setChiarisce] = useState(false);
   useEffect(() => {
     if (!aperta) return;
-    motore.storiaStrumenti().then(s => { setLetta(s); setErrore(null); }, e => setErrore(String(e)));
+    let vale = true;
+    const leggi = async (chiarisci: boolean) => {
+      const s = await motore.storiaStrumenti(chiarisci);
+      if (vale) { setLetta(s); setErrore(null); }
+      return vale && s.voci.some(v => v.stato === 'non-so');
+    };
+    // Prima quello che c'è scritto, subito. Poi, se qualcosa è rimasto a metà, si chiede a chi lo stava togliendo: può metterci.
+    leggi(false)
+      .then(async sospese => { if (sospese) { setChiarisce(true); await leggi(true); } })
+      .catch(e => vale && setErrore(String(e)))
+      .finally(() => vale && setChiarisce(false));
+    return () => { vale = false; setChiarisce(false); };
   }, [aperta]);
-  return { letta, errore };
+  return { letta, errore, chiarisce };
 }
 export type StatoStoria = ReturnType<typeof useStoria>;

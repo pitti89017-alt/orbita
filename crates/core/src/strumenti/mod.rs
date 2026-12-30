@@ -6,7 +6,7 @@ mod esecuzione;
 mod regole;
 
 pub use backup::{apri_backup, backup_dei_telefoni};
-pub use diario::{Diario, Fatta, Stato};
+pub use diario::{Diario, Fatta, Stato, Taccuino};
 pub use esecuzione::{Esito, Provata, usa};
 pub use orbita_platform::strumento::{Adesso, Azione, Lettura, Nota, Peso, Rifiutata, Strumento, Trovata};
 pub use regole::{Consigliato, RegolaStrumento, regola, regole};

@@ -14,7 +14,7 @@ const DENTRO: &str = "Backup";
 /// Quanti sono e quanto pesano, secondo l'ultima analisi. Con `quante` a zero non si è potuto guardare: macOS protegge quella cartella.
 pub fn backup_dei_telefoni(v: &Vista, posti: &Posti) -> Option<Trovata> {
     let a = v.analisi();
-    let riga = |quante, peso| Trovata { azione: None, nota: None, regola: "backup-telefoni", nome: String::new(), quante, peso, quando: None };
+    let riga = |quante, peso| Trovata { azione: None, nota: None, regola: "backup-telefoni", nome: String::new(), quante, peso, quando: None, segno: String::new() };
     let trova = |via: PathBuf| a.albero.trova_vera(&a.disco, &posti.personale.join(via));
     let chiusa = |id| a.albero.nodo(id).is_some_and(|n| matches!(n.lettura, Lettura::Chiusa | Lettura::Protetta));
     if trova(DOVE.into()).is_some_and(chiusa) {

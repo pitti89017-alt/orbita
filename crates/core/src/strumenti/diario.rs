@@ -22,7 +22,7 @@ CREATE TABLE voci (
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stato {
-    /// Orbita sta per chiederlo, o non sa com'è andata. Lo chiarisce [`Diario::riconcilia`].
+    /// Orbita sta per chiederlo, o non sa com'è andata. Lo chiarisce [`Diario::chiarisci`].
     Previsto,
     Fatta,
     Rifiutata,
@@ -43,6 +43,11 @@ pub struct Fatta {
     pub perche: Option<(String, String)>,
     /// Lo spazio in più sul disco, misurato subito dopo.
     pub liberati: Option<u64>,
+}
+
+/// Chi dà il diario, solo per il tempo di scriverci: mentre uno strumento lavora il Registro deve potersi aprire.
+pub trait Taccuino {
+    fn con<T>(&self, fai: impl FnOnce(&mut Diario) -> Result<T, Guasto>) -> Result<T, Guasto>;
 }
 
 pub struct Diario {
@@ -105,16 +110,18 @@ impl Diario {
         Ok(voci)
     }
 
-    /// Chiarisce quello che era rimasto a metà, guardando com'è adesso. Da chiamare quando non c'è niente in corso.
-    pub fn riconcilia(&mut self, adesso: &dyn Fn(&Azione) -> Adesso, quando: i64) -> Result<(), Guasto> {
-        for v in self.voci()?.into_iter().filter(|v| v.stato == Stato::Previsto) {
-            match adesso(&v.azione) {
-                Adesso::NonCePiu => self.fatta(v.numero, None)?,
-                Adesso::CE | Adesso::InUso if quando.saturating_sub(v.quando) > IN_CORSO => self.cambia(v.numero, Stato::Rifiutata, Some(("interrotta", "")), None)?,
-                _ => {}
-            }
+    /// Quello che è rimasto a metà. Da chiedere quando non c'è niente in corso.
+    pub fn sospese(&self) -> Result<Vec<Fatta>, Guasto> {
+        Ok(self.voci()?.into_iter().filter(|v| v.stato == Stato::Previsto).collect())
+    }
+
+    /// Dice com'è finita una di quelle, da com'è adesso.
+    pub fn chiarisci(&mut self, v: &Fatta, adesso: Adesso, quando: i64) -> Result<(), Guasto> {
+        match adesso {
+            Adesso::NonCePiu => self.fatta(v.numero, None),
+            Adesso::CE(_) | Adesso::InUso if quando.saturating_sub(v.quando) > IN_CORSO => self.cambia(v.numero, Stato::Rifiutata, Some(("interrotta", "")), None),
+            _ => Ok(()),
         }
-        Ok(())
     }
 }
 

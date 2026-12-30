@@ -15,9 +15,10 @@ Dalla pagina **Disco** si può eliminare la cartella aperta o il file scelto, un
 
 ### Quello che non passa dal Cestino
 
-Le immagini e la cache di **Docker**, i simulatori e i sistemi simulati di **Xcode** non sono file da spostare: li toglie il programma che li ha fatti. In fondo alla pagina Pulizia, «Con gli strumenti del sistema», Orbita li mostra e glielo chiede, una cosa per volta e con una conferma a parte che dice cosa si perde. Dopo non si recuperano.
+Le immagini e la cache di **Docker**, i simulatori e i sistemi simulati di **Xcode** non sono file da spostare: li toglie il programma che li ha fatti. In fondo alla pagina Pulizia, «Con gli strumenti del sistema», Orbita li mostra e glielo chiede, una cosa per volta e con una conferma a parte che dice cosa si perde. Non si può annullare.
 
 - Non forza mai: quello che è in uso resta, e si dice perché.
+- Se intanto è cambiato qualcosa non lo tocca: un'immagine a cui hai dato un altro nome, un simulatore che hai usato, un altro Docker acceso al posto di quello.
 - Volumi e contenitori di Docker e backup di iPhone e iPad si vedono e basta.
 - Parla solo con il Docker di questo computer. Non lo accende e non accende Xcode.
 - Lo spazio che dice di aver liberato è misurato. Sul Mac Docker lo restituisce dopo qualche minuto.

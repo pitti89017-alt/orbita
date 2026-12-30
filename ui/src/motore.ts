@@ -179,7 +179,7 @@ export type Strumenti = {
   gruppi: { chi: string; stato: 'letto' | 'spento' | 'non-risponde'; /** Quelle dello strumento, se non risponde. */ parole: string; righe: RigaStrumento[] }[];
 };
 /** Perché lo strumento non l'ha tolta. */
-export type Rifiuto = 'in-uso' | 'sparita' | 'spento' | 'non-risponde' | 'resta' | 'lento' | 'altro' | 'interrotta';
+export type Rifiuto = 'in-uso' | 'sparita' | 'cambiata' | 'spento' | 'non-risponde' | 'resta' | 'lento' | 'altro' | 'interrotta';
 export type Andata = { esito: 'tolta' | 'rimasta' | 'non-so'; perche: Rifiuto | null; parole: string; /** Misurati. Manca se non si sa. */ liberati: number | null };
 export type VoceStrumento = { numero: number; quando: number; toglie: Toglie; nome: string; chi: string; peso: number | null; stima: Stima; stato: Andata['esito']; perche: Rifiuto | null; parole: string; liberati: number | null };
 /** Dalla più recente. */
@@ -227,7 +227,8 @@ export const apriCestino = () => invoke<void>('apri_cestino');
 export const strumenti = () => invoke<Strumenti>('strumenti');
 /** Toglie per sempre una riga di quella lettura. Una volta cominciato non si interrompe. */
 export const usaStrumento = (lettura: number, riga: number) => invoke<Andata>('usa_strumento', { lettura, riga });
-export const storiaStrumenti = () => invoke<StoriaStrumenti>('storia_strumenti');
+/** `chiarisci`: prima chiede com'è finito quello che era rimasto a metà, e può metterci. */
+export const storiaStrumenti = (chiarisci: boolean) => invoke<StoriaStrumenti>('storia_strumenti', { chiarisci });
 export const apriBackup = () => invoke<void>('apri_backup');
 export const via = (id: number) => invoke<string | null>('via', { id });
 export const computer = () => invoke<Computer>('computer');

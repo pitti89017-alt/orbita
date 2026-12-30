@@ -208,6 +208,15 @@ Le istantanee (lavoro 5) restano fuori dalla 0.5.0: sul Mac dell'utente adesso n
 - Nel diario non c'è lo stato «non so»: la voce resta «prevista» e si chiarisce la volta dopo. Se la cosa c'è ancora dopo 15 minuti, si dice che è stata interrotta: prima lo strumento potrebbe ancora lavorarci.
 - Dopo aver tolto qualcosa il disco non si rianalizza: si rileggono gli strumenti e lo spazio libero.
 
+La revisione finale ha trovato sei punti da correggere, corretti prima di pubblicare:
+
+- Prima di togliere si guarda che la cosa sia ancora **quella vista**, non solo che ci sia: i nomi per un'immagine, il nome e l'ultima accensione per un simulatore. Se è cambiata, non si tocca.
+- Ogni voce di Docker ricorda da **quale Docker** viene (il suo `ID`, da `/info`). Se quello si chiude e ne risponde un altro, non gli si chiede niente.
+- Due cose con lo stesso nome si distinguono: la versione esatta per i sistemi, le prime cifre dell'identificativo per i simulatori e per le immagini senza nome.
+- Se è tornato molto meno spazio di quanto pesava, non si dice «Hai liberato», ma perché manca.
+- Il diario si tiene solo per il tempo di scriverci. Così il Registro si apre anche mentre lo strumento lavora, e chiede dopo com'è finito quello rimasto a metà. Dopo 20 secondi si può smettere di guardare; uscendo dall'app si aspetta lo strumento fino a un minuto.
+- Il Registro non dice «Ancora niente» finché non lo sa.
+
 ## Consegna 2c-2: Windows (0.6.0)
 
 Parte solo quando c'è un PC vero su cui provarla. Dalle misure rende poco: il grosso, Windows.old e gli aggiornamenti, lo toglie già Windows.

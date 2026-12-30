@@ -40,7 +40,7 @@ export function Scheda({ riga: r, dentro, ferma, togli }: Props) {
       {protetti && <p className="flex gap-1.5"><Icona nome="lucchettoPieno" className="mt-0.5 size-4 text-tenue" /><span>{protetti}</span></p>}
       <Riquadro cosa={r.consiglio} perche={r.perche} detto={DETTO[r.consiglio]} />
       <Righe stretta={!dentro} righe={righe} />
-      {r.toglie && <div><button type="button" className="bottone" disabled={ferma} onClick={() => togli(r)}>Togli…</button></div>}
+      {r.toglie && <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><button type="button" className="bottone" disabled={ferma} onClick={() => togli(r)}>Togli…</button>{ferma && <p className="text-tenue">Rileggo l’elenco…</p>}</div>}
       {r.regola === 'backup-telefoni' && !protetti && <div><button type="button" className="bottone" onClick={apri}>Apri nel Finder</button></div>}
       {guasto && <p role="alert" className="text-attento">{guasto}</p>}
     </div>

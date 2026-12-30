@@ -28,6 +28,8 @@ export function Registro({ registro: { letto, errore, nelCestino, rileggi }, att
     ...(attrezzi.letta?.voci ?? []).map(v => ({ chiave: `strumento ${v.numero}`, quando: v.quando, attrezzo: v })),
   ].sort((a, b) => b.quando - a.quando);
   const ultima = fatti[0]?.chiave ?? null;
+  // Un elenco a metà, o un «Ancora niente» detto prima di sapere, non si mostra.
+  const pronto = letto && (attrezzi.letta || attrezzi.errore);
   const [aperta, setAperta] = useState(ultima);
   const [foglio, setFoglio] = useState<Avvio | null>(null);
   const [guasto, setGuasto] = useState<string | null>(null);
@@ -52,7 +54,7 @@ export function Registro({ registro: { letto, errore, nelCestino, rileggi }, att
       {guasto && <p role="alert" className="mx-6 mb-2 text-attento">{guasto}</p>}
       {attrezzi.letta?.ricominciato && <Striscia testo="Il registro di quello che non passa dal Cestino era rovinato: Orbita l’ha messo da parte e ne ha cominciato uno nuovo." />}
       {attrezzi.errore && <Striscia testo={`Non si vede quello che non è passato dal Cestino. ${attrezzi.errore}`} />}
-      {letto && (fatti.length ? (
+      {pronto && (fatti.length ? (
         <div className="righe flex-1" tabIndex={-1} onKeyDown={frecce}>
           <Lunga
             voci={fatti}
@@ -60,7 +62,7 @@ export function Registro({ registro: { letto, errore, nelCestino, rileggi }, att
             aperta={posto >= 0 ? posto : null}
             riga={(f, dove) => {
               const riga = { aperta: f.chiave === aperta, apri: () => setAperta(a => (a === f.chiave ? null : f.chiave)), posto: dove };
-              return 'attrezzo' in f ? <Attrezzo key={f.chiave} voce={f.attrezzo} {...riga} /> : (
+              return 'attrezzo' in f ? <Attrezzo key={f.chiave} voce={f.attrezzo} chiarisce={attrezzi.chiarisce} {...riga} /> : (
                 <Operazione
                   key={f.chiave}
                   operazione={f.operazione}
@@ -74,7 +76,8 @@ export function Registro({ registro: { letto, errore, nelCestino, rileggi }, att
             }}
           />
         </div>
-      ) : <Vuota titolo="Ancora niente" testo="Qui trovi tutto quello che Orbita toglie. Quello che è nel Cestino, da qui lo rimetti a posto." />)}
+      ) : attrezzi.errore ? <Vuota titolo="Nel Cestino ancora niente" testo="Quello che Orbita ci sposta lo trovi qui, e da qui lo rimetti a posto." />
+        : <Vuota titolo="Ancora niente" testo="Qui trovi tutto quello che Orbita toglie. Quello che è nel Cestino, da qui lo rimetti a posto." />)}
       {foglio && <Foglio avvio={foglio} permesso={null} chiudi={toccato => { setFoglio(null); toccato ? dopo() : void rileggi(); }} />}
     </>
   );
@@ -100,9 +103,9 @@ const RigaDi = ({ nome, sotto, quando: q, peso: p, aperta, apri, posto, children
 );
 
 /** Tolta con lo strumento di chi l'ha fatta: non si rimette a posto, e si dice perché. */
-const Attrezzo = ({ voce: v, ...riga }: Aperta & { voce: motore.VoceStrumento }) => (
-  <RigaDi {...riga} nome={nomeVisibile(v.nome)} sotto={comeStaAttrezzo(v)} quando={v.quando} peso={v.peso === null || v.stato === 'rimasta' ? '' : peso(v.peso)}>
-    <p className="text-tenue [overflow-wrap:anywhere]">{raccontoDi(v)}</p>
+const Attrezzo = ({ voce: v, chiarisce, ...riga }: Aperta & { voce: motore.VoceStrumento; chiarisce: boolean }) => (
+  <RigaDi {...riga} nome={nomeVisibile(v.nome)} sotto={comeStaAttrezzo(v, chiarisce)} quando={v.quando} peso={v.peso === null || v.stato === 'rimasta' ? '' : peso(v.peso)}>
+    <p className="text-tenue [overflow-wrap:anywhere]">{raccontoDi(v, chiarisce)}</p>
   </RigaDi>
 );
 

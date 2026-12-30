@@ -1,6 +1,7 @@
 //! L'unico posto che chiede a uno strumento di togliere qualcosa.
 
-use super::{Adesso, Azione, Diario, Peso, Rifiutata, Strumento, Trovata};
+use super::{Adesso, Azione, Peso, Rifiutata, Strumento, Taccuino, Trovata};
+use crate::Guasto;
 use std::{
     thread,
     time::{Duration, Instant},
@@ -14,8 +15,6 @@ pub enum Esito {
     Rifiutata(Rifiutata),
     /// Lo strumento ci sta ancora lavorando, o non dice com'è andata.
     NonSo,
-    /// Non si è potuto scrivere nel diario, quindi non si è chiesto niente.
-    SenzaDiario,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,21 +24,23 @@ pub struct Provata {
     pub liberati: Option<u64>,
 }
 
-/// Chiede allo strumento di togliere questa cosa. Niente diario, niente azione.
+/// Chiede allo strumento di togliere questa cosa. Niente diario, niente azione: se non ci si può scrivere non si chiede niente, e il guasto torna indietro.
 ///
 /// `liberi`: i byte liberi del disco adesso. `pazienza`: quanto si aspetta, dopo, che sparisca e che lo spazio torni.
-pub fn usa(t: &Trovata, strumento: &dyn Strumento, diario: &mut Diario, quando: i64, liberi: &dyn Fn() -> Option<u64>, pazienza: Duration) -> Provata {
-    let senza = |esito| Provata { esito, liberati: None };
+pub fn usa(t: &Trovata, strumento: &dyn Strumento, diario: &impl Taccuino, quando: i64, liberi: &dyn Fn() -> Option<u64>, pazienza: Duration) -> Result<Provata, Guasto> {
+    let senza = |esito| Ok(Provata { esito, liberati: None });
     // Quello che si vede e basta non ha un'azione, qualunque cosa chieda la finestra.
     let Some(azione) = &t.azione else { return senza(Esito::Rifiutata(Rifiutata::Altro(String::new()))) };
     match strumento.adesso(azione) {
-        Adesso::CE => {}
+        Adesso::CE(segno) if segno == t.segno => {}
+        // Chi l'ha scelta non l'ha vista così: un nome dato per tenerla, un simulatore usato nel frattempo.
+        Adesso::CE(_) => return senza(Esito::Rifiutata(Rifiutata::Cambiata)),
         Adesso::InUso => return senza(Esito::Rifiutata(Rifiutata::InUso)),
         Adesso::NonCePiu => return senza(Esito::Rifiutata(Rifiutata::Sparita)),
         Adesso::NonSiSa => return senza(Esito::Rifiutata(Rifiutata::NonRisponde)),
     }
     let prima = liberi();
-    let Ok(voce) = diario.annota(azione, t, quando) else { return senza(Esito::SenzaDiario) };
+    let voce = diario.con(|d| d.annota(azione, t, quando))?;
     let detto = strumento.fai(azione);
     if detto == Err(Rifiutata::Lento) {
         // Nel diario resta «previsto»: si saprà quando avrà finito.
@@ -54,23 +55,23 @@ pub fn usa(t: &Trovata, strumento: &dyn Strumento, diario: &mut Diario, quando: 
     };
     let esito = match (adesso, detto) {
         // La cache può averne già di nuova: conta che lo strumento abbia detto di sì.
-        (_, Ok(())) if *azione == Azione::CacheDocker => Esito::Fatta,
+        (_, Ok(())) if matches!(azione, Azione::CacheDocker(_)) => Esito::Fatta,
         (Adesso::NonCePiu, Err(Rifiutata::Sparita)) => Esito::Rifiutata(Rifiutata::Sparita),
         (Adesso::NonCePiu, _) => Esito::Fatta,
         // Se si è chiuso a metà, non si sa a che punto era.
         (Adesso::NonSiSa, Err(Rifiutata::Altro(_))) => Esito::NonSo,
         (_, Err(perche)) => Esito::Rifiutata(perche),
         (Adesso::NonSiSa, Ok(())) => Esito::NonSo,
-        (Adesso::CE | Adesso::InUso, Ok(())) => Esito::Rifiutata(Rifiutata::Resta),
+        (Adesso::CE(_) | Adesso::InUso, Ok(())) => Esito::Rifiutata(Rifiutata::Resta),
     };
     let liberati = if esito == Esito::Fatta { tornati(t.peso, prima, liberi, entro) } else { None };
     // Se adesso il diario non si scrive più, la voce resta «previsto» e si chiarisce alla prossima apertura.
     let _ = match &esito {
-        Esito::Fatta => diario.fatta(voce, liberati),
-        Esito::Rifiutata(perche) => diario.rifiutata(voce, perche),
-        Esito::NonSo | Esito::SenzaDiario => Ok(()),
+        Esito::Fatta => diario.con(|d| d.fatta(voce, liberati)),
+        Esito::Rifiutata(perche) => diario.con(|d| d.rifiutata(voce, perche)),
+        Esito::NonSo => Ok(()),
     };
-    Provata { esito, liberati }
+    Ok(Provata { esito, liberati })
 }
 
 /// Lo spazio torna un po' dopo: si aspetta che ne sia tornata almeno metà, ma non per sempre. Quello che si dice è il misurato.

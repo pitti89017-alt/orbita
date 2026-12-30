@@ -6,10 +6,15 @@ use crate::{apri, archivio::Archivio};
 use orbita_core::{
     Guasto,
     pulizia::Livello,
-    strumenti::{Adesso, Attrezzo, Azione, Consigliato, Diario, Esito, Lettura, Nota, Peso, Rifiutata, Stato, Trovata, regola, usa},
+    strumenti::{Adesso, Attrezzo, Azione, Consigliato, Diario, Esito, Lettura, Nota, Peso, Rifiutata, Stato, Taccuino, Trovata, regola, usa},
 };
 use serde::Serialize;
-use std::{path::PathBuf, sync::Mutex, thread, time::Duration};
+use std::{
+    path::PathBuf,
+    sync::{Mutex, TryLockError},
+    thread,
+    time::Duration,
+};
 
 #[derive(Debug, Serialize)]
 pub struct StrumentiVisti {
@@ -98,11 +103,19 @@ pub struct Strumenti {
     diario: Archivio<Diario>,
     fatte: Mutex<u64>,
     letta: Mutex<Option<Letta>>,
+    /// Preso finché uno strumento sta togliendo qualcosa.
+    lavoro: Mutex<()>,
+}
+
+impl Taccuino for Archivio<Diario> {
+    fn con<T>(&self, fai: impl FnOnce(&mut Diario) -> Result<T, Guasto>) -> Result<T, Guasto> {
+        Archivio::con(self, fai)
+    }
 }
 
 impl Strumenti {
     pub fn nuovi(dove: PathBuf, attrezzi: Vec<Attrezzo>) -> Strumenti {
-        Strumenti { attrezzi, diario: Archivio::nuovo(dove, Diario::apri, Diario::ricomincia), fatte: Mutex::default(), letta: Mutex::default() }
+        Strumenti { attrezzi, diario: Archivio::nuovo(dove, Diario::apri, Diario::ricomincia), fatte: Mutex::default(), letta: Mutex::default(), lavoro: Mutex::default() }
     }
 
     /// Chiede a tutti insieme cosa hanno. Non cambia niente. `backup`: quelli dei telefoni, che vengono dall'analisi.
@@ -142,24 +155,40 @@ impl Strumenti {
         let Some((attrezzo, azione, trovata)) = cosa else {
             return Err("L’elenco è di prima: va riletto, perché intanto qualcosa può essere cambiato. Orbita non ha tolto niente.".into());
         };
-        let fatto = self.diario.con(|d| Ok(usa(&trovata, &*attrezzo.strumento, d, quando, liberi, pazienza(&azione)))).map_err(|e| senza_diario(&e))?;
+        let _mio = apri(&self.lavoro);
+        let fatto = usa(&trovata, &*attrezzo.strumento, &self.diario, quando, liberi, pazienza(&azione)).map_err(|e| senza_diario(&e))?;
         let andata = |esito, perche: Option<&Rifiutata>| Andata { esito, perche: perche.map(Rifiutata::chiave), parole: perche.map_or("", Rifiutata::parole).into(), liberati: fatto.liberati };
-        match &fatto.esito {
-            Esito::Fatta => Ok(andata("tolta", None)),
-            Esito::Rifiutata(perche) => Ok(andata("rimasta", Some(perche))),
-            Esito::NonSo => Ok(andata("non-so", None)),
-            Esito::SenzaDiario => Err(SENZA_DIARIO.into()),
-        }
+        Ok(match &fatto.esito {
+            Esito::Fatta => andata("tolta", None),
+            Esito::Rifiutata(perche) => andata("rimasta", Some(perche)),
+            Esito::NonSo => andata("non-so", None),
+        })
     }
 
-    /// Prima chiarisce quello che era rimasto a metà.
-    pub fn storia(&self, quando: i64) -> Result<StoriaVista, String> {
+    /// Vero finché uno strumento sta togliendo qualcosa.
+    pub fn al_lavoro(&self) -> bool {
+        matches!(self.lavoro.try_lock(), Err(TryLockError::WouldBlock))
+    }
+
+    /// Quello che c'è scritto nel diario, subito.
+    pub fn storia(&self) -> Result<StoriaVista, String> {
+        self.diario.con(|d| Ok(StoriaVista { ricominciato: d.ricominciato(), voci: d.voci()?.into_iter().map(racconta).collect() })).map_err(|e| senza_diario(&e))
+    }
+
+    /// Chiede agli strumenti com'è finito quello che era rimasto a metà. Possono metterci: intanto il diario resta libero.
+    pub fn chiarisci(&self, quando: i64) -> Result<StoriaVista, String> {
         let adesso = |a: &Azione| self.attrezzi.iter().map(|x| x.strumento.adesso(a)).find(|x| *x != Adesso::NonSiSa).unwrap_or(Adesso::NonSiSa);
-        let letta = self.diario.con(|d| {
-            d.riconcilia(&adesso, quando)?;
-            Ok(StoriaVista { ricominciato: d.ricominciato(), voci: d.voci()?.into_iter().map(racconta).collect() })
-        });
-        letta.map_err(|e| senza_diario(&e))
+        let fai = || {
+            // Quella che si sta togliendo in questo momento non è rimasta a metà.
+            let sospese = if self.al_lavoro() { vec![] } else { self.diario.con(|d| d.sospese())? };
+            for v in sospese {
+                let ora = adesso(&v.azione);
+                self.diario.con(|d| d.chiarisci(&v, ora, quando))?;
+            }
+            Ok(())
+        };
+        fai().map_err(|e| senza_diario(&e))?;
+        self.storia()
     }
 }
 
@@ -217,8 +246,8 @@ fn tipo(a: &Azione) -> &'static str {
     match a {
         Azione::Simulatore(_) => "simulatore",
         Azione::SistemaSimulato(_) => "sistema",
-        Azione::ImmagineDocker(_) => "immagine",
-        Azione::CacheDocker => "cache",
+        Azione::ImmagineDocker(..) => "immagine",
+        Azione::CacheDocker(_) => "cache",
     }
 }
 
@@ -248,14 +277,16 @@ fn racconta(v: orbita_core::strumenti::Fatta) -> VoceStoria {
 mod prove {
     use super::*;
     use orbita_core::strumenti::Strumento;
-    use std::sync::Arc;
+    use std::sync::{Arc, Barrier};
 
-    const IMMAGINE: &str = "immagine-docker:sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    const IMMAGINE: &str = "immagine-docker:sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef@uno";
 
     /// Un Docker finto: una cache, un'immagine e i volumi. Ricorda cosa gli si è chiesto.
     struct Finto {
         lettura: Lettura,
         chieste: Arc<Mutex<Vec<String>>>,
+        /// Si ferma qui mentre lavora: la prima volta per dire che ha cominciato, la seconda finché non lo si lascia finire.
+        lento: Option<Arc<Barrier>>,
     }
 
     impl Strumento for Finto {
@@ -264,19 +295,23 @@ mod prove {
         }
 
         fn adesso(&self, a: &Azione) -> Adesso {
-            if apri(&self.chieste).contains(&a.to_string()) { Adesso::NonCePiu } else { Adesso::CE }
+            if apri(&self.chieste).contains(&a.to_string()) { Adesso::NonCePiu } else { Adesso::CE(String::new()) }
         }
 
         fn fai(&self, a: &Azione) -> Result<(), Rifiutata> {
+            if let Some(b) = &self.lento {
+                b.wait();
+                b.wait();
+            }
             apri(&self.chieste).push(a.to_string());
             Ok(())
         }
     }
 
     fn trovate() -> Vec<Trovata> {
-        let t = |azione: Option<&str>, regola, nome: &str, peso| Trovata { azione: azione.map(|a| a.parse().unwrap()), nota: None, regola, nome: nome.into(), quante: 1, peso, quando: None };
+        let t = |azione: Option<&str>, regola, nome: &str, peso| Trovata { azione: azione.map(|a| a.parse().unwrap()), nota: None, regola, nome: nome.into(), quante: 1, peso, quando: None, segno: String::new() };
         vec![
-            t(Some("cache-docker"), "docker-cache", "", Peso::Almeno(700)),
+            t(Some("cache-docker:@uno"), "docker-cache", "", Peso::Almeno(700)),
             t(Some(IMMAGINE), "docker-immagine", "nginx:latest", Peso::AlMassimo(500)),
             t(None, "docker-volumi", "", Peso::NonSiSa),
         ]
@@ -289,10 +324,14 @@ mod prove {
     }
 
     fn prova(lettura: Lettura) -> Prova {
+        prova_con(lettura, None)
+    }
+
+    fn prova_con(lettura: Lettura, lento: Option<Arc<Barrier>>) -> Prova {
         let dove = tempfile::tempdir().unwrap();
         let chieste = Arc::default();
-        let finto = Finto { lettura, chieste: Arc::clone(&chieste) };
-        let spento = Finto { lettura: Lettura::Spento, chieste: Arc::default() };
+        let finto = Finto { lettura, chieste: Arc::clone(&chieste), lento };
+        let spento = Finto { lettura: Lettura::Spento, chieste: Arc::default(), lento: None };
         let attrezzi = vec![Attrezzo { chi: "Docker", strumento: Box::new(finto) }, Attrezzo { chi: "Xcode", strumento: Box::new(spento) }];
         Prova { s: Strumenti::nuovi(dove.path().join("dati/strumenti.db"), attrezzi), _dove: dove, chieste }
     }
@@ -349,7 +388,7 @@ mod prove {
             let backup = Trovata { regola: "backup-telefoni", ..trovate().remove(2) };
             let lettura = p.s.guarda(Some(backup)).lettura;
             assert!(p.usa(lettura, riga).is_err());
-            assert!(p.chieste().is_empty() && p.s.storia(9).unwrap().voci.is_empty());
+            assert!(p.chieste().is_empty() && p.s.storia().unwrap().voci.is_empty());
         }
     }
 
@@ -360,11 +399,42 @@ mod prove {
             let lettura = p.s.guarda(None).lettura;
             p.usa(lettura, riga).unwrap();
         }
-        let voci = p.s.storia(9).unwrap().voci;
+        let voci = p.s.storia().unwrap().voci;
         assert_eq!(
             voci.iter().map(|v| (v.nome.as_str(), v.toglie, v.chi, v.stato, v.peso, v.stima)).collect::<Vec<_>>(),
             [("nginx:latest", "immagine", "Docker", "tolta", Some(500), Some("fino-a")), ("Cache delle compilazioni", "cache", "Docker", "tolta", Some(700), Some("almeno"))]
         );
+    }
+
+    #[test]
+    fn mentre_docker_lavora_il_registro_si_apre_lo_stesso() {
+        let passo = Arc::new(Barrier::new(2));
+        let p = prova_con(Lettura::Fatta(trovate()), Some(Arc::clone(&passo)));
+        let lettura = p.s.guarda(None).lettura;
+        thread::scope(|s| {
+            let toglie = s.spawn(|| p.usa(lettura, 1));
+            passo.wait();
+            let al_lavoro = p.s.al_lavoro();
+            let viste = [p.s.storia(), p.s.chiarisci(9 + 3600)].map(|s| s.map(|s| s.voci.iter().map(|v| v.stato).collect::<Vec<_>>()));
+            // Prima si lascia finire: un controllo fallito qui sopra lascerebbe il test appeso.
+            passo.wait();
+            assert_eq!(toglie.join().unwrap().unwrap().esito, "tolta");
+            assert!(al_lavoro);
+            // Non è rimasta a metà: è in corso. Neanche dopo un'ora si dice che è finita.
+            assert_eq!(viste, [Ok(vec!["non-so"]), Ok(vec!["non-so"])]);
+        });
+        assert!(!p.s.al_lavoro());
+        assert_eq!(p.s.storia().unwrap().voci[0].stato, "tolta");
+    }
+
+    #[test]
+    fn quello_che_era_rimasto_a_meta_si_chiarisce_solo_quando_lo_si_chiede() {
+        let p = prova(Lettura::Fatta(trovate()));
+        p.s.diario.con(|d| d.annota(&IMMAGINE.parse().unwrap(), &trovate()[1], 9)).unwrap();
+        apri(&p.chieste).push(IMMAGINE.into());
+        assert_eq!(p.s.storia().unwrap().voci[0].stato, "non-so");
+        assert_eq!(p.s.chiarisci(10).unwrap().voci[0].stato, "tolta");
+        assert_eq!(p.s.storia().unwrap().voci[0].stato, "tolta");
     }
 
     #[test]

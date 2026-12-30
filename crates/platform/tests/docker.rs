@@ -3,7 +3,7 @@
 
 use orbita_platform::{
     docker::Docker,
-    strumento::{Adesso, Azione, Lettura, Nota, Peso, Rifiutata, Sha256, Strumento, Trovata},
+    strumento::{Adesso, Azione, Lettura, Motore, Nota, Peso, Rifiutata, Sha256, Strumento, Trovata},
 };
 use std::{
     io::{Read, Write},
@@ -36,6 +36,11 @@ fn ping(api: &str) -> Vec<u8> {
 
 impl Finto {
     fn nuovo(copione: impl Fn(&str) -> Vec<u8> + Send + Sync + 'static) -> Finto {
+        Finto::chiamato("uno", copione)
+    }
+
+    /// `chi`: il numero con cui si presenta.
+    fn chiamato(chi: &'static str, copione: impl Fn(&str) -> Vec<u8> + Send + Sync + 'static) -> Finto {
         let dove = tempfile::tempdir().unwrap();
         let ascolta = UnixListener::bind(dove.path().join("d.sock")).unwrap();
         let chieste = Arc::new(Mutex::new(Vec::new()));
@@ -52,7 +57,7 @@ impl Finto {
                     let testo = String::from_utf8(testo).unwrap();
                     let riga = testo.lines().next().unwrap().rsplit_once(' ').unwrap().0.to_string();
                     segna.lock().unwrap().push(riga.clone());
-                    let _ = c.write_all(&copione(&riga));
+                    let _ = c.write_all(&if riga.ends_with("/info") { intera(200, &format!(r#"{{"ID":"{chi}"}}"#)) } else { copione(&riga) });
                 });
             }
         });
@@ -96,8 +101,27 @@ fn una<'a>(voci: &'a [Trovata], nome: &str) -> &'a Trovata {
     voci.iter().find(|v| v.nome == nome).unwrap_or_else(|| panic!("{nome} non c'è: {voci:#?}"))
 }
 
+fn motore(nome: &str) -> Motore {
+    Motore::da(nome).unwrap()
+}
+
 fn immagine(cifra: &str) -> Azione {
-    Azione::ImmagineDocker(Sha256::da(&format!("sha256:{}", cifra.repeat(64))).unwrap())
+    Azione::ImmagineDocker(Sha256::da(&format!("sha256:{}", cifra.repeat(64))).unwrap(), motore("uno"))
+}
+
+fn la_cache() -> Azione {
+    Azione::CacheDocker(motore("uno"))
+}
+
+/// Un'immagine sola, come la dice l'elenco e come la dice da sola.
+fn con_un_immagine(chi: &'static str, prima: &'static str, dopo: &'static str) -> Finto {
+    let id = "a".repeat(64);
+    Finto::chiamato(chi, move |r| match r {
+        "GET /_ping" => ping("1.51"),
+        r if r.contains("/system/df") => intera(200, &format!(r#"{{"Images":[{{"Id":"sha256:{id}","RepoTags":{prima},"Containers":0,"Size":9,"SharedSize":0}}]}}"#)),
+        r if r.starts_with("GET ") => intera(200, &format!(r#"{{"RepoTags":{dopo}}}"#)),
+        _ => intera(200, "[]"),
+    })
 }
 
 #[test]
@@ -106,10 +130,10 @@ fn si_vede_quello_che_c_e_con_il_suo_peso() {
     let v = voci(&f.docker());
     let a = una(&v, "alpine:3.20");
     assert_eq!((a.regola, a.nota, a.peso, a.quando.is_some()), ("docker-immagine", None, Peso::AlMassimo(12_182_311), true));
-    assert_eq!(a.azione.as_ref().unwrap().to_string(), "immagine-docker:sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc");
+    assert_eq!(a.azione.as_ref().unwrap().to_string(), "immagine-docker:sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc@uno");
     // È il numero che dice Docker stesso: `Reclaimable`.
     let cache = v.iter().find(|v| v.regola == "docker-cache").unwrap();
-    assert_eq!((cache.azione.clone(), cache.peso), (Some(Azione::CacheDocker), Peso::Almeno(6_017_024)));
+    assert_eq!((cache.azione.clone(), cache.peso), (Some(la_cache()), Peso::Almeno(6_017_024)));
 }
 
 // Misurato: un'immagine costruita qui da 60 MB ne ha liberati 30, perché l'altra metà la teneva la cache. Docker non dice quanto è in comune.
@@ -162,11 +186,49 @@ fn con_piu_nomi_si_vede_e_basta() {
 }
 
 #[test]
-fn senza_nome_si_vede_lo_stesso() {
+fn senza_nome_si_vede_lo_stesso_e_si_distingue() {
     let f = vero("1.51", DEPOSITO_VECCHIO);
-    let v = voci(&f.docker());
-    let senza = v.iter().find(|v| v.regola.starts_with("docker-immagine") && v.nome.is_empty()).unwrap();
-    assert!(senza.azione.is_some());
+    assert!(una(&voci(&f.docker()), "Senza nome, 698b460d2ae0").azione.is_some());
+    // Il nome l'ha preso una più nuova: resta scritto da dove veniva.
+    let vecchia = DEPOSITO_VECCHIO.replace("\"alpine:3\"", "\"<none>:<none>\"");
+    assert_ne!(vecchia, DEPOSITO_VECCHIO);
+    let f = vero("1.51", Box::leak(vecchia.into_boxed_str()));
+    una(&voci(&f.docker()), "alpine, 846446f1570e");
+}
+
+#[test]
+fn se_intanto_cambia_nome_si_vede() {
+    let segni = |prima, dopo| {
+        let d = con_un_immagine("uno", prima, dopo);
+        let v = voci(&d.docker()).remove(0);
+        (Adesso::CE(v.segno), d.docker().adesso(&v.azione.unwrap_or_else(|| immagine("a"))))
+    };
+    for (prima, dopo) in [(r#"["vecchia:1"]"#, r#"["vecchia:1"]"#), ("null", "[]"), (r#"["<none>:<none>"]"#, "null"), (r#"["b:1","a:1"]"#, r#"["a:1","b:1"]"#)] {
+        let (vista, adesso) = segni(prima, dopo);
+        assert_eq!(vista, adesso, "{prima} {dopo}");
+    }
+    // Qualcuno le ha dato un nome per tenerla, o gliene ha aggiunto un altro.
+    for (prima, dopo) in [(r#"["vecchia:1"]"#, r#"["da-tenere:prod"]"#), ("null", r#"["da-tenere:prod"]"#), (r#"["a:1"]"#, r#"["a:1","b:1"]"#)] {
+        let (vista, adesso) = segni(prima, dopo);
+        assert_ne!(vista, adesso, "{prima} {dopo}");
+    }
+}
+
+#[test]
+fn quello_visto_in_un_docker_non_si_chiede_a_un_altro() {
+    let (primo, secondo) = (con_un_immagine("uno", r#"["a:1"]"#, r#"["a:1"]"#), con_un_immagine("due", r#"["b:1"]"#, r#"["b:1"]"#));
+    let d = Docker::nuovo(vec![primo.dove.path().join("d.sock"), secondo.dove.path().join("d.sock")], true);
+    let vista = una(&voci(&d), "a:1").azione.clone().unwrap();
+    assert_eq!(d.adesso(&vista), Adesso::CE("a:1".into()));
+    // Il primo si chiude: adesso risponde solo l'altro, che ha la stessa immagine.
+    std::fs::remove_file(primo.dove.path().join("d.sock")).unwrap();
+    for azione in [vista, la_cache()] {
+        assert_eq!(d.adesso(&azione), Adesso::NonSiSa);
+        assert_eq!(d.fai(&azione), Err(Rifiutata::Spento));
+    }
+    assert!(secondo.chieste().iter().all(|r| r == "GET /_ping" || r.ends_with("/info")), "{:?}", secondo.chieste());
+    // Quello che c'è nell'altro si vede, ed è suo.
+    assert!(una(&voci(&d), "b:1").azione.as_ref().unwrap().to_string().ends_with("@due"));
 }
 
 #[test]
@@ -185,7 +247,7 @@ fn si_parla_la_versione_che_docker_capisce() {
     let prima = |api: &'static str, df| {
         let f = vero(api, df);
         let _ = f.docker().guarda();
-        f.chieste()[1].clone()
+        f.chieste()[2].clone()
     };
     // La più nuova di cui Orbita conosce le risposte, anche se Docker ne ha una più nuova.
     assert!(prima("1.57", NUOVO).starts_with("GET /v1.55/system/df?"));
@@ -204,8 +266,8 @@ fn spento_o_assente_non_sono_la_stessa_cosa() {
     // Docker chiuso male lascia il suo socket, e nessuno risponde.
     drop(UnixListener::bind(d.path().join("d.sock")).unwrap());
     assert_eq!(Docker::nuovo(niente(), true).guarda(), Lettura::Spento);
-    assert_eq!(Docker::nuovo(niente(), true).fai(&Azione::CacheDocker), Err(Rifiutata::Spento));
-    assert_eq!(Docker::nuovo(niente(), true).adesso(&Azione::CacheDocker), Adesso::NonSiSa);
+    assert_eq!(Docker::nuovo(niente(), true).fai(&la_cache()), Err(Rifiutata::Spento));
+    assert_eq!(Docker::nuovo(niente(), true).adesso(&la_cache()), Adesso::NonSiSa);
 }
 
 #[test]
@@ -239,7 +301,7 @@ fn un_id_falso_non_arriva_a_un_comando() {
     let df = r#"{"ImageUsage":{"Items":[{"Id":"sha256:../../containers/x?force=1","RepoTags":["a:1"],"Containers":0,"Size":5,"SharedSize":0}]}}"#;
     let f = Finto::nuovo(move |r| if r == "GET /_ping" { ping("1.57") } else { intera(200, df) });
     assert_eq!(f.docker().guarda(), Lettura::Fatta(vec![]));
-    assert_eq!(f.chieste().len(), 2);
+    assert_eq!(f.chieste().len(), 3);
 }
 
 #[test]
@@ -259,7 +321,7 @@ fn si_capisce_anche_una_risposta_a_pezzi_con_la_linea_aperta() {
 fn toglie_solo_quello_e_non_forza_mai() {
     let f = Finto::nuovo(|r| if r == "GET /_ping" { ping("1.57") } else { intera(200, "[]") });
     assert_eq!(f.docker().fai(&immagine("a")), Ok(()));
-    assert_eq!(f.docker().fai(&Azione::CacheDocker), Ok(()));
+    assert_eq!(f.docker().fai(&la_cache()), Ok(()));
     let cambiano: Vec<_> = f.chieste().into_iter().filter(|r| !r.starts_with("GET ")).collect();
     assert_eq!(cambiano, [format!("DELETE /v1.55/images/sha256:{}", "a".repeat(64)), "POST /v1.55/build/prune".to_string()]);
 }
@@ -272,7 +334,9 @@ fn ogni_rifiuto_di_docker_ha_il_suo_motivo() {
     };
     assert_eq!(con(409, "conflict: unable to delete x (must be forced) - image is being used by stopped container y"), Err(Rifiutata::InUso));
     assert_eq!(con(409, "conflict: unable to delete x (cannot be forced) - image is being used by running container y"), Err(Rifiutata::InUso));
-    assert_eq!(con(409, "conflict: image has dependent child images"), Err(Rifiutata::Altro("conflict: image has dependent child images".into())));
+    assert_eq!(con(409, "conflict: unable to delete x (cannot be forced) - image has dependent child images"), Err(Rifiutata::Altro("altre immagini sono fatte a partire da questa.".into())));
+    assert_eq!(con(409, "conflict: unable to delete x (must be forced) - image is referenced in multiple repositories"), Err(Rifiutata::Altro("ha più nomi, e la toglie solo se forzato.".into())));
+    assert_eq!(con(409, "conflict: boh"), Err(Rifiutata::Altro("conflict: boh".into())));
     assert_eq!(con(404, "No such image: x"), Err(Rifiutata::Sparita));
     assert_eq!(con(500, "boh"), Err(Rifiutata::Altro("boh".into())));
     // Le azioni degli altri strumenti non sono le sue.
@@ -280,6 +344,14 @@ fn ogni_rifiuto_di_docker_ha_il_suo_motivo() {
     let altra = "simulatore:8A60CD13-E42F-4FE3-BEA7-BBC667E7F131".parse().unwrap();
     assert!(matches!(f.docker().fai(&altra), Err(Rifiutata::Altro(_))));
     assert!(f.chieste().is_empty());
+}
+
+#[test]
+fn se_nella_cache_non_c_era_niente_non_si_dice_tolta() {
+    let con = |detto: &'static str| Finto::nuovo(move |r| if r == "GET /_ping" { ping("1.57") } else { intera(200, detto) }).docker().fai(&la_cache());
+    assert_eq!(con(r#"{"CachesDeleted":null,"SpaceReclaimed":0}"#), Err(Rifiutata::Sparita));
+    assert_eq!(con(r#"{"CachesDeleted":["x"],"SpaceReclaimed":0}"#), Ok(()));
+    assert_eq!(con(r#"{"CachesDeleted":["x"],"SpaceReclaimed":7}"#), Ok(()));
 }
 
 #[test]
@@ -294,7 +366,7 @@ fn chi_non_finisce_in_tempo_non_viene_interrotto() {
         *segna.lock().unwrap() = true;
         intera(200, "{}")
     });
-    assert_eq!(f.docker().con_pazienza(Duration::from_millis(100)).fai(&Azione::CacheDocker), Err(Rifiutata::Lento));
+    assert_eq!(f.docker().con_pazienza(Duration::from_millis(100)).fai(&la_cache()), Err(Rifiutata::Lento));
     thread::sleep(Duration::from_millis(800));
     assert!(*finito.lock().unwrap());
 }
@@ -336,16 +408,23 @@ fn con_un_docker_vero() {
     let libera = una(&v, "orbita-prova:libera").clone();
     assert_eq!(libera.regola, "docker-immagine-tua");
     let azione = libera.azione.unwrap();
-    assert_eq!(d.adesso(&azione), Adesso::CE);
+    assert_eq!(d.adesso(&azione), Adesso::CE(libera.segno.clone()));
+    // Con un altro nome è la stessa immagine, ma non più quella che si è vista.
+    docker(&["tag", "orbita-prova:libera", "da-tenere:prod"], b"");
+    docker(&["rmi", "orbita-prova:libera"], b"");
+    assert_eq!(d.adesso(&azione), Adesso::CE("da-tenere:prod".into()));
     assert_eq!(d.fai(&azione), Ok(()));
     assert_eq!(d.adesso(&azione), Adesso::NonCePiu);
     assert_eq!(d.fai(&azione), Err(Rifiutata::Sparita));
     // Quella usata, anche se qualcuno la chiede lo stesso.
-    let usata = Azione::ImmagineDocker(Sha256::da(&docker(&["image", "inspect", "-f", "{{.Id}}", "orbita-prova-usata:1"], b"")).unwrap());
+    let chi = Motore::da(&docker(&["info", "-f", "{{.ID}}"], b"")).unwrap();
+    let usata = Azione::ImmagineDocker(Sha256::da(&docker(&["image", "inspect", "-f", "{{.Id}}", "orbita-prova-usata:1"], b"")).unwrap(), chi.clone());
     assert_eq!(d.fai(&usata), Err(Rifiutata::InUso));
-    assert_eq!(d.adesso(&usata), Adesso::CE);
-    assert_eq!(d.fai(&Azione::CacheDocker), Ok(()));
-    assert_eq!(d.adesso(&Azione::CacheDocker), Adesso::NonCePiu);
+    assert_eq!(d.adesso(&usata), Adesso::CE("orbita-prova-usata:1".into()));
+    let cache = Azione::CacheDocker(chi);
+    assert_eq!(d.fai(&cache), Ok(()));
+    assert_eq!(d.adesso(&cache), Adesso::NonCePiu);
+    assert_eq!(d.fai(&cache), Err(Rifiutata::Sparita));
     assert!(voci(&d).iter().all(|v| v.regola != "docker-cache"));
     // Volume e contenitore sono ancora lì.
     assert_eq!(docker(&["volume", "inspect", "-f", "{{.Name}}", &volume], b""), volume);

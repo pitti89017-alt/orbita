@@ -6,7 +6,7 @@ use comune::{Banco as Computer, MB, vista_con};
 use orbita_core::{
     Guasto, lettore_del_sistema,
     pulizia::{Livello, Sistema},
-    strumenti::{Adesso, Azione, Consigliato, Diario, Esito, Lettura, Peso, Provata, Rifiutata, Stato, Strumento, Trovata, backup_dei_telefoni, regola, regole, usa},
+    strumenti::{Adesso, Azione, Consigliato, Diario, Esito, Lettura, Peso, Provata, Rifiutata, Stato, Strumento, Taccuino, Trovata, backup_dei_telefoni, regola, regole, usa},
 };
 use orbita_platform::{Lettore, Voce};
 use std::{
@@ -27,7 +27,7 @@ fn azione(testo: &str) -> Azione {
 }
 
 fn trovata(testo: &str) -> Trovata {
-    Trovata { azione: Some(azione(testo)), nota: None, regola: "simulatore", nome: format!("Il {}", &testo[11..13]), quante: 1, peso: Peso::Esatto(1000), quando: None }
+    Trovata { azione: Some(azione(testo)), nota: None, regola: "simulatore", nome: format!("Il {}", &testo[11..13]), quante: 1, peso: Peso::Esatto(1000), quando: None, segno: "com'era".into() }
 }
 
 /// Uno strumento finto. Quello che non è in `com_e` non c'è.
@@ -47,7 +47,7 @@ unsafe impl Sync for Finto {}
 
 impl Finto {
     fn con(cose: &[&str]) -> Finto {
-        Finto { com_e: Mutex::new(cose.iter().map(|c| (c.to_string(), Adesso::CE)).collect()), ..Default::default() }
+        Finto { com_e: Mutex::new(cose.iter().map(|c| (c.to_string(), Adesso::CE("com'era".into()))).collect()), ..Default::default() }
     }
 
     fn chieste(&self) -> Vec<String> {
@@ -68,7 +68,7 @@ impl Strumento for Finto {
                 com_e.remove(&a.to_string());
             }
         }
-        com_e.get(&a.to_string()).copied().unwrap_or(Adesso::NonCePiu)
+        com_e.get(&a.to_string()).cloned().unwrap_or(Adesso::NonCePiu)
     }
 
     fn fai(&self, a: &Azione) -> Result<(), Rifiutata> {
@@ -80,6 +80,15 @@ impl Strumento for Finto {
             self.com_e.lock().unwrap().remove(&a.to_string());
         }
         Ok(())
+    }
+}
+
+/// Come nell'app: uno alla volta. Se è già preso, chi arriva lo dice invece di aspettare per sempre.
+struct Preso(Mutex<Diario>);
+
+impl Taccuino for Preso {
+    fn con<T>(&self, fai: impl FnOnce(&mut Diario) -> Result<T, Guasto>) -> Result<T, Guasto> {
+        fai(&mut self.0.try_lock().expect("il diario è già preso"))
     }
 }
 
@@ -96,9 +105,13 @@ impl Banco {
         Diario::apri(&self.dove.path().join("strumenti.db")).unwrap()
     }
 
+    fn taccuino(&self) -> Preso {
+        Preso(Mutex::new(self.diario()))
+    }
+
     fn usa(&self, scelte: &[Trovata], s: &Finto) -> Vec<Provata> {
-        let mut diario = self.diario();
-        scelte.iter().map(|t| usa(t, s, &mut diario, 7, &|| Some(0), Duration::ZERO)).collect()
+        let diario = self.taccuino();
+        scelte.iter().map(|t| usa(t, s, &diario, 7, &|| Some(0), Duration::ZERO).unwrap()).collect()
     }
 
     fn stati(&self) -> Vec<Stato> {
@@ -128,7 +141,7 @@ fn fatta_vuol_dire_che_non_c_e_piu() {
 fn se_sparisce_un_attimo_dopo_si_aspetta() {
     let b = Banco::nuovo();
     let s = Finto { ritardo: Cell::new(3), ..Finto::con(&[UNO]) };
-    let r = usa(&trovata(UNO), &s, &mut b.diario(), 1, &|| None, Duration::from_secs(20));
+    let r = usa(&trovata(UNO), &s, &b.taccuino(), 1, &|| None, Duration::from_secs(20)).unwrap();
     assert_eq!((r, b.stati()), (Provata { esito: Esito::Fatta, liberati: None }, vec![Stato::Fatta]));
 }
 
@@ -141,6 +154,39 @@ fn se_e_cambiata_dopo_l_anteprima_non_si_tocca() {
     let r = b.usa(&[trovata(UNO), trovata(DUE), trovata(TRE)], &s);
     assert_eq!(esiti(&r), [Rifiutata::InUso, Rifiutata::NonRisponde, Rifiutata::Sparita].map(Esito::Rifiutata));
     assert!(s.chieste().is_empty() && b.stati().is_empty());
+}
+
+#[test]
+fn se_non_e_piu_com_era_non_si_tocca() {
+    let b = Banco::nuovo();
+    let s = Finto::con(&[UNO, DUE]);
+    // Qualcuno le ha dato un nome, o l'ha usata, dopo che l'elenco era già sullo schermo.
+    s.com_e.lock().unwrap().insert(UNO.into(), Adesso::CE("un altro nome".into()));
+    let r = b.usa(&[trovata(UNO), trovata(DUE)], &s);
+    assert_eq!(esiti(&r), [Esito::Rifiutata(Rifiutata::Cambiata), Esito::Fatta]);
+    assert_eq!((s.chieste(), b.stati()), (vec![DUE.to_string()], vec![Stato::Fatta]));
+}
+
+#[test]
+fn mentre_lo_strumento_lavora_il_diario_si_puo_leggere() {
+    let b = Banco::nuovo();
+    struct Guarda<'a>(Finto, &'a Preso, Mutex<Vec<Stato>>);
+    impl Strumento for Guarda<'_> {
+        fn guarda(&self) -> Lettura {
+            Lettura::NonCe
+        }
+        fn adesso(&self, a: &Azione) -> Adesso {
+            self.0.adesso(a)
+        }
+        fn fai(&self, a: &Azione) -> Result<(), Rifiutata> {
+            *self.2.lock().unwrap() = self.1.con(|d| Ok(d.voci()?.iter().map(|v| v.stato).collect())).unwrap();
+            self.0.fai(a)
+        }
+    }
+    let diario = b.taccuino();
+    let s = Guarda(Finto::con(&[UNO]), &diario, Mutex::default());
+    assert_eq!(usa(&trovata(UNO), &s, &diario, 1, &|| Some(0), Duration::ZERO).unwrap().esito, Esito::Fatta);
+    assert_eq!(*s.2.lock().unwrap(), [Stato::Previsto]);
 }
 
 #[test]
@@ -167,12 +213,11 @@ fn una_rifiutata_non_ferma_le_altre() {
 #[test]
 fn diario_bloccato_non_si_lancia_nulla() {
     let b = Banco::nuovo();
-    let mut diario = b.diario();
+    let diario = b.taccuino();
     let altro = rusqlite::Connection::open(b.dove.path().join("strumenti.db")).unwrap();
     altro.execute_batch("BEGIN EXCLUSIVE").unwrap();
     let s = Finto::con(&[UNO]);
-    let r = usa(&trovata(UNO), &s, &mut diario, 1, &|| Some(0), Duration::ZERO);
-    assert_eq!(r.esito, Esito::SenzaDiario);
+    assert!(usa(&trovata(UNO), &s, &diario, 1, &|| Some(0), Duration::ZERO).is_err());
     assert!(s.chieste().is_empty());
 }
 
@@ -200,7 +245,7 @@ fn se_si_chiude_a_meta_non_si_dice_che_e_rimasta() {
             self.0.fai(a)
         }
     }
-    let r = usa(&trovata(UNO), &PoiMuto(s), &mut b.diario(), 1, &|| Some(0), Duration::ZERO);
+    let r = usa(&trovata(UNO), &PoiMuto(s), &b.taccuino(), 1, &|| Some(0), Duration::ZERO).unwrap();
     assert_eq!((r.esito, b.stati()), (Esito::NonSo, vec![Stato::Previsto]));
 }
 
@@ -214,7 +259,7 @@ fn lo_spazio_e_quello_misurato() {
             i.set(i.get() + 1);
             Some(m)
         };
-        usa(&trovata(UNO), &s, &mut b.diario(), 1, &liberi, pazienza).liberati
+        usa(&trovata(UNO), &s, &b.taccuino(), 1, &liberi, pazienza).unwrap().liberati
     };
     // Mille promessi, settecento tornati.
     assert_eq!(con(&[5000, 5700], Duration::ZERO), Some(700));
@@ -242,12 +287,14 @@ fn interrotto_a_meta_si_guarda_se_c_e_ancora() {
     let muto = Cell::new(true);
     let adesso = |a: &Azione| match a.to_string().as_str() {
         UNO => Adesso::NonCePiu,
-        DUE => Adesso::CE,
+        DUE => Adesso::CE(String::new()),
         _ if muto.get() => Adesso::NonSiSa,
         _ => Adesso::NonCePiu,
     };
     let mut dopo = |minuti: i64| {
-        d.riconcilia(&adesso, 5 + minuti * 60).unwrap();
+        for v in d.sospese().unwrap() {
+            d.chiarisci(&v, adesso(&v.azione), 5 + minuti * 60).unwrap();
+        }
         d.voci().unwrap().into_iter().map(|v| (v.stato, v.perche.map(|p| p.0))).collect::<Vec<_>>()
     };
     let interrotta = || (Stato::Rifiutata, Some("interrotta".to_string()));

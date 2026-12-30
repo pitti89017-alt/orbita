@@ -32,13 +32,15 @@ export function Chiedo({ riga, prova, no, annulla, vai }: { riga: RigaStrumento;
   );
 }
 
-export function Lavoro({ riga }: { riga: RigaStrumento }) {
+/** `lento`: ci mette più del solito, e si può smettere di guardare. */
+export function Lavoro({ riga, lento, children }: { riga: RigaStrumento; lento: boolean; children: ReactNode }) {
   const d = domanda(riga);
   return (
     <>
       <Titolo>{d.faccio}</Titolo>
       <progress aria-label={d.faccio} className="sottile" />
-      <p className="text-tenue">{d.intanto}</p>
+      <p role="status" className="text-tenue">{lento ? d.lento : d.intanto}</p>
+      {lento && <Tasti>{children}</Tasti>}
     </>
   );
 }

@@ -41,6 +41,8 @@ const MISURA: Duration = Duration::from_secs(10);
 const GIRI: usize = 4;
 /// Quanto si aspetta, uscendo, che finisca la voce che si sta spostando. Se non basta, alla riapertura lo chiarisce il registro.
 const SALUTO: Duration = Duration::from_secs(10);
+/// Lo strumento di un altro, una volta cominciato, non si interrompe: uscendo gli si dà il tempo di finire.
+const STRUMENTO_AL_LAVORO: Duration = Duration::from_secs(60);
 
 struct Stato {
     partenza: Instant,
@@ -391,10 +393,14 @@ async fn usa_strumento(app: AppHandle, lettura: u64, riga: usize) -> Result<Anda
     .await
 }
 
-/// Cosa ha tolto Orbita con quegli strumenti.
+/// Cosa ha tolto Orbita con quegli strumenti. `chiarisci`: prima chiede com'è finito quello che era rimasto a metà, e può metterci.
 #[tauri::command]
-async fn storia_strumenti(app: AppHandle) -> Result<StoriaVista, String> {
-    in_disparte(move || app.state::<Strumenti>().storia(Adesso::del_sistema().quando)).await
+async fn storia_strumenti(app: AppHandle, chiarisci: bool) -> Result<StoriaVista, String> {
+    in_disparte(move || {
+        let s = app.state::<Strumenti>();
+        if chiarisci { s.chiarisci(Adesso::del_sistema().quando) } else { s.storia() }
+    })
+    .await
 }
 
 /// Mostra nel Finder i backup di iPhone e iPad.
@@ -542,7 +548,8 @@ fn main() {
         .run(|app, evento| match evento {
             RunEvent::ExitRequested { api, code: None, .. } if app.state::<Stato>().a_riposo.load(Relaxed) => api.prevent_exit(),
             RunEvent::Exit => {
-                let fermo = aspetta(&app.state::<Stato>().scansione, SALUTO);
+                let al_massimo = if app.state::<Strumenti>().al_lavoro() { STRUMENTO_AL_LAVORO } else { SALUTO };
+                let fermo = aspetta(&app.state::<Stato>().scansione, al_massimo);
                 app.state::<Aggiornatore>().installa(fermo);
             }
             _ => {}

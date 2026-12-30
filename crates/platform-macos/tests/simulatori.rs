@@ -47,6 +47,34 @@ fn quelli_che_xcode_non_puo_avviare_hanno_una_regola_loro() {
 }
 
 #[test]
+fn se_il_sistema_c_e_non_si_dice_che_manca() {
+    // Xcode non lo può avviare, ma il suo sistema è qui: il motivo è un altro, e consigliare di toglierlo butterebbe via dei dati.
+    let simulatori = SIMULATORI.replace(r#""udid" : "74815C59-F2D8-41E2-BEEC-1E9FF785356A", "isAvailable" : true"#, r#""udid" : "74815C59-F2D8-41E2-BEEC-1E9FF785356A", "isAvailable" : false"#);
+    assert_ne!(simulatori, SIMULATORI);
+    let v = capisci(simulatori.as_bytes(), SISTEMI.as_bytes()).unwrap();
+    assert_eq!(v.iter().find(|v| v.nome.starts_with("iPhone 17 Pro")).unwrap().regola, "simulatore");
+}
+
+#[test]
+fn due_con_lo_stesso_nome_si_distinguono() {
+    let simulatori = SIMULATORI.replace("iPhone Air", "iPhone 17 Pro").replace("Booted", "Shutdown");
+    let sistemi = SISTEMI.replace("SimRuntime.iOS-26-5", "SimRuntime.tvOS-26-2").replace(r#"{"deletable" : true, "identifier" : "9E5E88EC"#, r#"{"build" : "23K7", "deletable" : true, "identifier" : "9E5E88EC"#);
+    let v = capisci(simulatori.as_bytes(), sistemi.as_bytes()).unwrap();
+    let mut nomi: Vec<_> = v.iter().map(|v| v.nome.as_str()).filter(|n| n.contains("17 Pro") || n.contains("tvOS")).collect();
+    nomi.sort_unstable();
+    assert_eq!(nomi, ["iPhone 17 Pro, iOS 26.5 (11111111)", "iPhone 17 Pro, iOS 26.5 (74815C59)", "tvOS 26.2 (23K51)", "tvOS 26.2 (23K7)"]);
+}
+
+#[test]
+fn se_intanto_si_accende_il_segno_cambia() {
+    let segno = |s: &str| capisci(s.as_bytes(), SISTEMI.as_bytes()).unwrap().into_iter().find(|v| v.regola == "simulatore" && v.quando.is_some()).unwrap().segno;
+    let prima = segno(SIMULATORI);
+    assert_eq!(segno(SIMULATORI), prima);
+    assert_ne!(segno(&SIMULATORI.replace("2026-11-02T09:30:05Z", "2026-12-30T15:00:00Z")), prima);
+    assert_ne!(segno(&SIMULATORI.replace("iPhone 17 Pro\"", "Da tenere\"")), prima);
+}
+
+#[test]
 fn acceso_non_si_propone() {
     let acceso = una("iPhone Air, iOS 26.5");
     assert_eq!((acceso.azione, acceso.nota), (None, Some(Nota::Acceso)));
@@ -125,7 +153,10 @@ mod sul_mac {
         let dopo = voci();
         let mia: Vec<&Trovata> = dopo.iter().filter(|v| v.azione.as_ref() == Some(&mio)).collect();
         assert!(mia.len() == 1 && mia[0].nome.starts_with("Orbita di prova, "), "{mia:?}");
-        assert_eq!(s.adesso(&mio), Adesso::CE);
+        assert_eq!(s.adesso(&mio), Adesso::CE(mia[0].segno.clone()));
+        // Con un altro nome è sempre lui, ma non più quello che si è visto.
+        xcrun(&["rename", &udid, "Da tenere"]);
+        assert!(matches!(s.adesso(&mio), Adesso::CE(segno) if segno != mia[0].segno));
         assert_eq!(s.fai(&mio), Ok(()));
         assert_eq!(s.adesso(&mio), Adesso::NonCePiu);
         assert_eq!(s.fai(&mio), Err(Rifiutata::Sparita));

@@ -70,7 +70,13 @@ export function Pulizia({ stato, pulizia, strumenti, prova, superata, alDisco, d
     rileggi();
     void stato.rileggi();
   };
+  const finita = () => {
+    void strumenti.rileggi();
+    void stato.rileggi();
+  };
 
+  // Quello che conviene togliere può essere tutto più sotto, dove il Cestino non c'entra.
+  const altrove = righe.some(r => r.toglie && r.consiglio === 'togli');
   const altro = manca({ stato, titolo: 'Pulizia', serve: 'cosa si può togliere', errore, riprova, alDisco });
   if (altro) return altro;
   const gruppo = (quale: 'verde' | 'giallo', titolo: string, sotto: string) => {
@@ -104,7 +110,7 @@ export function Pulizia({ stato, pulizia, strumenti, prova, superata, alDisco, d
 
   return (
     <>
-      <Testata titolo="Pulizia" sotto={letto ? (conviene ? `Conviene togliere ${peso(conviene)}.` : 'Niente che convenga togliere.') : ''}>
+      <Testata titolo="Pulizia" sotto={!letto ? '' : conviene ? `Conviene togliere ${peso(conviene)}.` : strumenti.prima ? '' : `Niente che convenga ${altrove ? 'spostare nel Cestino' : 'togliere'}.`}>
         {(!!letto?.voci.length || righe.length > 0) && <Cerca ref={campo} testo={cercato} scrivi={setCercato} />}
       </Testata>
       {letto && <Avvisi stato={stato} incompleta={letto.incompleta} superata={superata} permesso={() => setFoglio('permesso')} />}
@@ -134,7 +140,7 @@ export function Pulizia({ stato, pulizia, strumenti, prova, superata, alDisco, d
         </div>
       )}
       {foglio && foglio !== 'permesso' && <Foglio avvio={foglio} permesso={stato.situazione?.sistema === 'macos' ? () => setFoglio('permesso') : null} chiudi={toccato => { setFoglio(f => (f === foglio ? null : f)); if (toccato) dopo(); }} />}
-      {togliere && <FoglioStrumento {...togliere} prova={prova.accesa} chiudi={chiudi} />}
+      {togliere && <FoglioStrumento {...togliere} prova={prova.accesa} chiudi={chiudi} finita={finita} />}
       {foglio === 'permesso' && <Permesso chiudi={() => setFoglio(null)} />}
     </>
   );
