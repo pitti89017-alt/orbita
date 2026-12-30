@@ -7,6 +7,10 @@ export type Tocchi = {
   perso?: () => void;
   /** Dove sta il foro del disco, in pixel: lì va il peso totale. */
   foro?: (x: number, y: number, raggio: number) => void;
+  /** La voce indicata e dove sta il suo blocco, in pixel. */
+  segna?: (n: Nodo | null, x?: number, y?: number) => void;
+  /** Una voce tolta si sta staccando dal disco, o ha finito. */
+  stacca?: (sta: boolean) => void;
   /** Scrive i nomi sui blocchi dove ci stanno. */
   nomi?: boolean;
 };
@@ -22,6 +26,8 @@ export interface Disegno {
   tema(): void;
   /** Mostra il contenuto di `radice`. `intero` è il peso che vale tutto il giro. */
   vai(radice: Nodo, intero?: number): void;
+  /** Mostra `prima`, la cartella con la voce ancora dentro, poi la voce se ne va e si vede `dopo`. Chi non sa farlo mostra `dopo` e basta. */
+  togli?(prima: Nodo, interoPrima: number, via: string, dopo: Nodo, intero: number): void;
   /** Durante l'analisi: i gruppi letti finora crescono, il resto dello spazio usato è ancora un pezzo unico. */
   leggi(letti: Nodo, usati: number, intero: number): void;
   evidenzia(n: Nodo | null): void;

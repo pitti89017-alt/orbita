@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { GIRO, settore } from './settore';
+import { type Forma, GIRO, passiPer, piega, settore, vivo } from './settore';
 
 const punti = (g: NonNullable<ReturnType<typeof settore>>) => {
   const p = g.getAttribute('position').array;
@@ -42,4 +42,19 @@ test('ogni faccia guarda verso fuori: un fianco girato al contrario non si vedre
     if (verso < -1e-12) girate++;
   }
   expect(girate).toBe(0);
+});
+
+test('un blocco che cambia forma arriva identico a uno nato così', () => {
+  const [prima, dopo]: Forma[] = [[0.1, 0.13, 0.4, 0.6, 0.1], [0.3, 0.8, 0.3, 0.5, 0.13]];
+  const g = vivo(passiPer(0.5));
+  expect(piega(g, prima!, true)).toBe(true);
+  expect(piega(g, dopo!, true)).toBe(true);
+  const nato = settore(0.3 * GIRO, 0.8 * GIRO, 0.3, 0.5, 0.13)!;
+  for (const cosa of ['position', 'normal', 'uv']) expect([...g.getAttribute(cosa).array]).toEqual([...nato.getAttribute(cosa).array]);
+  expect([...g.getIndex()!.array]).toEqual([...nato.getIndex()!.array]);
+});
+
+test('un blocco troppo sottile si dice, invece di disegnare facce rovesciate', () => {
+  const g = vivo(4);
+  for (const forma of [[0.2, 0.2, 0.4, 0.6, 0.1], [0.2, 0.4, 1, 1, 0.1], [0.2, 0.4, 0.3, 0.3, 0.004]] as Forma[]) expect(piega(g, forma, false)).toBe(false);
 });

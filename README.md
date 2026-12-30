@@ -2,7 +2,7 @@
 
 App per capire cosa occupa spazio sul computer e fare pulizia senza rischi. Mac con Apple Silicon e Windows 10 e 11. Il nome è provvisorio.
 
-Ora siamo alla **tappa 2, consegna 2c-1** (0.5.0). Orbita legge il disco, mostra dove va lo spazio e dice cosa si potrebbe togliere: chi l'ha creato, quanto pesa, cosa succede se lo togli e un consiglio con il motivo. A scegliere resta chi usa il computer.
+Ora siamo alla **tappa 2, consegna 2c-1** (0.5.1). Orbita legge il disco, mostra dove va lo spazio e dice cosa si potrebbe togliere: chi l'ha creato, quanto pesa, cosa succede se lo togli e un consiglio con il motivo. A scegliere resta chi usa il computer.
 
 ## Come toglie le cose
 

@@ -49,5 +49,6 @@ Compilata per Linux, con il Docker di prova e una casa di prova. I clic e i tast
 | «Fino a 24 MB», liberati 12: li dice la finestra, e li ricorda il Registro | sì |
 | Immagine rinominata da Docker mentre la conferma è aperta: «È cambiata», a Docker non arriva nessuna richiesta di toglierla | sì |
 | Docker che ci mette 26 secondi: dopo 20 si può chiudere, il Registro si apre intanto e dice «Da controllare», poi «Tolta per sempre» | sì |
+| Finestra chiusa 4 secondi dopo aver confermato, con lo stesso Docker lento: l'app esce quando ha finito, 22 secondi dopo, e nel diario c'è «tolta» con 9 MB | sì |
 
-Non provato con l'app vera: uscire mentre uno strumento lavora. Docker su Windows non è ancora stato provato con un Docker vero.
+Docker su Windows non è ancora stato provato con un Docker vero.

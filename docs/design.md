@@ -1,0 +1,23 @@
+# Come si muove Orbita
+
+La grafica è quella approvata: il disco di pietra e metallo, la luce verde su quello che si ricrea da solo, il font Geist. Qui sono scritte le scelte sul movimento, perché restino le stesse nelle prossime versioni.
+
+## La mappa ad anelli: «Ventaglio»
+
+Scelta il 30 dicembre 2026 fra tre versioni provate dal vivo.
+
+- **Aprire una cartella:** il suo blocco si allarga e diventa il nuovo disco, in 520 ms. La vista resta ferma: si capisce da dove viene quello che si guarda. Tornando su, il disco si richiude nel suo blocco.
+- **Eliminare:** la voce si alza, scivola fuori e si dissolve; poi gli altri blocchi chiudono il vuoto. In tutto 620 ms, e il peso al centro scende insieme. Se la cartella eliminata era aperta, prima si torna in quella che la conteneva.
+- **Sapere cosa si indica:** nome e peso stanno in un angolo, collegati al blocco da una linea sottile. L'angolo è il più vicino al blocco, e non cambia per piccoli spostamenti.
+- Nella mappa a rettangoli non c'è niente di tutto questo: il nome resta accanto al puntatore.
+
+## Regole
+
+- Niente si muove da solo. Quando nessuno tocca niente, la mappa non disegna: il processore resta fermo.
+- Con «riduci movimento» acceso ogni cambio è immediato, e non si perde nessuna informazione.
+- Un movimento si può sempre interrompere: il successivo parte da dove è arrivato il primo.
+- Titolo, elenco e pulsanti si usano anche mentre la mappa si muove o si sta caricando.
+
+## Dopo un'eliminazione
+
+La mappa mostra subito l'ultima analisi senza la voce eliminata, e intanto Orbita rilegge il disco: in alto c'è scritto «Rileggo il disco…». Quando i pesi nuovi arrivano prendono il posto di quelli calcolati, nella stessa cartella e con la stessa voce scelta. Se si elimina altro prima che la lettura finisca, la lettura si ferma e poi riparte.

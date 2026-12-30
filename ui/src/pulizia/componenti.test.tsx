@@ -23,7 +23,7 @@ const niente = () => {};
 const VOCI = unite(PULIZIA);
 const testo = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 const PROVA = { accesa: false, cambia: niente };
-const STATO: StatoAnalisi = { situazione: SITUAZIONE, corsa: null, esito: null, rileggi: async () => {}, analizza: async () => {}, pausa: niente, annulla: async () => {} };
+const STATO: StatoAnalisi = { situazione: SITUAZIONE, corsa: null, esito: null, rilegge: false, seguita: null, tolte: [], segnaTolta: () => {}, rinfresca: async () => true, lascia: async () => 'libero', rileggi: async () => {}, analizza: async () => {}, pausa: niente, annulla: async () => {} };
 type Cosa = { stato?: Partial<StatoAnalisi>; prova?: boolean; superata?: boolean; strumenti?: Partial<StatoStrumenti>; pulizia?: Partial<ComponentProps<typeof Pulizia>['pulizia']>; scelti?: number[] };
 const pagina = ({ stato, pulizia, strumenti, scelti = [], prova = false, superata = false }: Cosa = {}) =>
   renderToStaticMarkup(

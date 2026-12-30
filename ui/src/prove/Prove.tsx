@@ -17,7 +17,7 @@ type Banco = { radice: Nodo; vero: boolean; apri: (disco: Disco3D, n: Nodo) => P
 async function banco(): Promise<Banco> {
   const s = await motore.situazione().catch(() => null);
   const analisi = s?.analisi;
-  const ramo = (id: number) => motore.ramo(id, 5).then(r => albero(r.nodo, v => nomeVoce(v, s!.sistema)));
+  const ramo = (id: number) => motore.ramo(analisi!.quando, id, 5).then(r => albero(r.nodo, v => nomeVoce(v, s!.sistema)));
   const radice = analisi && (await ramo(analisi.radice).catch(() => null));
   if (!radice) return { radice: alberoDiProva(), vero: false, apri: async (disco, n) => disco.vai(n) };
   return { radice, vero: true, apri: async (disco, n) => disco.vai(await ramo(n.id!), n === radice ? Math.max(analisi.capienza, n.peso) : n.peso) };
