@@ -18,6 +18,6 @@ I pulsanti portano a `/scarica/mac` e `/scarica/windows`. Il server del sito leg
 
 ## Prima di pubblicare
 
-- In `src/dati.ts` va scritto chi risponde del sito. Finché manca, su Vercel la pubblicazione vera si ferma con un errore.
+- `ORBITA_NOME` e `ORBITA_CONTATTO`, nelle impostazioni di Vercel, dicono chi risponde del sito: finiscono nella pagina sulla privacy e non nel repository. Finché mancano, la pubblicazione vera si ferma con un errore.
 - Su Vercel la cartella del progetto è `sito`.
 - Quando l'app sarà certificata da Apple o firmata per Windows vanno cambiati gli avvisi in `src/app/page.tsx`.
