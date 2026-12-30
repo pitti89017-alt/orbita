@@ -1,4 +1,4 @@
-name: Sonda 2c
+name: Sonda 2c, secondo giro
 on:
   push:
     branches: [sonda-agg]
@@ -11,32 +11,9 @@ jobs:
       matrix:
         su: [macos-15, macos-26]
     runs-on: ${{ matrix.su }}
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: bash sonda/manuali.sh
-      - run: bash sonda/istantanee.sh
-      - run: bash sonda/simulatori.sh
-  windows:
-    strategy:
-      fail-fast: false
-      matrix:
-        su: [windows-2025, windows-11-arm]
-    runs-on: ${{ matrix.su }}
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - shell: pwsh
-        run: ./sonda/windows.ps1
-  docker:
-    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: bash sonda/docker.sh
+      - run: bash sonda/istantanee2.sh
