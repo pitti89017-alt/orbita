@@ -76,7 +76,7 @@ find ~/Library/Application\ Support -maxdepth 3 -type d \( -name Cache -o -name 
 
 **Produce:**
 ```rust
-pub struct Cartella { pub su: Option<u32>, pub nome: OsString, pub peso: u64, /** Cartelle non lette per intero, lei compresa. */ pub chiuse: u32 }
+pub struct Cartella { pub su: Option<u32>, pub nome: OsString, pub peso: u64, /** Cartelle non lette per intero, lei compresa. */ pub chiuse: u32, /** Falso se è lei a non essersi lasciata leggere. */ pub letta: bool }
 impl Indice {
     /// Le cartelle del punto da confrontare con l'ultimo, e quando è stato fatto.
     pub fn di_prima(&self) -> Result<Option<(i64, Vec<Cartella>)>, Guasto>;
@@ -85,12 +85,14 @@ impl Indice {
 ```
 Tabella nuova `storico_cartelle`, creata con `CREATE TABLE IF NOT EXISTS` **senza alzare `VERSIONE`**: così la 0.5.1 continua a leggere l'archivio. Se è vuota, `salva` prima di sostituire l'ultima analisi ne ricava le cartelle.
 
-- [ ] Test `salva_tiene_le_cartelle_di_almeno_20_mb`: con i loro pesi e `chiuse`; niente file.
-- [ ] Test `la_prima_volta_prende_anche_l_analisi_di_prima`: archivio con un'analisi e senza la tabella.
-- [ ] Test `resta_un_punto_al_giorno_e_al_massimo_30`.
-- [ ] Test `si_confronta_con_almeno_24_ore_prima`: se no con il più vecchio; un punto nel futuro non dà errore.
-- [ ] Test `un_archivio_di_prima_si_apre_e_non_perde_niente`.
-- [ ] Misura: 100.000 cartelle salvate in meno di 1 secondo.
+- [x] Test `salva_tiene_le_cartelle_di_almeno_20_mb`: con i loro pesi e `chiuse`; niente file.
+- [x] Test `la_prima_volta_prende_anche_l_analisi_di_prima`: archivio con un'analisi e senza la tabella.
+- [x] Test `resta_un_punto_al_giorno_e_al_massimo_30`.
+- [x] Test `si_confronta_con_almeno_24_ore_prima`: se no con il più vecchio; un punto nel futuro non dà errore.
+- [x] Test `un_archivio_di_prima_si_apre_e_non_perde_niente`.
+- [x] Misura: 100.000 cartelle salvate in meno di 1 secondo (235 ms su Linux).
+
+Deciso scrivendo: restano anche le cartelle non lette, pure se pesano zero, e ognuna dice se è stata letta lei. Senza, dare l’Accesso completo avrebbe fatto risultare «cresciute» le cartelle che si aprono.
 
 ## Lavoro 2. Il confronto
 
