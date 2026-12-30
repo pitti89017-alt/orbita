@@ -1,17 +1,32 @@
 import {
-  BackSide, BoxGeometry, CanvasTexture, Color, DirectionalLight, DoubleSide, Group, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  BackSide, BoxGeometry, type BufferGeometry, CanvasTexture, Color, DirectionalLight, DoubleSide, Group, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   NeutralToneMapping, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, PointLight, Raycaster, RepeatWrapping,
   Scene, ShadowMaterial, SRGBColorSpace, Texture, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { disponi, type Pezzo, raggio } from './anelli';
+import { curva, tra } from './curva';
 import { calmo, type Disegno, tocca, type Tocchi } from './disegno';
 import type { Nodo } from './nodo';
+import { altezza, chiavi, formaDi, passaggio } from './passaggio';
 import coloreUrl from './pietra.jpg';
 import rilievoUrl from './rilievo.jpg';
-import { GIRO, settore } from './settore';
+import { type Forma, GIRO, passiPer, piega, settore, vivo } from './settore';
 
-type Blocco = Mesh & { userData: Partial<Pezzo> & { alzato: number } };
-type Pieno = Mesh & { userData: Pezzo & { alzato: number } };
+type Dati = {
+  alzato: number;
+  chiave: string;
+  forma: Forma;
+  /** Durante un passaggio: da dove a dove. */
+  tragitto?: [Forma, Forma];
+  /** Il tono da prendere a metà strada. */
+  poi?: number;
+  /** È la voce tolta, o ci stava dentro. */
+  stacca?: boolean;
+};
+type Blocco = Mesh & { userData: Partial<Pezzo> & Dati };
+type Pieno = Mesh & { userData: Pezzo & Dati };
+/** Un passaggio da una cartella a un'altra. `attesa` è la parte di tempo prima che i blocchi si muovano; `luce` va da un posto e una forza ad altri. */
+type Moto = { inizio: number | null; durata: number; attesa: number; giro: number; luce: [Vector3, number, Vector3, number] };
 /** L'analisi in corso: a che parte del giro deve arrivare ogni gruppo, e dov'è adesso. */
 type Lettura = { mete: [Nodo, number][]; ora: Map<string, number>; usati: number };
 
@@ -20,6 +35,10 @@ const lim = (x: number) => Math.min(1, Math.max(0, x));
 const morbido = (x: number) => 1 - (1 - lim(x)) ** 3;
 /** Punti provati per scrivere un nome su un blocco, prima il centro e poi verso i bordi: [parte dell'arco, parte dello spessore]. */
 const POSTI = Array.from({ length: 19 }, (_, i) => 0.5 + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 0.05).flatMap(k => [0.5, 0.6, 0.4].map(t => [k, t] as const));
+/** Aprire una cartella parte piano, corre e si posa. La voce tolta invece scatta subito. */
+const APRE = curva(0.42, 0, 0.08, 1);
+const ESCE = curva(0.23, 1, 0.32, 1);
+const PIASTRA = 'piastra';
 const CONTORNO = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]] as const;
 
 /**
@@ -56,6 +75,10 @@ export class Disco3D implements Disegno {
   private alto = 0;
   private giro = 0;
   private partenza: number | null = null;
+  private moto: Moto | null = null;
+  /** Cosa fare quando il passaggio in corso è finito. */
+  private coda: (() => void) | null = null;
+  private pausa = 0;
   private forzaLuce = 0;
   private disegnata = false;
 
@@ -129,6 +152,7 @@ export class Disco3D implements Disegno {
     this.ascolta.abort();
     this.osserva.disconnect();
     cancelAnimationFrame(this.giro);
+    clearTimeout(this.pausa);
     this.svuota(this.blocchi);
     this.svuota(this.uscenti);
     for (const m of new Set(Object.values(this.m).flat())) {
@@ -266,7 +290,7 @@ export class Disco3D implements Disegno {
     const [lato] = this.punto(1, GIRO / 4, 0);
     this.tocchi.foro?.(x, y, raggio(1, 1) * (lato - this.punto(0, 0, 0)[0]));
     this.fotogramma(performance.now());
-    if (this.partenza === null) this.scrivi();
+    if (!this.inMovimento) this.scrivi();
   }
 
   private raggio(livello: number) {
@@ -279,11 +303,147 @@ export class Disco3D implements Disegno {
     return [((v.x + 1) / 2) * this.largo, ((1 - v.y) / 2) * this.alto];
   }
 
-  private altezza(livello: number) {
-    return [0.13, 0.13, 0.092, 0.064, 0.046, 0.034][livello] ?? 0.03;
+  togli(prima: Nodo, interoPrima: number, via: string, dopo: Nodo, intero: number) {
+    if (calmo()) return this.vai(dopo, intero);
+    const stacca = () => void (this.passa(dopo, intero, via) || this.ricomincia(dopo, intero));
+    if (this.radice?.chiave === prima.chiave) return stacca();
+    // La voce tolta era aperta: prima si torna alla cartella che la conteneva, e si vede qual era.
+    this.vai(prima, interoPrima);
+    if (this.moto) this.coda = stacca;
+    else stacca();
   }
 
   vai(radice: Nodo, intero = radice.peso) {
+    this.coda = null;
+    clearTimeout(this.pausa);
+    if (calmo() || this.lettura || !this.passa(radice, intero, null)) this.ricomincia(radice, intero);
+  }
+
+  /** Dalla veduta di adesso a un'altra che la contiene, o che ne è una parte: i blocchi cambiano forma. Falso se non c'entrano niente. */
+  private passa(radice: Nodo, intero: number, via: string | null): boolean {
+    const { strati, pezzi } = disponi(radice, intero);
+    const pieni = this.blocchi.filter(pieno);
+    const p = this.radice && pieni.length && passaggio(pieni.map(b => ({ chiave: b.userData.chiave, nodo: b.userData.nodo, livello: b.userData.livello, forma: b.userData.forma })), { radice: this.radice, strati: this.strati }, { radice, strati, pezzi }, via);
+    if (!p) return false;
+    const luce: Moto['luce'] = [this.bagliore.position.clone(), this.bagliore.intensity, new Vector3(), 0];
+    this.sbianca();
+    this.svuota(this.uscenti);
+    const vecchi = new Map(this.blocchi.map(b => [b.userData.chiave, b]));
+    this.blocchi = [];
+    /** La pietra parte con la trama che ha: la prende nuova a metà strada, quando tutto corre e il cambio non si vede. */
+    const avvia = (b: Blocco, da: Forma, a: Forma, trama: Forma) => {
+      b.geometry.dispose();
+      b.geometry = vivo(Math.max(passiPer(da[1] - da[0]), passiPer(a[1] - a[0])));
+      b.frustumCulled = false;
+      piega(b.geometry, trama, true);
+      b.scale.z = 1;
+      Object.assign(b.userData, { forma: da, tragitto: [da, a] });
+    };
+
+    const piastra = vecchi.get(PIASTRA);
+    if (piastra) {
+      avvia(piastra, piastra.userData.forma, sottoTutto(strati), piastra.userData.forma);
+      this.blocchi.push(piastra);
+    }
+    p.entrano.forEach(({ chiave, da, a, resta }, i) => {
+      const pezzo = pezzi[i]!;
+      const vecchio = resta ? vecchi.get(chiave) : undefined;
+      const b = vecchio ?? this.blocco(vivo(1), this.m.bordo, this.m.bordo, { alzato: 0, chiave, forma: da });
+      Object.assign(b.userData, pezzo, vecchio && { tono: vecchio.userData.tono, poi: pezzo.tono });
+      avvia(b, da, a, vecchio ? da : a);
+      this.blocchi.push(b);
+    });
+    let giro = 0;
+    for (const { chiave, a, stacca } of p.escono) {
+      const b = vecchi.get(chiave)!;
+      if (pieno(b)) this.vesti(b);
+      avvia(b, b.userData.forma, a, b.userData.forma);
+      if (stacca) {
+        // Si dissolve, quindi gli servono materiali suoi. Va verso fuori con tutto quello che contiene, nella direzione della voce.
+        b.material = (b.material as Material[]).map(m => Object.assign(m.clone(), { transparent: true }));
+        b.userData.stacca = true;
+        if (chiave === via) giro = ((a[0] + a[1]) / 2) * GIRO;
+      }
+      this.uscenti.push(b);
+    }
+    // Nella stessa cartella il puntatore è ancora sullo stesso blocco.
+    this.sopra = (radice.chiave === this.radice!.chiave && pezzi.find(x => x.nodo.chiave === this.sopra?.chiave)?.nodo) || null;
+    this.strati = strati;
+    this.radice = radice;
+    this.accendi();
+    luce[2].copy(this.bagliore.position);
+    luce[3] = this.bagliore.intensity;
+    this.partenza = null;
+    this.moto = { inizio: null, giro, luce, durata: via === null ? 520 : 620, attesa: via === null ? 0 : 0.3 };
+    this.tocchi.segna?.(null);
+    this.tocchi.stacca?.(via !== null);
+    this.chiedi();
+    return true;
+  }
+
+  /** Un fotogramma del passaggio. */
+  private passo(moto: Moto, ora: number) {
+    moto.inizio ??= ora;
+    const t = lim((ora - moto.inizio) / moto.durata);
+    const k = APRE(lim((t - moto.attesa) / (1 - moto.attesa)));
+    for (const b of [...this.blocchi, ...this.uscenti]) {
+      const u = b.userData;
+      if (u.stacca) {
+        this.stacca(b, t, moto.giro);
+        continue;
+      }
+      const [da, a] = u.tragitto!;
+      if (k > 0.5 && u.poi !== undefined) {
+        u.tono = u.poi;
+        u.poi = undefined;
+        piega(b.geometry, a, true);
+      }
+      u.forma = da.map((x, i) => tra(x, a[i]!, k)) as Forma;
+      b.visible = piega(b.geometry, u.forma, false);
+      u.alzato *= 0.7;
+      b.position.z = pieno(b) ? u.alzato : -0.03;
+      if (pieno(b)) this.vesti(b);
+    }
+    const [da, forzaDa, a, forzaA] = moto.luce;
+    this.bagliore.position.lerpVectors(da, a, k);
+    this.bagliore.intensity = tra(forzaDa, forzaA, k);
+    if (t < 1) return;
+    this.fermo();
+    // I blocchi che si sono mossi vanno rimisurati, se no il puntatore li cerca dov'erano.
+    for (const b of this.blocchi) b.geometry.boundingSphere = b.geometry.boundingBox = null;
+    const { coda } = this;
+    this.coda = null;
+    if (coda) this.pausa = window.setTimeout(coda, 140);
+    else this.scrivi();
+  }
+
+  private fermo() {
+    this.moto = null;
+    this.svuota(this.uscenti);
+    this.tocchi.stacca?.(false);
+  }
+
+  /** La voce tolta: prima si alza dal disco, poi scivola fuori e si dissolve. */
+  private stacca(b: Blocco, t: number, giro: number) {
+    const via = APRE(lim((t - 0.24) / 0.6)) * 0.42;
+    b.position.set(Math.sin(giro) * via, Math.cos(giro) * via, 0.1 * ESCE(lim(t / 0.34)));
+    const vede = 1 - lim((t - 0.34) / 0.44);
+    b.visible = vede > 0;
+    b.castShadow = vede > 0.6;
+    for (const m of b.material as Material[]) m.opacity = vede;
+  }
+
+  /** Dove sta il blocco indicato, per la sua etichetta. Verso l'esterno: al centro può esserci il suo nome. */
+  private segna() {
+    const b = this.sopra && this.blocchi.filter(pieno).find(b => b.visible && tocca(b.userData.nodo, this.sopra));
+    if (!b || this.lettura) return this.tocchi.segna?.(null);
+    const [inizio, fine, r0, r1, h] = b.userData.forma;
+    this.tocchi.segna?.(this.sopra, ...this.punto(tra(r0, r1, 0.82), ((inizio + fine) / 2) * GIRO, h + b.userData.alzato));
+  }
+
+  /** Una veduta che non continua quella di prima: i blocchi vecchi scendono, i nuovi salgono. */
+  private ricomincia(radice: Nodo, intero: number) {
+    this.fermo();
     this.radice = radice;
     this.sopra = null;
     this.lettura = null;
@@ -294,7 +454,8 @@ export class Disco3D implements Disegno {
     this.uscenti = this.blocchi;
     this.blocchi = [];
     this.piastra();
-    for (const p of pezzi) this.metti(p, this.raggio(p.livello + 1));
+    const nomi = chiavi(pezzi);
+    pezzi.forEach((p, i) => this.metti(p, formaDi(p, strati), nomi[i]!));
     this.accendi();
     if (calmo()) {
       this.svuota(this.uscenti);
@@ -306,6 +467,9 @@ export class Disco3D implements Disegno {
 
   leggi(letti: Nodo, usati: number, intero: number) {
     if (!this.lettura) {
+      this.coda = null;
+      clearTimeout(this.pausa);
+      this.fermo();
       this.strati = 2.3;
       this.sopra = null;
       this.sbianca();
@@ -328,32 +492,32 @@ export class Disco3D implements Disegno {
       const quota = calmo() || Math.abs(meta - prima) < 0.0005 ? meta : prima + (meta - prima) * 0.2;
       ora.set(nodo.nome, quota);
       muove ||= quota !== meta;
-      this.metti({ nodo, da, quota, livello: 1, tono: i % 2 }, this.raggio(3));
+      const p = { nodo, da, quota, livello: 1, tono: i % 2 };
+      const [inizio, fine, r0, , h] = formaDi(p, this.strati);
+      this.metti(p, [inizio, fine, r0, this.raggio(3), h], nodo.chiave);
       da += quota;
     });
     // Quello che manca è ancora intero, e più basso: la pietra si alza dove Orbita ha letto.
-    if (usati > da) this.aggiungi(settore(da * GIRO, usati * GIRO, this.raggio(1), this.raggio(3), this.altezza(2)), this.m.toni[3]!, this.m.base);
+    if (usati > da) this.aggiungi([da, usati, this.raggio(1), this.raggio(3), altezza(2)], this.m.toni[3]!, this.m.base, 'da leggere');
     return muove;
   }
 
   /** La piastra sotto è il disco intero: dove non c'è pietra, c'è spazio libero. */
   private piastra() {
-    const p = this.aggiungi(settore(0, GIRO - 0.0001, this.raggio(1) - 0.012, this.raggio(2) + 0.004, 0.022), this.m.base, this.m.base);
+    const p = this.aggiungi(sottoTutto(this.strati), this.m.base, this.m.base, PIASTRA);
     if (p) p.position.z = -0.03;
   }
 
-  private metti(p: Pezzo, fuori: number) {
-    // Lo spazio non spiegato è una lastra sottile e rigata: si riconosce anche senza vedere i colori.
-    const alto = this.altezza(p.livello) * (p.nodo.ignoto ? 0.4 : 1);
-    const b = this.aggiungi(settore(p.da * GIRO, (p.da + p.quota) * GIRO, this.raggio(p.livello), fuori, alto), this.m.bordo, this.m.bordo);
+  private metti(p: Pezzo, forma: Forma, chiave: string) {
+    const b = this.aggiungi(forma, this.m.bordo, this.m.bordo, chiave);
     if (!b) return;
-    b.userData = { ...p, alzato: 0 };
+    Object.assign(b.userData, p);
     if (pieno(b)) this.vesti(b);
   }
 
   /** Vero mentre i blocchi si stanno muovendo. */
   get inMovimento() {
-    return this.partenza !== null;
+    return this.partenza !== null || this.moto !== null;
   }
 
   evidenzia(n: Nodo | null) {
@@ -366,12 +530,20 @@ export class Disco3D implements Disegno {
     return tocca(nodo, this.sopra) || tocca(nodo, this.scelto);
   }
 
-  private aggiungi(g: ReturnType<typeof settore>, faccia: Material, bordo: Material) {
+  private aggiungi(forma: Forma, faccia: Material, bordo: Material, chiave: string) {
+    const [inizio, fine, r0, r1, h] = forma;
+    const g = settore(inizio * GIRO, fine * GIRO, r0, r1, h);
     if (!g) return null;
+    const b = this.blocco(g, faccia, bordo, { alzato: 0, chiave, forma });
+    this.blocchi.push(b);
+    return b;
+  }
+
+  private blocco(g: BufferGeometry, faccia: Material, bordo: Material, dati: Dati) {
     const b = new Mesh(g, [faccia, bordo]) as unknown as Blocco;
+    b.userData = dati;
     b.castShadow = b.receiveShadow = true;
     this.gruppo.add(b);
-    this.blocchi.push(b);
     return b;
   }
 
@@ -379,6 +551,7 @@ export class Disco3D implements Disegno {
     for (const b of quali) {
       this.gruppo.remove(b);
       b.geometry.dispose();
+      if (b.userData.stacca) for (const m of b.material as Material[]) m.dispose();
     }
     quali.length = 0;
   }
@@ -401,7 +574,7 @@ export class Disco3D implements Disegno {
     const { da, quota, livello } = b.userData;
     const a = (da + quota / 2) * GIRO;
     const r = (this.raggio(livello) + this.raggio(livello + 1)) / 2;
-    this.bagliore.position.set(r * Math.sin(a), r * Math.cos(a), this.altezza(livello) + 0.14);
+    this.bagliore.position.set(r * Math.sin(a), r * Math.cos(a), altezza(livello) + 0.14);
   }
 
   private chiedi() {
@@ -414,6 +587,12 @@ export class Disco3D implements Disegno {
 
   private fotogramma(t: number) {
     if (!this.largo || !this.radice || !this.tela.isConnected) return;
+    if (this.moto) {
+      this.passo(this.moto, t);
+      this.disegnatore.render(this.scena, this.camera);
+      if (this.moto) this.chiedi();
+      return;
+    }
     // Il tempo del fotogramma può essere precedente a quello di partenza: mai andare sotto zero.
     const passati = this.partenza === null ? Infinity : Math.max(0, t - this.partenza);
     let ancora = this.lettura ? this.taglia(this.lettura) : false;
@@ -442,13 +621,14 @@ export class Disco3D implements Disegno {
       this.scrivi();
     }
     this.disegnatore.render(this.scena, this.camera);
+    this.segna();
     if (!this.disegnata) performance.mark('Mappa: prima immagine');
     this.disegnata = true;
     if (ancora) this.chiedi();
   }
 
   private sotto(e: MouseEvent): Nodo | null {
-    if (!this.largo || this.lettura) return null;
+    if (!this.largo || this.lettura || this.moto) return null;
     const q = this.tela.getBoundingClientRect();
     this.raggi.setFromCamera(new Vector2(((e.clientX - q.left) / this.largo) * 2 - 1, 1 - ((e.clientY - q.top) / this.alto) * 2), this.camera);
     const [colpito] = this.raggi.intersectObjects(this.blocchi.filter(pieno), false);
@@ -477,7 +657,7 @@ export class Disco3D implements Disegno {
       const modi = [[nodo.nome], ...parole.slice(1).map((_, i) => [parole.slice(0, i + 1).join(' '), parole.slice(i + 1).join(' ')]).sort((x, y) => lungo(x) - lungo(y))];
       for (const righe of modi) {
         const [mezzo, meta] = [lungo(righe) / 2 + 4, righe.length * 8 - 1];
-        const posto = POSTI.map(([k, t]) => this.punto(this.raggio(1) + (this.raggio(2) - this.raggio(1)) * t, (da + quota * k) * GIRO, this.altezza(1)))
+        const posto = POSTI.map(([k, t]) => this.punto(tra(this.raggio(1), this.raggio(2), t), (da + quota * k) * GIRO, altezza(1)))
           .find(([x, y]) => CONTORNO.every(([i, j]) => this.dentro(x + i * mezzo, y + j * meta, b.userData)));
         if (!posto) continue;
         const s = document.createElement('span');
@@ -497,13 +677,16 @@ export class Disco3D implements Disegno {
   private dentro(x: number, y: number, { da, quota, livello }: Pezzo) {
     const o = this.camera.position;
     const v = new Vector3((x / this.largo) * 2 - 1, 1 - (y / this.alto) * 2, 0.5).unproject(this.camera).sub(o);
-    const k = (this.altezza(livello) - o.z) / v.z;
+    const k = (altezza(livello) - o.z) / v.z;
     const [px, py] = [o.x + v.x * k, o.y + v.y * k];
     const r = Math.hypot(px, py);
     const giro = (Math.atan2(px, py) / GIRO + 1) % 1;
     return r > this.raggio(livello) + 0.01 && r < this.raggio(livello + 1) - 0.01 && giro > da && giro < da + quota;
   }
 }
+
+/** La piastra: gira quasi tutto intorno, e sporge appena dal primo anello. */
+const sottoTutto = (strati: number): Forma => [0, 1 - 0.00002, raggio(1, strati) - 0.012, raggio(2, strati) + 0.004, 0.022];
 
 /** Righe inclinate, le stesse di «Non spiegato» nell'elenco e nel conto. */
 function righe() {

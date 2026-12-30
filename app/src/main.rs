@@ -271,16 +271,16 @@ async fn analizza_disco(app: AppHandle, canale: Channel<Avanzamento>) -> Result<
     .await
 }
 
-/// Il contenuto di una voce. Riceve un numero, mai un percorso.
+/// Il contenuto di una voce. Riceve un numero, mai un percorso, e l'analisi a cui quel numero appartiene.
 #[tauri::command]
-async fn ramo(app: AppHandle, id: u32, strati: u32) -> Result<Ramo, String> {
-    in_disparte(move || app.state::<Analista>().ramo(id, strati).ok_or_else(|| "Questa voce non c'è più.".into())).await
+async fn ramo(app: AppHandle, analisi: i64, id: u32, strati: u32) -> Result<Ramo, String> {
+    in_disparte(move || app.state::<Analista>().ramo(analisi, id, strati).ok_or_else(|| "Questa voce non c'è più.".into())).await
 }
 
 /// Dove si trova una voce, da mostrare a chi usa il computer.
 #[tauri::command]
-fn via(a: State<'_, Analista>, id: u32) -> Option<String> {
-    a.vista()?.via(id)
+fn via(a: State<'_, Analista>, analisi: i64, id: u32) -> Option<String> {
+    a.via(analisi, id)
 }
 
 /// Cosa si può togliere, secondo l'ultima analisi. Vuoto se non ce n'è una.

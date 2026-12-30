@@ -8,17 +8,17 @@ import { seSiToglie } from '../pulizia/testi';
 import { type Riga, Righe } from './Righe';
 import { contiene, data, lettura, nomeVisibile, nonSpiegato, quanti } from './testi';
 
-type Props = { voce: motore.VoceVista; analisi: motore.Analisi; sistema: string; stretta?: boolean; /** Cosa ne dice la pulizia, se si può togliere. */ pulizia?: Voce };
+type Props = { voce: motore.VoceVista; /** Quando è stata fatta l'analisi che ha dato il numero a questa voce. */ di: number; analisi: motore.Analisi; sistema: string; stretta?: boolean; /** Cosa ne dice la pulizia, se si può togliere. */ pulizia?: Voce };
 
 /** Tutto quello che si sa di una voce. `stretta`: ogni nome sta sopra il suo valore. */
-export function Scheda({ voce: v, analisi, sistema, stretta, pulizia }: Props) {
+export function Scheda({ voce: v, di, analisi, sistema, stretta, pulizia }: Props) {
   const [via, setVia] = useState<string | null>(null);
   useEffect(() => {
     let vale = true;
     setVia(null);
-    if (v.id != null) motore.via(v.id).then(x => vale && setVia(x), () => {});
+    if (v.id != null) motore.via(di, v.id).then(x => vale && setVia(x), () => {});
     return () => void (vale = false);
-  }, [v.id]);
+  }, [di, v.id]);
 
   if (v.genere === 'non-spiegato') return <p className="text-tenue">{nonSpiegato(analisi, sistema)}</p>;
   if (v.genere === 'volume') return <p className="text-tenue">Una parte del disco che {sistema === 'macos' ? 'macOS' : 'il sistema'} usa da solo. Orbita ne conosce il peso, non il contenuto.</p>;

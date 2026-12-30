@@ -1,25 +1,26 @@
 import type { Ramo } from '../motore';
 
 /** Cosa fare quando il ramo arriva: dove mettere il fuoco della tastiera (una voce o la prima) e quale voce scegliere. */
-export type Poi = { fuoco?: number | 'prima'; scegli?: number };
+export type Poi = { fuoco?: number | 'prima'; scegli?: number; /** È la cartella che si stava già guardando, letta di nuovo: la scelta e il fuoco restano. */ segue?: boolean; /** La voce appena eliminata, che da qui si vede andare via. */ via?: number };
 
 /**
  * Chiede al motore una cartella alla volta. Un ramo serve sia alla mappa sia all'elenco: due clic sulla stessa cartella
- * sono una richiesta sola, e la risposta a una richiesta superata non vale più.
+ * sono una richiesta sola, e la risposta a una richiesta superata non vale più. I numeri valgono per un'analisi sola.
  */
-export function aperture(chiedi: (id: number) => Promise<Ramo>, arriva: (r: Ramo, poi: Poi) => void, guasto: (e: string) => void) {
-  let attesa: number | null = null;
+export function aperture<R extends Ramo>(chiedi: (analisi: number, id: number) => Promise<R>, arriva: (r: R, poi: Poi) => void, guasto: (e: string) => void) {
+  let attesa: string | null = null;
   let ultima = 0;
-  return (id: number, poi: Poi = {}) => {
-    if (id === attesa) return;
-    attesa = id;
+  return (analisi: number, id: number, poi: Poi = {}) => {
+    const questa = `${analisi} ${id}`;
+    if (questa === attesa) return;
+    attesa = questa;
     const mia = ++ultima;
     const mentre = (fai: () => void) => {
       if (mia !== ultima) return;
       attesa = null;
       fai();
     };
-    chiedi(id).then(r => mentre(() => arriva(r, poi)), e => mentre(() => guasto(String(e))));
+    chiedi(analisi, id).then(r => mentre(() => arriva(r, poi)), e => mentre(() => guasto(String(e))));
   };
 }
 

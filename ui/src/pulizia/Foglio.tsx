@@ -26,15 +26,19 @@ type Props = {
   avvio: Avvio;
   /** Come dare il permesso, dove il sistema ne ha uno da dare. */
   permesso: (() => void) | null;
-  /** `toccato`: qualcosa si è mosso, e l'ultima analisi non è più giusta. */
-  chiudi: (toccato: boolean) => void;
+  /** `toccato`: qualcosa si è mosso, e l'ultima analisi non è più giusta. `fine`: dove è finita la voce del tasto «Elimina», se non è più al suo posto. */
+  chiudi: (toccato: boolean, fine: Fine) => void;
 };
+export type Fine = 'cestino' | 'svuotata' | null;
+/** Dov'è una voce dopo averci provato. Se non si sa, resta com'era: lo dirà la prossima lettura del disco. */
+const dove = (prima: Fine, resta: motore.Resta | null | undefined, riuscita: Fine): Fine => (resta === undefined ? prima : resta === null ? riuscita : resta === 'svuotato' ? 'svuotata' : prima);
 
 /** Un foglio solo, dalla domanda al riepilogo. Mentre si lavora non si chiude: si può solo interrompere, e la voce in corso si finisce. */
 export function Foglio({ avvio, permesso, chiudi }: Props) {
   const foglio = useRef<HTMLDialogElement>(null);
   const no = useRef<HTMLButtonElement>(null);
   const toccato = useRef(false);
+  const fine = useRef<Fine>(null);
   /** Da quando si vedono i pulsanti di adesso. */
   const visti = useRef(0);
   const [p, setPasso] = useState<Passo>(() => (avvio.fa === 'elimina' ? { passo: 'chiedo', ...avvio, prima: null } : { passo: 'preparo' }));
@@ -70,16 +74,19 @@ export function Foglio({ avvio, permesso, chiudi }: Props) {
   const sposta = ({ piano, voci }: motore.Anteprima) =>
     lavora(guardata ? 'cestina' : 'sposta', conNome(voci, nomi), a => motore.esegui(piano, a), fatte => {
       tocca(fatte.voci);
+      if (guardata && fatte.voci[0] && !fatte.voci[0].salto) fine.current = 'cestino';
       return { passo: 'spostati', fatte };
     }, { titolo: guardata ? 'L’eliminazione non è riuscita' : 'Lo spostamento non è riuscito', riprova: guarda });
   const rimetti = (operazione: number, voci: Cosa[]) =>
     void lavora('rimetti', voci, a => motore.rimetti(operazione, a), tornate => {
       tocca(tornate.voci);
+      fine.current = dove(fine.current, tornate.voci[0]?.resta, null);
       return { passo: 'rimessi', tornate };
     }, { titolo: 'Orbita non è riuscita a rimettere a posto', riprova: () => rimetti(operazione, voci) });
   const elimina = (chiesto: Extract<Passo, { passo: 'chiedo' }>) =>
     lavora('elimina', chiesto.voci, a => motore.elimina(chiesto.operazione, a), async tornate => {
       tocca(tornate.voci);
+      fine.current = dove(fine.current, tornate.voci[0]?.resta, 'svuotata');
       return { passo: 'eliminati', tornate, ora: await motore.situazione().catch(() => null) };
     }, { titolo: 'L’eliminazione non è riuscita', riprova: () => setPasso(chiesto) });
 
@@ -106,7 +113,7 @@ export function Foglio({ avvio, permesso, chiudi }: Props) {
       return ferma();
     }
     if (p.passo === 'preparo') void motore.annulla();
-    chiudi(toccato.current);
+    chiudi(toccato.current, fine.current);
   };
 
   const [dentro, tasti] = ((): [ReactNode, ReactNode] => {

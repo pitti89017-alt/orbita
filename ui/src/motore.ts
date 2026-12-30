@@ -213,7 +213,8 @@ export const pronta = () => {
   return invoke<Pronta>('pronta', { passi: [['Pagina aperta', performance.timeOrigin], ...segnati([['Primo disegno', adesso]])] });
 };
 export const situazione = () => invoke<Situazione>('situazione');
-export const ramo = (id: number, strati: number) => invoke<Ramo>('ramo', { id, strati });
+/** `analisi` è quando è stata fatta: se intanto ce n'è una più nuova la risposta è un errore, mai un'altra cartella. */
+export const ramo = (analisi: number, id: number, strati: number) => invoke<Ramo>('ramo', { analisi, id, strati });
 export const pulizia = () => invoke<Pulizia | null>('pulizia');
 /** Perché questa voce non si può eliminare, o `null` se si può. Subito: cosa contiene lo guarda l'anteprima. */
 export const eliminabile = (analisi: number, id: number) => invoke<Salto | null>('eliminabile', { analisi, id });
@@ -230,7 +231,7 @@ export const usaStrumento = (lettura: number, riga: number) => invoke<Andata>('u
 /** `chiarisci`: prima chiede com'è finito quello che era rimasto a metà, e può metterci. */
 export const storiaStrumenti = (chiarisci: boolean) => invoke<StoriaStrumenti>('storia_strumenti', { chiarisci });
 export const apriBackup = () => invoke<void>('apri_backup');
-export const via = (id: number) => invoke<string | null>('via', { id });
+export const via = (analisi: number, id: number) => invoke<string | null>('via', { analisi, id });
 export const computer = () => invoke<Computer>('computer');
 export const consumi = () => invoke<Consumi>('consumi');
 export const pausa = (si: boolean) => invoke<void>('pausa', { si });

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Ramo } from '../motore';
-import { aperture, clicRipetuto, ritrova } from './aperture';
+import { aperture, clicRipetuto, type Poi, ritrova } from './aperture';
 import { voce } from './finti';
 
 const ramo = (id: number): Ramo => ({ strada: [], nodo: voce({ id }) });
@@ -8,12 +8,12 @@ function banco() {
   const chieste: number[] = [], arrivati: [number | null, unknown][] = [], guasti: string[] = [];
   const attese = new Map<number, { si: (r: Ramo) => void; no: (e: unknown) => void }>();
   const apri = aperture(
-    id => (chieste.push(id), new Promise<Ramo>((si, no) => attese.set(id, { si, no }))),
+    (_, id) => (chieste.push(id), new Promise<Ramo>((si, no) => attese.set(id, { si, no }))),
     (r, poi) => arrivati.push([r.nodo.id, poi]),
     e => guasti.push(e),
   );
   const giro = () => new Promise(r => setTimeout(r));
-  return { chieste, arrivati, guasti, apri, risponde: async (id: number) => (attese.get(id)!.si(ramo(id)), giro()), rifiuta: async (id: number, e: unknown) => (attese.get(id)!.no(e), giro()) };
+  return { chieste, arrivati, guasti, apri: (id: number, poi?: Poi) => apri(1, id, poi), dopo: (id: number) => apri(2, id), risponde: async (id: number) => (attese.get(id)!.si(ramo(id)), giro()), rifiuta: async (id: number, e: unknown) => (attese.get(id)!.no(e), giro()) };
 }
 
 test('lo_zoom_chiede_il_ramo_una_volta_sola', async () => {
@@ -25,6 +25,13 @@ test('lo_zoom_chiede_il_ramo_una_volta_sola', async () => {
   expect(b.arrivati).toEqual([[7, { fuoco: 'prima' }]]);
   // Finita la prima, la stessa cartella si può richiedere: dopo una nuova analisi i numeri sono altri.
   b.apri(7);
+  expect(b.chieste).toEqual([7, 7]);
+});
+
+test('lo stesso numero in un’altra analisi è un’altra cartella', async () => {
+  const b = banco();
+  b.apri(7);
+  b.dopo(7);
   expect(b.chieste).toEqual([7, 7]);
 });
 

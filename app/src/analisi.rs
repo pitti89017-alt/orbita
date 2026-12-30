@@ -182,8 +182,17 @@ impl Analista {
         apri(&self.dentro).vista.clone()
     }
 
-    pub fn ramo(&self, id: u32, strati: u32) -> Option<Ramo> {
-        self.vista()?.ramo(id, strati)
+    /// L'analisi fatta in quel momento, se è ancora l'ultima: i numeri delle voci valgono solo per lei.
+    fn vista_di(&self, analisi: i64) -> Option<Arc<Vista>> {
+        self.vista().filter(|v| v.analisi().quando == analisi)
+    }
+
+    pub fn ramo(&self, analisi: i64, id: u32, strati: u32) -> Option<Ramo> {
+        self.vista_di(analisi)?.ramo(id, strati)
+    }
+
+    pub fn via(&self, analisi: i64, id: u32) -> Option<String> {
+        self.vista_di(analisi)?.via(id)
     }
 }
 
@@ -293,10 +302,24 @@ mod prove {
         let c = Controllo::default();
         assert_eq!(fai(&a, &Finto { pesa: 99.into(), annulla: Some(&c) }, &c), None);
         assert_eq!(situazione(&a).analisi.as_ref(), Some(&prima));
-        assert_eq!(a.ramo(prima.radice, 1).unwrap().nodo.peso, 600 * MB);
+        assert_eq!(a.ramo(prima.quando, prima.radice, 1).unwrap().nodo.peso, 600 * MB);
         // Anche dopo aver chiuso e riaperto.
         let riaperta = Analista::nuovo(d.path().join("dati/analisi.db"));
         assert_eq!(situazione(&riaperta).analisi, Some(prima));
+    }
+
+    /// Dopo un'eliminazione il disco si rilegge mentre la mappa resta aperta: un clic partito prima e arrivato dopo non deve aprire un'altra cartella.
+    #[test]
+    fn i_numeri_di_un_altra_analisi_non_aprono_niente() {
+        let d = tempfile::tempdir().unwrap();
+        let a = Analista::nuovo(d.path().join("analisi.db"));
+        situazione(&a);
+        let fatta = fai(&a, &Finto { pesa: 3.into(), annulla: None }, &Controllo::default()).unwrap();
+        let dentro = a.ramo(fatta.quando, fatta.radice, 5).unwrap().nodo.figli[0].id.unwrap();
+        assert!(a.ramo(fatta.quando, dentro, 1).is_some());
+        assert!(a.ramo(fatta.quando - 1, dentro, 1).is_none());
+        let prima = a.via(fatta.quando - 1, dentro);
+        assert_eq!(prima, None);
     }
 
     #[test]
@@ -330,12 +353,12 @@ mod prove {
         let a = Analista::nuovo(d.path().join("analisi.db"));
         situazione(&a);
         let fatta = fai(&a, &Finto { pesa: 3.into(), annulla: None }, &Controllo::default()).unwrap();
-        let prima = format!("{:?}", a.ramo(fatta.radice, 5));
+        let prima = format!("{:?}", a.ramo(fatta.quando, fatta.radice, 5));
         a.riposa();
         assert!(a.vista().is_none());
         // Quando la finestra torna, tutto è come prima, numeri delle voci compresi.
         assert_eq!(situazione(&a).analisi, Some(fatta.clone()));
-        assert_eq!(format!("{:?}", a.ramo(fatta.radice, 5)), prima);
+        assert_eq!(format!("{:?}", a.ramo(fatta.quando, fatta.radice, 5)), prima);
     }
 
     #[test]

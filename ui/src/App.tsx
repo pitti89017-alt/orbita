@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Aggiornamenti } from './aggiornamenti/Aggiornamenti';
 import { useAnalisi } from './disco/analisi';
 import { Disco } from './disco/Disco';
@@ -50,7 +50,9 @@ export function App() {
     void rileggi();
     void analizza();
   }, [rileggi, analizza]);
-  const inCorso = !!stato.corsa;
+  // Dopo un'eliminazione dalla mappa il disco si rilegge mentre la si guarda. Le altre pagine aspettano i numeri nuovi, come per ogni analisi.
+  const inCorso = !!stato.corsa || stato.rilegge;
+  const altrove = useMemo(() => (stato.rilegge ? { ...stato, corsa: { avanza: null, pausa: false } } : stato), [stato]);
   useEffect(() => {
     // Intanto la pagina cambia sotto le dita: se il pulsante che aveva il fuoco non c'è più, si riparte dal titolo.
     if (mossi.current && document.activeElement === document.body) document.querySelector<HTMLElement>('main h1')?.focus();
@@ -74,10 +76,10 @@ export function App() {
     <div className="grid h-full grid-cols-[186px_minmax(0,1fr)] max-[999px]:grid-cols-[62px_minmax(0,1fr)]">
       <nav aria-label="Sezioni" className="flex min-w-0 flex-col px-2.5 pt-3 pb-[18px]">
         <Sezione nome="Disco" icona="disco" piena="discoPieno" qui={pagina === 'disco'} vai={() => setPagina('disco')} />
-        <Sezione nome="Pulizia" icona="pulizia" piena="puliziaPiena" qui={pagina === 'pulizia'} vai={() => setPagina('pulizia')} accanto={!stato.corsa && pulizia.conviene ? peso(pulizia.conviene) : ''} cosa="da togliere" luce />
+        <Sezione nome="Pulizia" icona="pulizia" piena="puliziaPiena" qui={pagina === 'pulizia'} vai={() => setPagina('pulizia')} accanto={!inCorso && pulizia.conviene ? peso(pulizia.conviene) : ''} cosa="da togliere" luce />
         <Sezione nome="File grandi" icona="grandi" piena="grandiPieno" qui={pagina === 'grandi'} vai={() => setPagina('grandi')} />
         <Sezione nome="Registro" icona="registro" piena="registroPieno" qui={pagina === 'registro'} vai={() => setPagina('registro')} accanto={registro.nelCestino ? peso(registro.nelCestino) : ''} cosa="nel Cestino" />
-        <Sezione nome="Prove tecniche" icona="prove" piena="provePieno" qui={pagina === 'prove'} vai={() => setPagina('prove')} ferma={!!stato.corsa} />
+        <Sezione nome="Prove tecniche" icona="prove" piena="provePieno" qui={pagina === 'prove'} vai={() => setPagina('prove')} ferma={inCorso} />
         <div className="mt-auto px-2.5 max-[999px]:px-0">
         {s && (
           <div className="grid gap-px tabular-nums max-[999px]:sr-only">
@@ -92,9 +94,9 @@ export function App() {
         </div>
       </nav>
       <main className="corpo mt-2.5 mr-2.5 mb-2.5 flex min-h-0 min-w-0 flex-col overflow-hidden">
-        {pagina === 'disco' ? <Disco stato={stato} pulizia={pulizia} nelCestino={registro.nelCestino} prova={prova.accesa} inPulizia={porta('pulizia')} inRegistro={porta('registro')} dopo={dopo} />
-          : pagina === 'pulizia' ? <Pulizia stato={stato} pulizia={pulizia} strumenti={strumenti} prova={prova} superata={registro.superata} alDisco={porta('disco')} dopo={dopo} />
-          : pagina === 'grandi' ? <Grandi stato={stato} grandi={grandi} prova={prova} superata={registro.superata} alDisco={porta('disco')} dopo={dopo} />
+        {pagina === 'disco' ? <Disco stato={stato} pulizia={pulizia} nelCestino={registro.nelCestino} prova={prova.accesa} inPulizia={porta('pulizia')} inRegistro={porta('registro')} mosso={rileggi} />
+          : pagina === 'pulizia' ? <Pulizia stato={altrove} pulizia={pulizia} strumenti={strumenti} prova={prova} superata={registro.superata} alDisco={porta('disco')} dopo={dopo} />
+          : pagina === 'grandi' ? <Grandi stato={altrove} grandi={grandi} prova={prova} superata={registro.superata} alDisco={porta('disco')} dopo={dopo} />
           : pagina === 'registro' ? <Registro registro={registro} attrezzi={attrezzi} corsa={inCorso} prova={prova} dopo={dopo} />
           : <Suspense><Prove prima={prima} /></Suspense>}
       </main>
