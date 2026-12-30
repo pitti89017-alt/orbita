@@ -175,6 +175,17 @@ mod di_macos {
             assert_eq!(info_app(&app), None);
         }
 
+        /// Le macchine di GitHub hanno diverse app di altri: qui si vede che l'elenco le legge davvero.
+        #[test]
+        fn l_elenco_vero_non_ha_app_di_apple() {
+            let casa = PathBuf::from(std::env::var_os("HOME").unwrap());
+            let trovate = super::super::elenca(&super::super::cartelle_app(&casa), &info_app);
+            for a in &trovate {
+                println!("{} | {} | {:?} | {:?}", a.nome, a.id, firma(&a.via), ultimo_uso(&a.via));
+                assert!(!a.id.to_lowercase().starts_with("com.apple."), "{}", a.nome);
+            }
+        }
+
         #[test]
         fn di_un_app_di_sistema_si_leggono_nome_interno_e_copie() {
             let calcolatrice = Path::new("/System/Applications/Calculator.app");
