@@ -318,7 +318,7 @@ export class Scena {
     const { camera: c, largo, alto } = this;
     const stretto = largo < 800;
     const q = posa(this.ora, stretto ? 'stretto' : 'largo');
-    const spazio = stretto ? Math.min(largo, alto * 0.62) : Math.min(alto, largo * 0.62);
+    const spazio = stretto ? Math.min(largo, alto * mescola(0.5, 0.62, dolce(this.ora))) : Math.min(alto, largo * 0.62);
     const distanza = alto / (q.grande * spazio * Math.tan((c.fov * Math.PI) / 360));
     const a = ((q.alta - this.occhio.y * 2.2) * Math.PI) / 180;
     c.aspect = largo / alto;
@@ -334,7 +334,8 @@ export class Scena {
 
   private etichette() {
     for (const { el, dove, da, a } of this.scritte) {
-      const quanto = acceso(this.ora, da, a);
+      // Sul telefono il totale nel foro si scontra con i nomi dei blocchi: arriva quando i nomi se ne vanno.
+      const quanto = acceso(this.ora, this.largo < 800 && el.classList.contains('foro') ? 3 : da, a);
       el.style.opacity = String(quanto);
       if (!quanto) continue;
       const v = dove().applyMatrix4(this.disco.matrixWorld).project(this.camera);
