@@ -2205,6 +2205,7 @@ dependencies = [
 name = "orbita-platform"
 version = "0.0.2"
 dependencies = [
+ "serde_json",
  "tempfile",
 ]
 

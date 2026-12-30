@@ -5,6 +5,7 @@ mod cestino;
 pub mod comando;
 mod data;
 mod disco;
+pub mod docker;
 mod identita;
 pub mod strumento;
 

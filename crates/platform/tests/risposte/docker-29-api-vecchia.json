@@ -1,0 +1,252 @@
+{
+  "LayersSize": 97345706,
+  "Images": [
+    {
+      "Containers": 0,
+      "Created": 1798641159,
+      "Id": "sha256:3a8e4a8b1b394c22349ac481582f3bdf986bd85c742828a127ff71503e82c444",
+      "ParentId": "",
+      "Descriptor": {
+        "mediaType": "application/vnd.oci.image.index.v1+json",
+        "digest": "sha256:3a8e4a8b1b394c22349ac481582f3bdf986bd85c742828a127ff71503e82c444",
+        "size": 855
+      },
+      "RepoDigests": [
+        "orfana@sha256:3a8e4a8b1b394c22349ac481582f3bdf986bd85c742828a127ff71503e82c444"
+      ],
+      "RepoTags": [
+        "orfana:latest"
+      ],
+      "SharedSize": 2,
+      "Size": 24016788
+    },
+    {
+      "Containers": 0,
+      "Created": 1798641158,
+      "Id": "sha256:e608eb81e6862fd27bff0b2fd7b93a28aa846e6e2fb8340403d34456ed66fbc5",
+      "ParentId": "",
+      "Descriptor": {
+        "mediaType": "application/vnd.oci.image.index.v1+json",
+        "digest": "sha256:e608eb81e6862fd27bff0b2fd7b93a28aa846e6e2fb8340403d34456ed66fbc5",
+        "size": 855
+      },
+      "RepoDigests": [
+        "sola@sha256:e608eb81e6862fd27bff0b2fd7b93a28aa846e6e2fb8340403d34456ed66fbc5"
+      ],
+      "RepoTags": [
+        "sola:latest"
+      ],
+      "SharedSize": 2,
+      "Size": 24016782
+    },
+    {
+      "Containers": 0,
+      "Created": 1798641061,
+      "Id": "sha256:883bc819d52196c8a54051e650b285a0091cc4301c67d1c4d8daba8b6ab04855",
+      "ParentId": "",
+      "Descriptor": {
+        "mediaType": "application/vnd.oci.image.index.v1+json",
+        "digest": "sha256:883bc819d52196c8a54051e650b285a0091cc4301c67d1c4d8daba8b6ab04855",
+        "size": 855
+      },
+      "RepoDigests": [
+        "mia@sha256:883bc819d52196c8a54051e650b285a0091cc4301c67d1c4d8daba8b6ab04855"
+      ],
+      "RepoTags": [
+        "mia:due",
+        "mia:latest"
+      ],
+      "SharedSize": 2,
+      "Size": 24016772
+    },
+    {
+      "Containers": 1,
+      "Created": 1797383628,
+      "Id": "sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e",
+      "ParentId": "",
+      "Descriptor": {
+        "mediaType": "application/vnd.oci.image.index.v1+json",
+        "digest": "sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e",
+        "size": 9218
+      },
+      "RepoDigests": [
+        "alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e"
+      ],
+      "RepoTags": [
+        "alpine:3"
+      ],
+      "SharedSize": 0,
+      "Size": 13092048
+    },
+    {
+      "Containers": 0,
+      "Created": 1776383606,
+      "Id": "sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc",
+      "ParentId": "",
+      "Descriptor": {
+        "mediaType": "application/vnd.oci.image.index.v1+json",
+        "digest": "sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc",
+        "size": 9226
+      },
+      "RepoDigests": [
+        "alpine@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc"
+      ],
+      "RepoTags": [
+        "alpine:3.20"
+      ],
+      "SharedSize": 0,
+      "Size": 12182311
+    }
+  ],
+  "Containers": [
+    {
+      "Id": "1dae7590a428db18959b864b2d4d6923a60ddb84e98ee28fe7ee3848aef57270",
+      "Names": [
+        "/fermo"
+      ],
+      "Image": "alpine:3",
+      "ImageID": "sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e",
+      "Command": "true",
+      "Created": 1798641100,
+      "Ports": [],
+      "SizeRw": 4096,
+      "SizeRootFs": 9146368,
+      "Labels": {},
+      "State": "created",
+      "Status": "Created",
+      "HostConfig": {
+        "NetworkMode": "bridge"
+      },
+      "Health": {
+        "Status": "none",
+        "FailingStreak": 0
+      },
+      "Mounts": []
+    }
+  ],
+  "Volumes": [
+    {
+      "CreatedAt": "2026-12-30T14:31:03Z",
+      "Driver": "local",
+      "Labels": null,
+      "Mountpoint": "/var/lib/docker/volumes/dati/_data",
+      "Name": "dati",
+      "Options": null,
+      "Scope": "local",
+      "UsageData": {
+        "RefCount": 0,
+        "Size": 0
+      }
+    }
+  ],
+  "BuildCache": [
+    {
+      "ID": "0ca1sycvhpyh6jl89z7bsvalx",
+      " Parents": [
+        "hap4m1g7482i0b2rs0r5glxjg"
+      ],
+      "Type": "regular",
+      "Description": "[2/2] COPY a.bin /b.bin",
+      "InUse": false,
+      "Shared": true,
+      "Size": 12006766,
+      "CreatedAt": "2026-12-30T14:32:39.902181683Z",
+      "LastUsedAt": "2026-12-30T14:32:40.264280964Z",
+      "UsageCount": 1
+    },
+    {
+      "ID": "hap4m1g7482i0b2rs0r5glxjg",
+      "Type": "regular",
+      "Description": "[1/2] COPY a.bin /a.bin",
+      "InUse": false,
+      "Shared": true,
+      "Size": 12006766,
+      "CreatedAt": "2026-12-30T14:32:39.865820788Z",
+      "LastUsedAt": "2026-12-30T14:32:40.263779153Z",
+      "UsageCount": 1
+    },
+    {
+      "ID": "yxu5ie63ba6xg19l4s45cbyh6",
+      "Type": "source.local",
+      "Description": "local source for context",
+      "InUse": false,
+      "Shared": false,
+      "Size": 6004736,
+      "CreatedAt": "2026-12-30T14:32:38.636717806Z",
+      "LastUsedAt": "2026-12-30T14:32:40.266698357Z",
+      "UsageCount": 3
+    },
+    {
+      "ID": "zpqv8km5f7qotyi4zb8odxpe8",
+      " Parents": [
+        "5g00bag14t4e8o5jiyckkqjkm"
+      ],
+      "Type": "regular",
+      "Description": "[2/2] COPY a.bin /b.bin",
+      "InUse": false,
+      "Shared": true,
+      "Size": 12006760,
+      "CreatedAt": "2026-12-30T14:31:01.291170743Z",
+      "LastUsedAt": "2026-12-30T14:31:01.623325693Z",
+      "UsageCount": 1
+    },
+    {
+      "ID": "ib4l65dars7ligkpho588l0mq",
+      " Parents": [
+        "4gudlkxymh3i7zappsp17e1md"
+      ],
+      "Type": "regular",
+      "Description": "[2/2] COPY a.bin /b.bin",
+      "InUse": false,
+      "Shared": true,
+      "Size": 12006765,
+      "CreatedAt": "2026-12-30T14:32:38.984210323Z",
+      "LastUsedAt": "2026-12-30T14:32:39.653656807Z",
+      "UsageCount": 2
+    },
+    {
+      "ID": "qbr51hnuypg86b8luyy6h3aig",
+      "Type": "source.local",
+      "Description": "local source for dockerfile",
+      "InUse": false,
+      "Shared": false,
+      "Size": 8192,
+      "CreatedAt": "2026-12-30T14:32:38.612489061Z",
+      "LastUsedAt": "2026-12-30T14:32:40.265465531Z",
+      "UsageCount": 3
+    },
+    {
+      "ID": "k49k93rbx3ssi02e59nx01ogw",
+      "Type": "source.local",
+      "Description": "local source for context",
+      "InUse": false,
+      "Shared": false,
+      "Size": 4096,
+      "CreatedAt": "2026-12-30T14:32:38.623431026Z",
+      "LastUsedAt": "2026-12-30T14:32:40.266119301Z",
+      "UsageCount": 3
+    },
+    {
+      "ID": "4gudlkxymh3i7zappsp17e1md",
+      "Type": "regular",
+      "Description": "[1/2] COPY a.bin /a.bin",
+      "InUse": false,
+      "Shared": true,
+      "Size": 12006765,
+      "CreatedAt": "2026-12-30T14:32:38.68501977Z",
+      "LastUsedAt": "2026-12-30T14:32:39.370840727Z",
+      "UsageCount": 1
+    },
+    {
+      "ID": "5g00bag14t4e8o5jiyckkqjkm",
+      "Type": "regular",
+      "Description": "[1/2] COPY a.bin /a.bin",
+      "InUse": false,
+      "Shared": true,
+      "Size": 12006760,
+      "CreatedAt": "2026-12-30T14:31:01.251201058Z",
+      "LastUsedAt": "2026-12-30T14:31:01.621985323Z",
+      "UsageCount": 1
+    }
+  ]
+}
