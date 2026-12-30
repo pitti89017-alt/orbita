@@ -137,3 +137,12 @@
 .incisa { position: absolute; translate: -50% -50%; font-size: 13px; font-weight: 500; line-height: 16px; text-align: center; white-space: pre; pointer-events: none; color: #f3f2ee; text-shadow: 0 1px 2px rgb(0 0 0 / 0.75), 0 0 8px rgb(0 0 0 / 0.55); animation: compare 0.2s; }
 
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
+
+/* Sul telefono la tabella diventa un elenco: tutte le colonne restano visibili. I role in pagina ne conservano il senso. */
+@media (max-width: 767px) {
+  .spiega, .spiega tbody { display: block; }
+  .spiega thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .spiega tr { display: grid; gap: 12px; padding-block: 24px; }
+  .spiega :is(tbody th, td) { display: block; padding: 0; }
+  .spiega td::before { content: attr(data-voce); display: block; font-size: 15px; color: var(--tenue); }
+}

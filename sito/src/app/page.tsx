@@ -73,16 +73,16 @@ export default async function Inizio() {
 
         <section className="largo pb-[clamp(88px,12vw,176px)]">
           <h2 className="titolo max-w-[17em]">Prima di togliere, sai cosa succede. <span className="piano">Sempre, scritto accanto.</span></h2>
-          <div className="mt-12 overflow-x-auto" tabIndex={0} role="region" aria-label="Esempi di quello che Orbita spiega">
-            <table className="w-full min-w-[720px] text-left align-top">
-              <thead className="text-[15px] text-tenue"><tr><th className="pb-3 font-normal">Cosa</th><th className="pb-3 font-normal">Chi l’ha creato</th><th className="pb-3 font-normal">Se lo togli</th><th className="pb-3 font-normal">Quanto è sicuro</th></tr></thead>
-              <tbody>
+          <div className="mt-12">
+            <table role="table" aria-label="Esempi di quello che Orbita spiega" className="spiega w-full text-left align-top">
+              <thead role="rowgroup" className="text-[15px] text-tenue"><tr role="row">{['Cosa', 'Chi l’ha creato', 'Se lo togli', 'Quanto è sicuro'].map((t) => <th key={t} role="columnheader" scope="col" className="pb-3 font-normal">{t}</th>)}</tr></thead>
+              <tbody role="rowgroup">
                 {VOCI.map(([cosa, chi, seTolgo, luce]) => (
-                  <tr key={cosa} className="border-t border-riga align-top">
-                    <th scope="row" className="py-6 pr-8 text-[clamp(20px,1.7vw,26px)] leading-tight font-[450] tracking-[-0.03em]">{cosa}</th>
-                    <td className="py-6 pr-8 text-tenue">{chi}</td>
-                    <td className="max-w-[25em] py-6 pr-8">{seTolgo}</td>
-                    <td className={`py-6 whitespace-nowrap ${luce === 'g' ? 'text-luce' : 'text-attento'}`}>{luce === 'g' ? 'Si ricrea da solo' : 'Da controllare'}</td>
+                  <tr key={cosa} role="row" className="border-t border-riga align-top">
+                    <th role="rowheader" scope="row" className="py-6 pr-8 text-[clamp(20px,1.7vw,26px)] leading-tight font-[450] tracking-[-0.03em]">{cosa}</th>
+                    <td role="cell" data-voce="Chi l’ha creato" className="py-6 pr-8 text-tenue">{chi}</td>
+                    <td role="cell" data-voce="Se lo togli" className="max-w-[25em] py-6 pr-8">{seTolgo}</td>
+                    <td role="cell" data-voce="Quanto è sicuro" className={`py-6 whitespace-nowrap ${luce === 'g' ? 'text-luce' : 'text-attento'}`}>{luce === 'g' ? 'Si ricrea da solo' : 'Da controllare'}</td>
                   </tr>
                 ))}
               </tbody>
