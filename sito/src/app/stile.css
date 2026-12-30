@@ -1,0 +1,148 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/geist/wght.css';
+
+/* I colori scuri dell'app (ui/src/stile.css): grafite, pietra, metallo e una sola luce. Il verde vuol dire «si può togliere». */
+:root {
+  --fondo: #121315;
+  --finestra: #08090a;
+  --alto: #1b1c1e;
+  --testo: #f0efeb;
+  --tenue: #a09f9c;
+  --riga: rgb(255 255 255 / 0.1);
+  --luce: #35c98f;
+  --liv-y: #e3ae5b;
+  --passa: rgb(255 255 255 / 0.05);
+  --scelta: rgb(255 255 255 / 0.095);
+  --asta: #55585d;
+  --foglio: #1c1d20;
+  --pietra: #6d7076;
+  --vuoto: #1e1f22;
+  --metro: #2b2c2f;
+  --filo: inset 0 1px 0 rgb(255 255 255 / 0.13), inset 0 0 0 1px rgb(255 255 255 / 0.055);
+  --bot: linear-gradient(180deg, rgb(255 255 255 / 0.15), rgb(255 255 255 / 0.065) 48%, rgb(255 255 255 / 0.09));
+  --bot-filo: inset 0 1px 0 rgb(255 255 255 / 0.24), inset 0 0 0 1px rgb(255 255 255 / 0.07), 0 1px 3px rgb(0 0 0 / 0.45);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: 'Geist Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --color-fondo: var(--fondo);
+  --color-testo: var(--testo);
+  --color-tenue: var(--tenue);
+  --color-riga: var(--riga);
+  --color-luce: var(--luce);
+  --color-attento: var(--liv-y);
+}
+
+@layer base {
+  html { scroll-padding-top: 88px; background: var(--finestra); }
+  body { background: var(--finestra); color: var(--testo); font-size: 17px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  :focus-visible { outline: 2px solid var(--testo); outline-offset: 3px; border-radius: 6px; }
+  h1, h2, h3 { font-weight: 450; text-wrap: balance; }
+  p { text-wrap: pretty; }
+  @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+}
+
+@utility largo { width: min(1320px, 100% - 2 * clamp(20px, 4vw, 56px)); margin-inline: auto; }
+@utility titolone { font-size: clamp(2.6rem, 6.1vw, 6.25rem); line-height: 0.98; letter-spacing: -0.05em; }
+@utility titolo { font-size: clamp(2.1rem, 3.9vw, 3.9rem); line-height: 1.04; letter-spacing: -0.042em; }
+@utility piano { color: var(--tenue); display: block; }
+@utility legame { text-decoration: underline; text-decoration-color: rgb(255 255 255 / 0.3); text-underline-offset: 4px; &:hover { text-decoration-color: currentColor; } }
+
+@utility bottone {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 24px;
+  border-radius: 999px;
+  background: var(--bot);
+  box-shadow: var(--bot-filo);
+  font-size: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: filter 0.15s;
+  &:hover { filter: brightness(1.18); }
+  &:active { filter: brightness(0.92); }
+  &:focus-visible { border-radius: 999px; }
+}
+@utility bottone-primo {
+  @apply bottone;
+  color: #fff;
+  background: linear-gradient(180deg, #1d7352, #114a35);
+  box-shadow: inset 0 1px 0 rgb(200 255 230 / 0.42), inset 0 -1px 0 rgb(90 225 165 / 0.26), inset 0 0 0 1px rgb(130 235 190 / 0.1), 0 1px 3px rgb(0 0 0 / 0.35);
+}
+
+/* Il racconto: il disco resta fermo dietro e i testi gli passano davanti. */
+.palco {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  overflow: hidden;
+  background: radial-gradient(70% 80% at 72% 34%, var(--alto), transparent 75%), var(--fondo);
+}
+.scena, .scena canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.scena canvas { animation: compare 0.5s; }
+.riserva { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.5s; }
+/* La foto arriva solo se il 3D tarda: di solito si vede direttamente il disco che si alza. */
+.riserva[data-qui] { opacity: 1; animation: compare 0.6s 0.9s backwards; }
+.racconto[data-pronto='si'] .riserva { display: none; }
+@keyframes compare { from { opacity: 0; } }
+
+.scritta {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  opacity: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 18px;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+  color: #f3f2ee;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.85), 0 0 10px rgb(0 0 0 / 0.7);
+  font-variant-numeric: tabular-nums;
+}
+.scritta.alta { padding-bottom: 30px; margin-top: -46px; }
+.scritta.alta::after { content: ''; position: absolute; bottom: 0; left: 50%; width: 1px; height: 24px; background: linear-gradient(var(--testo), transparent); }
+.scritta.alta > :last-child { color: var(--luce); }
+.scritta.foro { color: var(--tenue); font-weight: 400; }
+.scritta.foro > :first-child { color: var(--testo); font-size: clamp(18px, 2vw, 28px); line-height: 1.2; letter-spacing: -0.04em; }
+
+.riquadro { position: relative; min-height: 175svh; pointer-events: none; }
+.riquadro:first-child { min-height: 130svh; }
+.riquadro > div { position: sticky; top: 0; display: flex; flex-direction: column; justify-content: flex-end; min-height: 100svh; padding-block: 96px clamp(56px, 9svh, 104px); }
+.riquadro a, .riquadro p, .riquadro h1, .riquadro h2 { pointer-events: auto; }
+@media (max-width: 799px) {
+  .riquadro > div { padding-bottom: 44px; }
+  .riquadro > div::before { content: ''; position: absolute; z-index: -1; inset: 56% -20px 0; background: linear-gradient(transparent, var(--fondo) 24%); }
+  .riquadro:first-child > div::before { top: 40%; }
+}
+
+/* Su uno schermo molto basso il testo passa sopra al disco: vince il testo. */
+@media (max-height: 600px), (max-width: 799px) and (max-height: 720px) { .palco picture, .scena { opacity: 0.35; } }
+
+/* La mappa dell'app, dentro la pagina. */
+.lastra { border-radius: 20px; background: radial-gradient(90% 70% at 34% 0, var(--alto), transparent), var(--fondo); box-shadow: var(--filo); }
+.tela {
+  position: relative;
+  touch-action: pan-y;
+  & canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  &[data-piccola] .centro { display: none; }
+}
+.centro { position: absolute; left: var(--cx); top: var(--cy); translate: -50% -50%; text-align: center; pointer-events: none; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.incisa { position: absolute; translate: -50% -50%; font-size: 13px; font-weight: 500; line-height: 16px; text-align: center; white-space: pre; pointer-events: none; color: #f3f2ee; text-shadow: 0 1px 2px rgb(0 0 0 / 0.75), 0 0 8px rgb(0 0 0 / 0.55); animation: compare 0.2s; }
+
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
+
+/* Sul telefono la tabella diventa un elenco: tutte le colonne restano visibili. I role in pagina ne conservano il senso. */
+@media (max-width: 767px) {
+  .spiega, .spiega tbody { display: block; }
+  .spiega thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .spiega tr { display: grid; gap: 12px; padding-block: 24px; }
+  .spiega :is(tbody th, td) { display: block; padding: 0; }
+  .spiega td::before { content: attr(data-voce); display: block; font-size: 15px; color: var(--tenue); }
+}
