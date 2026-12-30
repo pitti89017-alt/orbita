@@ -38,7 +38,7 @@ pub fn chi_c_e(via: &Path) -> io::Result<Option<IdFile>> {
 }
 
 /// Un file com'è adesso, senza seguire collegamenti. `None` se nel percorso ce n'è uno.
-fn guarda(via: &Path) -> io::Result<Option<Guardata>> {
+pub(crate) fn guarda(via: &Path) -> io::Result<Option<Guardata>> {
     #[cfg(target_os = "macos")]
     return orbita_platform_macos::guarda(via);
     #[cfg(windows)]

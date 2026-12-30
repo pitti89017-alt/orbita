@@ -4,4 +4,4 @@ mod disinstalla;
 mod residui;
 
 pub use disinstalla::anteprima;
-pub use residui::{Cosa, DaTogliere, id_valido};
+pub use residui::{Cosa, DaTogliere, Peso, id_valido, pesa};

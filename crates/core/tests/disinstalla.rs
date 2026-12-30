@@ -1,11 +1,14 @@
 //! Cosa si apre per disinstallare un'app: lei, i suoi posti, e nient'altro. Tutto in cartelle di prova.
+// Gli stessi percorsi e collegamenti del Mac: su Windows si disinstalla in un altro modo.
+#![cfg(unix)]
 
 mod comune;
 
-use comune::{Banco, CestinoDiProva, ora};
+use comune::{Banco, CestinoDiProva, MB, ora};
 use orbita_core::{
     Controllo, IdNodo,
-    app::{Cosa, DaTogliere, anteprima},
+    app::{Cosa, DaTogliere, anteprima, pesa},
+    lettore_del_sistema,
     pulizia::{Divieto, Esito, Motivo, NientePiano, Piano, Protetti, Registro, Riepilogo, Salto, Sistema, Stato, esegui, rimetti},
 };
 use orbita_platform::Rifiuto;
@@ -295,4 +298,51 @@ fn quello_che_ho_tolto_si_rimette_a_posto() {
     assert_eq!(tornate.len(), voci.len());
     assert!(p.tutto_a_posto(), "{tornate:?}");
     let _ = &p.fuori;
+}
+
+#[test]
+fn il_peso_conta_app_e_residui_una_volta_sola() {
+    let c = computer();
+    let voce = c.casa().join("Library/LaunchAgents/com.ditta.aiuto.plist");
+    scrivi(&voce);
+    let dentro = c.app.join("Contents/MacOS/aiuto");
+    // La stessa voce detta due volte non si conta due volte.
+    let voci = [(voce.clone(), dentro.clone()), (voce.clone(), dentro)];
+    let d = DaTogliere::nuova(c.casa(), &c.app, ID, &c.cartelle, &[], &voci).unwrap();
+    assert_eq!(d.residui().len(), SUOI.len() + 1);
+    // Un megabyte in ognuno dei suoi dieci posti, e tanto di più accanto.
+    for (via, _) in d.residui() {
+        let file = if via.is_dir() { via.join("dentro") } else { via.clone() };
+        fs::write(file, vec![7; MB as usize]).unwrap();
+    }
+    fs::write(c.app.join("Contents/Info.plist"), vec![7; MB as usize]).unwrap();
+    for via in DI_ALTRI {
+        fs::write(c.casa().join(via), vec![7; 8 * MB as usize]).unwrap();
+    }
+    let peso = pesa(&d, lettore_del_sistema(), &Controllo::default()).unwrap();
+    assert!(peso.byte >= 10 * MB && peso.byte < 11 * MB, "{peso:?}");
+    assert!(!peso.parziale);
+}
+
+#[test]
+fn si_puo_annullare_mentre_misura() {
+    let c = computer();
+    let controllo = Controllo::default();
+    controllo.annulla();
+    assert_eq!(pesa(&c.scelta(&c.app, ID).unwrap(), lettore_del_sistema(), &controllo), None);
+}
+
+/// Se una cartella non si apre, il peso si dice «almeno».
+#[test]
+fn quello_che_non_si_legge_si_dice() {
+    use std::os::unix::fs::PermissionsExt;
+    let c = computer();
+    let chiusa = c.casa().join("Library/Containers").join(ID);
+    let d = c.scelta(&c.app, ID).unwrap();
+    fs::set_permissions(&chiusa, fs::Permissions::from_mode(0o000)).unwrap();
+    // Chi prova da amministratore legge lo stesso: allora non c'è niente da vedere.
+    let si_legge = fs::read_dir(&chiusa).is_ok();
+    let peso = pesa(&d, lettore_del_sistema(), &Controllo::default()).unwrap();
+    fs::set_permissions(&chiusa, fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(peso.parziale, !si_legge, "{peso:?}");
 }

@@ -1,9 +1,12 @@
 //! Cosa lascia un'app nella cartella personale. Si cerca solo per nome interno, mai per nome dell'app: indovinare
 //! porterebbe via i dati di un'altra.
 
-use crate::pulizia::Salto;
-use orbita_platform::Aperta;
-use std::path::{Path, PathBuf};
+use crate::{Controllo, Progresso, analizza, pulizia::{Salto, guarda}};
+use orbita_platform::{Aperta, Lettore, Tipo};
+use std::{
+    collections::BTreeSet,
+    path::{Path, PathBuf},
+};
 
 /// Di che cosa si tratta, per spiegarlo a chi guarda.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,7 +96,8 @@ impl DaTogliere {
             let le_sue_voci = personale.join("Library/LaunchAgents");
             let avvio = agenti.iter().filter(|(voce, programma)| voce.parent() == Some(&le_sue_voci) && programma.starts_with(app));
             let possibili = posti(personale, id).into_iter().chain(avvio.map(|(voce, _)| (voce.clone(), Cosa::Avvio)));
-            residui.extend(possibili.filter(|(via, _)| via.symlink_metadata().is_ok_and(|m| !m.is_symlink())));
+            let mut visti = BTreeSet::new();
+            residui.extend(possibili.filter(|(via, _)| via.symlink_metadata().is_ok_and(|m| !m.is_symlink()) && visti.insert(via.clone())));
         }
         Some(DaTogliere { app: app.into(), id: id.into(), residui })
     }
@@ -122,4 +126,37 @@ impl DaTogliere {
         };
         if aperte.ok_or(Salto::InUso)?.iter().any(sua) { Err(Salto::AppAperta(nome)) } else { Ok(()) }
     }
+}
+
+/// Quanto pesa un'app con quello che ha lasciato.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Peso {
+    /// Spazio occupato sul disco.
+    pub byte: u64,
+    /// Qualcosa non si è potuto leggere: pesa almeno così.
+    pub parziale: bool,
+}
+
+/// Misura l'app e i suoi residui, ognuno una volta sola. `None` se si è annullato a metà.
+pub fn pesa(d: &DaTogliere, lettore: &dyn Lettore, controllo: &Controllo) -> Option<Peso> {
+    let mut peso = Peso { byte: 0, parziale: false };
+    for via in std::iter::once(d.app()).chain(d.residui().iter().map(|(v, _)| v.as_path())) {
+        if !controllo.si_continua() {
+            return None;
+        }
+        match guarda(via) {
+            Ok(Some(g)) if g.voce.tipo == Tipo::Cartella => match analizza(via, lettore, 2, controllo, &Progresso::default()) {
+                Ok(e) => {
+                    peso.byte += e.totale.occupata;
+                    peso.parziale |= e.illeggibili > 0;
+                }
+                Err(_) => peso.parziale = true,
+            },
+            Ok(Some(g)) if g.voce.tipo == Tipo::File => peso.byte += g.voce.occupata,
+            // Diventato un collegamento, o qualcos'altro: non è roba sua da contare.
+            Ok(_) => {}
+            Err(_) => peso.parziale = true,
+        }
+    }
+    controllo.si_continua().then_some(peso)
 }
