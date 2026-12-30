@@ -6,6 +6,7 @@ use crate::{
 };
 use serde::Serialize;
 use std::{
+    ffi::OsString,
     collections::HashMap,
     io,
     path::{Path, PathBuf},
@@ -301,6 +302,26 @@ impl Vista {
         let soglia = (nodo.peso / PARTE_VISIBILE).max(1);
         self.riempi(&mut nodo, strati.clamp(1, STRATI), soglia, true);
         Some(Ramo { strada: self.strada(id)?, nodo })
+    }
+
+    /// Una cartella dai nomi che ha sotto la radice: il numero per aprirla, se c'è ancora, e dove si trova, a partire
+    /// dalla cartella personale quando è lì dentro. Senza nomi è il disco intero, che non ha un percorso.
+    pub fn cartella(&self, nomi: &[OsString]) -> (Option<u32>, String) {
+        if nomi.is_empty() {
+            return (Some(DISCO), String::new());
+        }
+        let a = &self.analisi;
+        let dentro: PathBuf = nomi.iter().collect();
+        let id = a.albero.trova(&dentro).map(|i| i.0);
+        let radice = a.albero.via(a.albero.radice()).unwrap_or_default();
+        let via = a.disco.da_fuori(&radice.join(&dentro));
+        let casa = self.casa.and_then(|c| a.albero.via(c)).map(|c| a.disco.da_fuori(&c));
+        let via = match casa.and_then(|c| via.strip_prefix(c).ok().map(Path::to_path_buf)) {
+            Some(sotto) if sotto.as_os_str().is_empty() => "Cartella personale".into(),
+            Some(sotto) => sotto.to_string_lossy().into_owned(),
+            None => via.to_string_lossy().into_owned(),
+        };
+        (id, via)
     }
 
     /// Il percorso di una voce, come lo conosce chi usa il computer.

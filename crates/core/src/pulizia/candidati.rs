@@ -6,7 +6,7 @@ use std::{
     cell::RefCell,
     cmp::Reverse,
     collections::{HashMap, HashSet},
-    fs,
+    fs, io,
     path::{Path, PathBuf},
 };
 
@@ -174,12 +174,33 @@ impl Cerca<'_> {
         n.totali.occupata >= FILE_DA_SOLO
             && fermo
             && !r.lascia(&n.nome.to_string_lossy())
-            && self.a.via(id).is_some_and(|via| self.nomi.una_regola_puo(&self.disco.da_fuori(&via)))
+            && self.a.via(id).map(|v| self.disco.da_fuori(&v)).is_some_and(|via| self.nomi.una_regola_puo(&via) && !impedita(&via, r))
     }
+}
+
+/// Lì dentro c'è quello per cui la regola non vale? Se non si riesce a guardare si fa come se ci fosse.
+fn impedita(via: &Path, r: &Regola) -> bool {
+    r.senza.as_ref().is_some_and(|f| !fs::symlink_metadata(via.join(f)).is_err_and(|e| e.kind() == io::ErrorKind::NotFound))
 }
 
 /// Il nome da solo non basta: serve il file che prova da dove viene. È piccolo, quindi non è nell'analisi e si guarda sul disco.
 pub(super) fn ha_la_prova(via: &Path, r: &Regola) -> bool {
     let c_e = |f: &Path| fs::symlink_metadata(f).is_ok_and(|m| m.is_file());
-    r.accanto.as_ref().is_none_or(|f| via.parent().is_some_and(|su| c_e(&su.join(f)))) && r.dentro.as_ref().is_none_or(|f| c_e(&via.join(f)))
+    !impedita(via, r) && r.accanto.as_ref().is_none_or(|f| via.parent().is_some_and(|su| c_e(&su.join(f)))) && r.dentro.as_ref().is_none_or(|f| c_e(&via.join(f)))
+}
+
+#[cfg(all(test, unix))]
+mod prove {
+    use super::*;
+
+    #[test]
+    fn se_non_si_puo_guardare_la_regola_non_vale() {
+        let r = Regola { senza: Some("links".into()), ..crate::pulizia::tutte_le_regole().regole[0].clone() };
+        let d = tempfile::tempdir().unwrap();
+        assert!(!impedita(d.path(), &r), "non c’è: la regola vale");
+        // Chiedere di un nome dentro a un file è un errore diverso da «non c’è»: nel dubbio non si propone.
+        let file = d.path().join("x");
+        fs::write(&file, "x").unwrap();
+        assert!(impedita(&file, &r));
+    }
 }

@@ -18,6 +18,13 @@ Scelta il 30 dicembre 2026 fra tre versioni provate dal vivo.
 - Un movimento si può sempre interrompere: il successivo parte da dove è arrivato il primo.
 - Titolo, elenco e pulsanti si usano anche mentre la mappa si muove o si sta caricando.
 
+## Cosa è cambiato
+
+- Il tasto sta in alto, accanto ad «Analizza di nuovo», solo sul disco intero e solo se c’è un’analisi con cui confrontare.
+- È un foglio: prima le cartelle cresciute, poi quelle calate. Una riga apre la sua cartella, e il fuoco della tastiera va sulla prima voce.
+- Dopo un’eliminazione il tasto si toglie: il confronto era stato fatto con la voce ancora lì.
+- Lo spazio libero è una linea sola, nel colore neutro della pietra: il verde resta per quello che si ricrea da solo. La scala non parte da zero, perciò ai due estremi ci sono i numeri, e sotto la tabella di tutti.
+
 ## Dopo un'eliminazione
 
 La mappa mostra subito l'ultima analisi senza la voce eliminata, e intanto Orbita rilegge il disco: in alto c'è scritto «Rileggo il disco…». Quando i pesi nuovi arrivano prendono il posto di quelli calcolati, nella stessa cartella e con la stessa voce scelta. Se si elimina altro prima che la lettura finisca, la lettura si ferma e poi riparte.

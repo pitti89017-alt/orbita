@@ -2,7 +2,9 @@
 
 App per capire cosa occupa spazio sul computer e fare pulizia senza rischi. Mac con Apple Silicon e Windows 10 e 11. Il nome è provvisorio.
 
-Ora siamo alla **tappa 2, consegna 2c-1** (0.5.1). Orbita legge il disco, mostra dove va lo spazio e dice cosa si potrebbe togliere: chi l'ha creato, quanto pesa, cosa succede se lo togli e un consiglio con il motivo. A scegliere resta chi usa il computer.
+Ora siamo alla **tappa 2** (0.6.0). Orbita legge il disco, mostra dove va lo spazio e dice cosa si potrebbe togliere: chi l'ha creato, quanto pesa, cosa succede se lo togli e un consiglio con il motivo. A scegliere resta chi usa il computer.
+
+Dalla seconda analisi in poi, nella pagina **Disco**, «Cosa è cambiato» dice quali cartelle sono cresciute o calate di almeno 200 MB dall’analisi di almeno un giorno prima (se non c’è ancora, dalla più vecchia) e come è andato lo spazio libero.
 
 ## Come toglie le cose
 
@@ -56,7 +58,7 @@ Per pubblicare una versione si alza il numero in `app/Cargo.toml`: quando arriva
 
 ## Cosa scrive sul computer
 
-Solo la sua cartella dati, leggibile dal solo utente. Dentro c'è `analisi.db`, con nomi, dimensioni e date dell'ultima analisi e una riga di storico per ogni analisi fatta, `registro.db`, con quello che Orbita ha spostato, dov'era e dov'è adesso, e `strumenti.db`, con quello che ha fatto togliere a Docker e Xcode. Non escono mai dal computer. Un file vuoto, `aggiornamenti-spenti`, ricorda se non si vogliono gli aggiornamenti; `aggiornamento-tentato` c'è solo finché una versione nuova non è installata, con il numero di tentativi. `aperta`, vuoto, serve a sapere se ci sono due Orbita aperte.
+Solo la sua cartella dati, leggibile dal solo utente. Dentro c'è `analisi.db`, con nomi, dimensioni e date dell'ultima analisi, una riga di storico per ogni analisi fatta e, per le ultime (una al giorno, al massimo 30), i nomi e i pesi delle cartelle di almeno 20 MB, `registro.db`, con quello che Orbita ha spostato, dov'era e dov'è adesso, e `strumenti.db`, con quello che ha fatto togliere a Docker e Xcode. Non escono mai dal computer. Un file vuoto, `aggiornamenti-spenti`, ricorda se non si vogliono gli aggiornamenti; `aggiornamento-tentato` c'è solo finché una versione nuova non è installata, con il numero di tentativi. `aperta`, vuoto, serve a sapere se ci sono due Orbita aperte.
 
 | Sistema | Cartella |
 |---|---|

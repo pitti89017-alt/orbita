@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { peso } from '../misure';
-import { cause, frase, mancaPermesso, nomeVisibile, nomeVoce, quando } from './testi';
+import { cause, frase, mancaPermesso, nomeVisibile, nomeVoce, quando, rispettoA } from './testi';
 import type { VoceVista } from '../motore';
 import { ANALISI, SITUAZIONE, voce } from './finti';
 
@@ -118,4 +118,14 @@ test('quello che aspetta nel Cestino si dice prima, ma solo guardando tutto il d
   expect(dice({}, 4000)).toMatch(/^3,0 GB si ricreano da soli\./);
   expect(dice({}, 5.2e9, 'y')).toMatch(/^1,0 GB da controllare\./);
   expect(dice({ genere: 'cartella', chiave: null }, 5.2e9)).toMatch(/^3,0 GB si ricreano da soli\./);
+});
+
+test('rispetto a quando', () => {
+  const ora = new Date(2026, 11, 30, 18, 0);
+  const il = (giorno: number, h: number) => new Date(2026, 11, giorno, h, 5).getTime() / 1000;
+  expect(rispettoA(il(30, 9), ora)).toBe('Rispetto a oggi alle 09:05.');
+  expect(rispettoA(il(29, 23), ora)).toBe('Rispetto a ieri alle 23:05.');
+  expect(rispettoA(il(27, 10), ora)).toBe('Rispetto a 3 giorni fa, il 27 dicembre.');
+  // L’ora del computer è stata spostata: non si inventano giorni.
+  expect(rispettoA(il(31, 10), ora)).toBe('Rispetto all’analisi di prima.');
 });

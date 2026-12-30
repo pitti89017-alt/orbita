@@ -53,6 +53,23 @@ export type Analisi = {
   soloCloud: number;
   letteMale: LetteMale;
 };
+export type Cambio = {
+  /** Manca se la cartella non c'è più. */
+  id: number | null;
+  /** Vuota: differenze sparse per il disco. */
+  via: string;
+  delta: number;
+  peso: number;
+  /** Le cartelle che contiene hanno già le loro righe. */
+  resto: boolean;
+};
+export type Cambiamenti = {
+  /** Quando è stata fatta l'analisi con cui si confronta, in secondi dal 1970. */
+  da: number;
+  righe: Cambio[];
+  /** Spazio libero giorno per giorno: secondi dal 1970 e byte. */
+  liberi: [number, number][];
+};
 export type Situazione = {
   sistema: string;
   nome: string;
@@ -215,6 +232,7 @@ export const pronta = () => {
 export const situazione = () => invoke<Situazione>('situazione');
 /** `analisi` è quando è stata fatta: se intanto ce n'è una più nuova la risposta è un errore, mai un'altra cartella. */
 export const ramo = (analisi: number, id: number, strati: number) => invoke<Ramo>('ramo', { analisi, id, strati });
+export const cambiamenti = (analisi: number) => invoke<Cambiamenti | null>('cambiamenti', { analisi });
 export const pulizia = () => invoke<Pulizia | null>('pulizia');
 /** Perché questa voce non si può eliminare, o `null` se si può. Subito: cosa contiene lo guarda l'anteprima. */
 export const eliminabile = (analisi: number, id: number) => invoke<Salto | null>('eliminabile', { analisi, id });

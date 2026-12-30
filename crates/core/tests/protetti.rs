@@ -3,7 +3,8 @@
 mod comune;
 
 use comune::computer::{CARTELLE, FILE, PERMESSI, computer, link, pericolosi};
-use orbita_core::pulizia::{Divieto, Motivo, Posti, Protetti};
+use comune::{Banco, MB, di_sistema};
+use orbita_core::pulizia::{Divieto, Motivo, Posti, Protetti, Sistema};
 use std::{fs, io, path::Path};
 
 #[test]
@@ -167,6 +168,46 @@ fn un_link_in_mezzo_al_percorso_si_rifiuta() {
     // Anche verso un posto che da solo andrebbe bene.
     link(&c.posti.personale.join("giro"), &cache);
     assert_eq!(c.protetti.permette(&c.posti.personale.join("giro/com.app.una"), Motivo::Regola).err(), Some(Divieto::Link));
+}
+
+#[test]
+fn le_cartelle_nuove_nascoste_si_aprono_solo_fin_li() {
+    let casi: [(Sistema, &[&str], &[&str]); 2] = [
+        (Sistema::Macos, &["{personale}/.bun/install/cache"], &["{personale}/.bun", "{personale}/.bun/install", "{personale}/.bun/install/global", "{personale}/.bun/bin"]),
+        (
+            Sistema::Windows,
+            &["{locale}/Yarn/Cache", "{locale}/go-build", "{locale}/ms-playwright/chromium-1259", "{personale}/.bun/install/cache"],
+            &["{locale}/Yarn", "{locale}/Yarn/Data", "{locale}/ms-playwright", "{locale}/ms-playwright/mcp-chrome-profile", "{locale}/ms-playwright/daemon", "{locale}/Altro"],
+        ),
+    ];
+    for (sistema, aperte, chiuse) in casi {
+        let b = Banco::nuovo(sistema);
+        for p in aperte.iter().chain(chiuse) {
+            b.file(&format!("{p}/x"), 9);
+        }
+        let protetti = Protetti::con(&b.posti, &[]);
+        for p in aperte {
+            assert_eq!(protetti.permette(&b.via(p), Motivo::Regola).map(|_| ()), Ok(()), "{p}");
+        }
+        for p in chiuse {
+            assert!(protetti.permette(&b.via(p), Motivo::Regola).is_err(), "{p}");
+        }
+    }
+}
+
+#[test]
+fn un_collegamento_al_posto_della_cache_non_si_tocca() {
+    let b = Banco::nuovo(Sistema::Macos);
+    b.file("Documents/tesi.docx", 2 * MB);
+    b.file("{personale}/.bun/install/x", 9);
+    link(&b.via("{personale}/.bun/install/cache"), &b.via("Documents"));
+    link(&b.via("{cache}/go-build"), &b.via("Documents"));
+    let protetti = Protetti::con(&b.posti, &[]);
+    for p in ["{personale}/.bun/install/cache", "{cache}/go-build"] {
+        assert_eq!(protetti.permette(&b.via(p), Motivo::Regola).err(), Some(Divieto::Link), "{p}");
+    }
+    let a = b.analizza();
+    assert!(b.trova(&a, &di_sistema(Sistema::Macos), 120).is_empty());
 }
 
 /// La seconda rete: conta che cartella è, anche se il suo nome non dice niente.

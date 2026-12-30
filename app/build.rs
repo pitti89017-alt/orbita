@@ -6,6 +6,7 @@ fn main() {
         "analizza_disco",
         "ramo",
         "via",
+        "cambiamenti",
         "pausa",
         "annulla",
         "computer",

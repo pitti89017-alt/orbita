@@ -46,7 +46,7 @@ pub enum Divieto {
 /// Posti fatti per essere svuotati, dentro la cartella personale: il contenuto sì, la cartella no.
 const DA_SVUOTARE: &[(Base, &str)] = &[(Base::Cache, ""), (Base::Log, ""), (Base::Temporanei, ""), (Base::Locale, "Temp"), (Base::Locale, "CrashDumps")];
 
-/// Cartelle che si possono togliere intere. `*` è una cartella qualsiasi.
+/// Cartelle che si possono togliere intere. `*` è una cartella qualsiasi, «nome-*» una che comincia così.
 const INTERE: &[(Base, &str)] = &[
     (Base::Personale, ".npm/_cacache"),
     (Base::Personale, ".cargo/registry/cache"),
@@ -55,7 +55,19 @@ const INTERE: &[(Base, &str)] = &[
     (Base::Personale, ".cargo/git/checkouts"),
     (Base::Personale, ".gradle/caches"),
     (Base::Personale, "Library/Developer/Xcode/DerivedData"),
+    (Base::Personale, ".bun/install/cache"),
     (Base::Locale, "npm-cache/_cacache"),
+    (Base::Locale, "Yarn/Cache"),
+    (Base::Locale, "go-build"),
+    // Solo i browser: accanto ci sono i profili con gli accessi salvati.
+    (Base::Locale, "ms-playwright/chromium-*"),
+    (Base::Locale, "ms-playwright/chromium_*"),
+    (Base::Locale, "ms-playwright/firefox-*"),
+    (Base::Locale, "ms-playwright/firefox_*"),
+    (Base::Locale, "ms-playwright/webkit-*"),
+    (Base::Locale, "ms-playwright/webkit_*"),
+    (Base::Locale, "ms-playwright/ffmpeg-*"),
+    (Base::Locale, "ms-playwright/ffmpeg_*"),
     (Base::Locale, "pip/Cache"),
     (Base::Locale, "Google/Chrome/User Data/*/Cache"),
     (Base::Locale, "Google/Chrome/User Data/*/Code Cache"),
@@ -383,7 +395,7 @@ fn e_un_segno(nome: &str) -> bool {
 fn combacia<'a>(via: &'a [String], modello: &str) -> Option<&'a [String]> {
     modello.split('/').filter(|m| !m.is_empty()).try_fold(via, |via, m| {
         let (primo, resto) = via.split_first()?;
-        (m == "*" || piega(m) == *primo).then_some(resto)
+        (m.strip_suffix('*').map_or_else(|| piega(m) == *primo, |inizio| primo.starts_with(&piega(inizio)))).then_some(resto)
     })
 }
 

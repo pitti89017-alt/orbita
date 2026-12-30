@@ -1,5 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
+import type { Cambiamenti as Cambiati, Cambio } from '../motore';
+import { Cambiamenti, TastoCambiamenti } from './Cambiamenti';
 import { Conto } from './Conto';
 import { Elenco } from './Elenco';
 import { TastoElimina } from './Elimina';
@@ -89,4 +91,52 @@ test('il tasto Elimina c’è solo se si può, se no c’è scritto perché', ()
   expect(html({ perche: 'vietato' })).not.toContain('<button');
   // Finché il motore non risponde non si promette niente.
   expect(html(undefined)).toBe('');
+});
+
+const cambio = (c: Partial<Cambio>): Cambio => ({ id: 5, via: 'Downloads/Film', delta: 12e9, peso: 15e9, resto: false, ...c });
+const GIORNO = 86_400;
+const cambiati = (d: Partial<Cambiati> = {}): Cambiati => ({ da: Date.now() / 1000 - 3 * GIORNO, righe: [cambio({})], liberi: [[1_798_000_000, 200e9], [1_798_600_000, 186.4e9]], ...d });
+const foglio = (d: Partial<Cambiati> = {}) => renderToStaticMarkup(<Cambiamenti dati={cambiati(d)} apri={niente} chiudi={niente} />);
+
+test('dopo un’eliminazione il confronto di prima non si offre', () => {
+  expect(renderToStaticMarkup(<TastoCambiamenti dati={cambiati()} superato apri={niente} />)).toBe('');
+});
+
+test('una cartella scesa sotto i 20 MB c’è ancora: non si dice che è sparita', () => {
+  const html = foglio({ righe: [cambio({ id: 5, via: 'Cache/Vecchia', delta: -3e8, peso: 0 })] });
+  expect(testo(html)).not.toContain('Non c’è più');
+  expect(html).toContain('data-cartella="5"');
+});
+
+test('senza confronto il tasto non c’è', () => {
+  expect(renderToStaticMarkup(<TastoCambiamenti dati={null} apri={niente} />)).toBe('');
+  expect(testo(renderToStaticMarkup(<TastoCambiamenti dati={cambiati()} apri={niente} />))).toContain('Cosa è cambiato');
+});
+
+test('cosa è cresciuto, da quando, e le righe che aprono la loro cartella', () => {
+  const html = foglio({ righe: [cambio({}), cambio({ id: null, via: 'Vecchio', delta: -5e9, peso: 0 }), cambio({ id: 0x80000000, via: '', delta: 400e6, resto: true })] });
+  const t = testo(html);
+  expect(t).toContain('Rispetto a 3 giorni fa');
+  expect(t).toContain('Cresciute Downloads/Film +12,0 GB Sparso in tante cartelle +400 MB');
+  expect(t).toContain('Calate Vecchio Non c’è più −5,0 GB');
+  // Si apre solo una cartella che c’è: quella sparita e le differenze sparse non sono pulsanti.
+  expect(html.match(/<button[^>]*data-cartella/g)).toHaveLength(1);
+});
+
+test('di una cartella con altre righe dentro si dice che è il resto', () => {
+  expect(testo(foglio({ righe: [cambio({}), cambio({ id: 6, via: 'Downloads', delta: 8e9, resto: true })] }))).toContain('Downloads Il resto di questa cartella +8,0 GB');
+});
+
+test('se non è cambiato niente di grosso lo si dice', () => {
+  const t = testo(foglio({ righe: [] }));
+  expect(t).toContain('Nessuna cartella è cambiata di almeno 200 MB.');
+  expect(t).not.toMatch(/Cresciute|Calate/);
+});
+
+test('lo spazio libero si disegna con almeno due giorni, e ha anche i numeri', () => {
+  expect(foglio({ liberi: [[1_798_600_000, 186.4e9]] })).not.toContain('<svg');
+  const html = foglio();
+  expect(html).toContain('<svg');
+  expect(html).toContain('aria-label="Spazio libero: da 200,0 GB a 186,4 GB"');
+  expect(testo(html)).toMatch(/I numeri .*200,0 GB.*186,4 GB/);
 });

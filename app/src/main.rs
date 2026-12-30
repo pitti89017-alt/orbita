@@ -11,7 +11,7 @@ mod pulizia;
 mod strumenti;
 
 use aggiornamenti::{Aggiornatore, Visto};
-use analisi::{Analista, AnalisiVista, Avanzamento, Situazione, con_avanzamento};
+use analisi::{Analista, AnalisiVista, Avanzamento, Cambiamenti, Situazione, con_avanzamento};
 use cestino::{Cestinaio, Fatte, RegistroVisto, Tornate};
 use consumi::Consumi;
 use orbita_core::{
@@ -283,6 +283,12 @@ fn via(a: State<'_, Analista>, analisi: i64, id: u32) -> Option<String> {
     a.via(analisi, id)
 }
 
+/// Cosa è cambiato da un'analisi di prima. Vuoto se non c'è con cosa confrontare.
+#[tauri::command]
+async fn cambiamenti(app: AppHandle, analisi: i64) -> Result<Option<Cambiamenti>, String> {
+    in_disparte(move || Ok(app.state::<Analista>().cambiamenti(analisi))).await
+}
+
 /// Cosa si può togliere, secondo l'ultima analisi. Vuoto se non ce n'è una.
 #[tauri::command]
 async fn pulizia(app: AppHandle) -> Result<Option<Pulizia>, String> {
@@ -523,7 +529,7 @@ fn main() {
             a_riposo: AtomicBool::new(false),
         })
         .invoke_handler(tauri::generate_handler![
-            pronta, situazione, analizza_disco, ramo, via, pausa, annulla, computer, consumi, scansiona, riposa, tieni, pulizia,
+            pronta, situazione, analizza_disco, ramo, via, cambiamenti, pausa, annulla, computer, consumi, scansiona, riposa, tieni, pulizia,
             grandi, eliminabile, anteprima, esegui, rimetti, elimina, registro, apri_cestino,
             strumenti, usa_strumento, storia_strumenti, apri_backup,
             aggiornamenti, aggiorna_da_sola, cerca_aggiornamenti, aggiorna_adesso
