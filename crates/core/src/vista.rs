@@ -479,6 +479,12 @@ impl Albero {
         l
     }
 
+    /// Una cartella dal suo percorso vero, quello che vede l'utente.
+    pub(crate) fn trova_vera(&self, disco: &Disco, via: &Path) -> Option<IdNodo> {
+        let radice = &self.nodo(self.radice())?.nome;
+        self.trova(disco.da_dentro(via).strip_prefix(Path::new(radice)).ok()?)
+    }
+
     /// Una cartella dal suo percorso, a partire dalla radice. Mac e Windows non distinguono maiuscole e minuscole.
     pub(crate) fn trova(&self, dentro: &Path) -> Option<IdNodo> {
         dentro.components().try_fold(self.radice(), |su, c| self.figli(su).find(|f| self.nodo(*f).is_some_and(|n| n.nome.eq_ignore_ascii_case(c.as_os_str()))))

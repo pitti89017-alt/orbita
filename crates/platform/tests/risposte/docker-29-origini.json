@@ -1,0 +1,55 @@
+[
+  {
+    "Id": "sha256:3a8e4a8b1b394c22349ac481582f3bdf986bd85c742828a127ff71503e82c444",
+    "Identity": {
+      "Build": [
+        {
+          "Ref": "k15194cj371g05go74c161qck",
+          "CreatedAt": "2026-12-30T14:32:40.203222034Z"
+        }
+      ]
+    }
+  },
+  {
+    "Id": "sha256:e608eb81e6862fd27bff0b2fd7b93a28aa846e6e2fb8340403d34456ed66fbc5",
+    "Identity": {
+      "Build": [
+        {
+          "Ref": "7cisg44sjirfpa8tipjkf52yq",
+          "CreatedAt": "2026-12-30T14:32:39.308140546Z"
+        }
+      ]
+    }
+  },
+  {
+    "Id": "sha256:883bc819d52196c8a54051e650b285a0091cc4301c67d1c4d8daba8b6ab04855",
+    "Identity": {
+      "Build": [
+        {
+          "Ref": "jy2uziphi05r1xo7qlw4lrz4g",
+          "CreatedAt": "2026-12-30T14:31:01.57121841Z"
+        }
+      ]
+    }
+  },
+  {
+    "Id": "sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e",
+    "Identity": {
+      "Pull": [
+        {
+          "Repository": "docker.io/library/alpine"
+        }
+      ]
+    }
+  },
+  {
+    "Id": "sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc",
+    "Identity": {
+      "Pull": [
+        {
+          "Repository": "docker.io/library/alpine"
+        }
+      ]
+    }
+  }
+]

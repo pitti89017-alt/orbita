@@ -43,7 +43,7 @@ export function Eliminati({ tornate, ora }: { tornate: Tornate; ora: { liberi: n
 
 const DURA = 800;
 /** Un peso che sale fino a quello vero, in meno di un secondo. Fermo se si è chiesto meno movimento. */
-function Sale({ byte }: { byte: number }) {
+export function Sale({ byte }: { byte: number }) {
   const scritta = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;

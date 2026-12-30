@@ -4,6 +4,10 @@ import * as motore from '../motore';
 export type Corsa = { avanza: motore.Avanzamento | null; pausa: boolean };
 export type Esito = 'annullata' | { errore: string } | null;
 
+/** Quello che c'è adesso. Se l'analisi è la stessa di prima resta lo stesso oggetto: chi ne ha preso un elenco non deve ricominciare. */
+export const aggiorna = (prima: motore.Situazione | null, ora: motore.Situazione): motore.Situazione =>
+  prima?.analisi && prima.analisi.quando === ora.analisi?.quando ? { ...ora, analisi: prima.analisi } : ora;
+
 /** L'analisi in corso e l'ultima finita. Sta fuori dalle pagine: cambiando pagina l'analisi va avanti. */
 export function useAnalisi() {
   const [situazione, setSituazione] = useState<motore.Situazione | null>(null);
@@ -13,7 +17,8 @@ export function useAnalisi() {
 
   const rileggi = useCallback(async () => {
     try {
-      setSituazione(await motore.situazione());
+      const ora = await motore.situazione();
+      setSituazione(prima => aggiorna(prima, ora));
       setEsito(null);
     } catch (e) {
       setEsito({ errore: String(e) });

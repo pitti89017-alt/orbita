@@ -70,8 +70,13 @@ impl Cestino for CestinoDiSistema {
 
 /// Lo mostra nel Finder.
 pub fn apri_cestino() -> io::Result<()> {
-    let aperto = cartella().ok().and_then(NSURL::from_directory_path).is_some_and(|c| NSWorkspace::sharedWorkspace().openURL(&c));
-    if aperto { Ok(()) } else { Err(io::Error::other("Il Finder non risponde.")) }
+    apri_cartella(&cartella().map_err(|_| io::Error::other("Il Finder non risponde."))?)
+}
+
+/// Mostra una cartella nel Finder.
+pub fn apri_cartella(via: &Path) -> io::Result<()> {
+    let aperta = NSURL::from_directory_path(via).is_some_and(|c| NSWorkspace::sharedWorkspace().openURL(&c));
+    if aperta { Ok(()) } else { Err(io::Error::other("Il Finder non risponde.")) }
 }
 
 /// Quello dell'utente, sul disco della sua cartella personale. Il percorso è quello vero, senza collegamenti.

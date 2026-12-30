@@ -1,11 +1,14 @@
 //! Orbita. Legge il disco e mostra dove va lo spazio. Sposta nel Cestino solo quello che è stato scelto e confermato, ed elimina per sempre solo quello che ci ha messo lei.
+//! Quello che non passa dal Cestino, come le immagini di Docker, lo fa togliere allo strumento di chi l'ha fatto: una cosa per volta, con la sua conferma.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod aggiornamenti;
 mod analisi;
+mod archivio;
 mod cestino;
 mod consumi;
 mod pulizia;
+mod strumenti;
 
 use aggiornamenti::{Aggiornatore, Visto};
 use analisi::{Analista, AnalisiVista, Avanzamento, Situazione, con_avanzamento};
@@ -14,9 +17,11 @@ use consumi::Consumi;
 use orbita_core::{
     Controllo, Luoghi, Progresso, Ramo, analizza, cestino_del_sistema, disco_di_sistema, lavoratori, lettore_del_sistema, prepara,
     pulizia::{Adesso, Posti, Protetti, installata},
+    strumenti::{attrezzi, backup_dei_telefoni},
 };
 use pulizia::{Anteprima, Grandi, Pulizia};
 use serde::Serialize;
+use strumenti::{Andata, StoriaVista, Strumenti, StrumentiVisti};
 use std::{
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
@@ -36,6 +41,8 @@ const MISURA: Duration = Duration::from_secs(10);
 const GIRI: usize = 4;
 /// Quanto si aspetta, uscendo, che finisca la voce che si sta spostando. Se non basta, alla riapertura lo chiarisce il registro.
 const SALUTO: Duration = Duration::from_secs(10);
+/// Lo strumento di un altro, una volta cominciato, non si interrompe: uscendo gli si dà il tempo di finire.
+const STRUMENTO_AL_LAVORO: Duration = Duration::from_secs(60);
 
 struct Stato {
     partenza: Instant,
@@ -364,6 +371,44 @@ fn apri_cestino() -> Result<(), String> {
     orbita_core::apri_cestino().map_err(|e| e.to_string())
 }
 
+/// Cosa hanno Docker, Xcode e il Finder. Può metterci qualche secondo. Non cambia niente, e non accende niente.
+#[tauri::command]
+async fn strumenti(app: AppHandle) -> Result<StrumentiVisti, String> {
+    in_disparte(move || {
+        let posti = Posti::del_sistema().map_err(|e| e.to_string())?;
+        let backup = app.state::<Analista>().vista().and_then(|v| backup_dei_telefoni(&v, &posti));
+        Ok(app.state::<Strumenti>().guarda(backup))
+    })
+    .await
+}
+
+/// Toglie per sempre una riga di quella lettura, con lo strumento di chi l'ha fatta. Una volta cominciato non si interrompe.
+#[tauri::command]
+async fn usa_strumento(app: AppHandle, lettura: u64, riga: usize) -> Result<Andata, String> {
+    let a = app.clone();
+    una_alla_volta(&app, move |_| {
+        let liberi = || disco_di_sistema().ok().map(|d| d.liberi);
+        a.state::<Strumenti>().usa(lettura, riga, Adesso::del_sistema().quando, &liberi, strumenti::pazienza)
+    })
+    .await
+}
+
+/// Cosa ha tolto Orbita con quegli strumenti. `chiarisci`: prima chiede com'è finito quello che era rimasto a metà, e può metterci.
+#[tauri::command]
+async fn storia_strumenti(app: AppHandle, chiarisci: bool) -> Result<StoriaVista, String> {
+    in_disparte(move || {
+        let s = app.state::<Strumenti>();
+        if chiarisci { s.chiarisci(Adesso::del_sistema().quando) } else { s.storia() }
+    })
+    .await
+}
+
+/// Mostra nel Finder i backup di iPhone e iPad.
+#[tauri::command]
+fn apri_backup() -> Result<(), String> {
+    orbita_core::strumenti::apri_backup().map_err(|e| e.to_string())
+}
+
 /// Come vanno gli aggiornamenti, adesso e ogni volta che cambia qualcosa.
 #[tauri::command]
 fn aggiornamenti(a: State<'_, Aggiornatore>, canale: Channel<Visto>) {
@@ -480,6 +525,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             pronta, situazione, analizza_disco, ramo, via, pausa, annulla, computer, consumi, scansiona, riposa, tieni, pulizia,
             grandi, eliminabile, anteprima, esegui, rimetti, elimina, registro, apri_cestino,
+            strumenti, usa_strumento, storia_strumenti, apri_backup,
             aggiornamenti, aggiorna_da_sola, cerca_aggiornamenti, aggiorna_adesso
         ])
         .setup(move |app| {
@@ -488,6 +534,7 @@ fn main() {
             let dati = app.path().app_local_data_dir()?;
             app.manage(Analista::nuovo(dati.join("analisi.db")));
             app.manage(Cestinaio::nuovo(dati.join("registro.db")));
+            app.manage(Strumenti::nuovi(dati.join("strumenti.db"), attrezzi()));
             app.manage(Aggiornatore::nuovo(&dati, app.package_info().version.clone(), con_la_chiave));
             mostra(app.handle())?;
             segna(app.handle(), "Finestra creata");
@@ -501,7 +548,8 @@ fn main() {
         .run(|app, evento| match evento {
             RunEvent::ExitRequested { api, code: None, .. } if app.state::<Stato>().a_riposo.load(Relaxed) => api.prevent_exit(),
             RunEvent::Exit => {
-                let fermo = aspetta(&app.state::<Stato>().scansione, SALUTO);
+                let al_massimo = if app.state::<Strumenti>().al_lavoro() { STRUMENTO_AL_LAVORO } else { SALUTO };
+                let fermo = aspetta(&app.state::<Stato>().scansione, al_massimo);
                 app.state::<Aggiornatore>().installa(fermo);
             }
             _ => {}

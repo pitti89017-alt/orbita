@@ -21,6 +21,8 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSRunningApplication", "NSWorkspace"] }
 sysinfo = "0.40"
 serde = { version = "1", features = ["derive"] }
+# Già presente con Tauri. Qui per leggere le risposte di Docker e di Xcode.
+serde_json = "1"
 # SQLite è compilato insieme all'app: stessa versione su ogni sistema.
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "fallible_uint"] }
 # Già presente con Tauri. Qui solo per leggere le regole.

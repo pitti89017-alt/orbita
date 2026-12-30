@@ -2,7 +2,7 @@
 
 App per capire cosa occupa spazio sul computer e fare pulizia senza rischi. Mac con Apple Silicon e Windows 10 e 11. Il nome è provvisorio.
 
-Ora siamo alla **tappa 2, consegna 2b**, con in più il tasto per eliminare dalla pagina Disco (0.4.0). Orbita legge il disco, mostra dove va lo spazio e dice cosa si potrebbe togliere: chi l'ha creato, quanto pesa, cosa succede se lo togli e un consiglio con il motivo. A scegliere resta chi usa il computer.
+Ora siamo alla **tappa 2, consegna 2c-1** (0.5.0). Orbita legge il disco, mostra dove va lo spazio e dice cosa si potrebbe togliere: chi l'ha creato, quanto pesa, cosa succede se lo togli e un consiglio con il motivo. A scegliere resta chi usa il computer.
 
 ## Come toglie le cose
 
@@ -12,6 +12,20 @@ Ora siamo alla **tappa 2, consegna 2b**, con in più il tasto per eliminare dall
 4. Orbita elimina per sempre solo quello che ha messo lei nel Cestino, con una conferma a parte. Il resto del Cestino non lo tocca.
 
 Dalla pagina **Disco** si può eliminare la cartella aperta o il file scelto, una cosa alla volta e con gli stessi passaggi. Se una cosa deve restare, al posto del tasto c'è scritto perché: cosa si può e cosa no è in [docs/piani/2026-12-29-elimina-dal-disco.md](docs/piani/2026-12-29-elimina-dal-disco.md).
+
+### Quello che non passa dal Cestino
+
+Le immagini e la cache di **Docker**, i simulatori e i sistemi simulati di **Xcode** non sono file da spostare: li toglie il programma che li ha fatti. In fondo alla pagina Pulizia, «Con gli strumenti del sistema», Orbita li mostra e glielo chiede, una cosa per volta e con una conferma a parte che dice cosa si perde. Non si può annullare.
+
+- Non forza mai: quello che è in uso resta, e si dice perché.
+- Se intanto è cambiato qualcosa non lo tocca: un'immagine a cui hai dato un altro nome, un simulatore che hai usato, un altro Docker acceso al posto di quello.
+- Volumi e contenitori di Docker e backup di iPhone e iPad si vedono e basta.
+- Parla solo con il Docker di questo computer. Non lo accende e non accende Xcode.
+- Lo spazio che dice di aver liberato è misurato. Sul Mac Docker lo restituisce dopo qualche minuto.
+
+Cosa si può e cosa no, con le fonti, è in [docs/piani/2026-12-30-strumenti-dei-sistemi.md](docs/piani/2026-12-30-strumenti-dei-sistemi.md).
+
+### Quando non fa niente
 
 Se non riesce a scrivere il registro, o a guardare nel Cestino, non sposta niente. Non usa mai i poteri di amministratore.
 
@@ -29,8 +43,8 @@ Per pubblicare una versione si alza il numero in `app/Cargo.toml`: quando arriva
 
 | Dove | Cosa |
 |---|---|
-| `crates/platform` | Cosa vuol dire «leggere una cartella», e la lettura normale che funziona ovunque |
-| `crates/platform-macos`, `crates/platform-windows` | La lettura veloce di ciascun sistema, i volumi del disco, le cartelle note e il Cestino |
+| `crates/platform` | Cosa vuol dire «leggere una cartella», la lettura normale che funziona ovunque, e Docker |
+| `crates/platform-macos`, `crates/platform-windows` | La lettura veloce di ciascun sistema, i volumi del disco, le cartelle note, il Cestino e i simulatori di Xcode |
 | `crates/core` | L'analisi (lettura in parallelo, albero delle cartelle, conto dello spazio, archivio) e la pulizia (percorsi protetti, anteprima, spostamento, ritorno, registro) |
 | `regole` | Le regole della pulizia, in file leggibili: percorsi, fonte, cosa succede se si toglie, quando va guardato prima |
 | `crates/bench` | Cartelle di prova e programma `banco` per misurare velocità, memoria e salvataggio |
@@ -41,7 +55,7 @@ Per pubblicare una versione si alza il numero in `app/Cargo.toml`: quando arriva
 
 ## Cosa scrive sul computer
 
-Solo la sua cartella dati, leggibile dal solo utente. Dentro c'è `analisi.db`, con nomi, dimensioni e date dell'ultima analisi e una riga di storico per ogni analisi fatta, e `registro.db`, con quello che Orbita ha spostato, dov'era e dov'è adesso. Non escono mai dal computer. Un file vuoto, `aggiornamenti-spenti`, ricorda se non si vogliono gli aggiornamenti; `aggiornamento-tentato` c'è solo finché una versione nuova non è installata, con il numero di tentativi. `aperta`, vuoto, serve a sapere se ci sono due Orbita aperte.
+Solo la sua cartella dati, leggibile dal solo utente. Dentro c'è `analisi.db`, con nomi, dimensioni e date dell'ultima analisi e una riga di storico per ogni analisi fatta, `registro.db`, con quello che Orbita ha spostato, dov'era e dov'è adesso, e `strumenti.db`, con quello che ha fatto togliere a Docker e Xcode. Non escono mai dal computer. Un file vuoto, `aggiornamenti-spenti`, ricorda se non si vogliono gli aggiornamenti; `aggiornamento-tentato` c'è solo finché una versione nuova non è installata, con il numero di tentativi. `aperta`, vuoto, serve a sapere se ci sono due Orbita aperte.
 
 | Sistema | Cartella |
 |---|---|
@@ -58,7 +72,7 @@ cd ui && npm ci && npm test
 cargo test --workspace
 ```
 
-Le prove che usano il Cestino vero partono solo con `ORBITA_CESTINO_VERO=1`: lo fanno le macchine di GitHub, non serve farlo sul proprio computer.
+Le prove che usano il Cestino vero partono solo con `ORBITA_CESTINO_VERO=1`, quelle con Docker e Xcode veri con `ORBITA_STRUMENTI_VERI=1`: lo fanno le macchine di GitHub. Sul proprio computer no: tolgono cose vere.
 
 ```bash
 ui/node_modules/.bin/tauri dev

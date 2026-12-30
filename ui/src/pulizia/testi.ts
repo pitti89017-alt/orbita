@@ -19,7 +19,7 @@ const quantoTempo = (giorni: number) =>
   giorni < 60 ? quanti(giorni, 'giorno', 'giorni') : giorni < 365 ? `${Math.floor(giorni / 30)} mesi` : giorni < 730 ? 'un anno' : `${Math.floor(giorni / 365)} anni`;
 const quandoFu = (giorni: number) => ['oggi', 'ieri'][giorni] ?? `${quantoTempo(giorni)} fa`;
 
-const COSE = {
+export const COSE = {
   togli: { nome: 'Meglio toglierlo', verbo: 'Toglilo', icona: 'ok', colore: 'text-luce', scritta: 'text-luce-testo' },
   tieni: { nome: 'Meglio tenerlo', verbo: 'Tienilo', icona: 'lucchettoPieno', colore: 'text-tenue', scritta: 'text-testo' },
   guarda: { nome: 'Guardaci prima', verbo: 'Guardaci prima', icona: 'avviso', colore: 'text-attento', scritta: 'text-attento' },

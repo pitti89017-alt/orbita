@@ -1,0 +1,166 @@
+{
+  "LayersSize": 44464451,
+  "Images": [
+    {
+      "Containers": 0,
+      "Created": 1798641103,
+      "Id": "sha256:698b460d2ae082b114f5eb815d83ddf576b9052785e0bed539007d3b91559ce6",
+      "ParentId": "",
+      "RepoDigests": null,
+      "RepoTags": null,
+      "SharedSize": 0,
+      "Size": 12000006
+    },
+    {
+      "Containers": 0,
+      "Created": 1798641103,
+      "Id": "sha256:6079de30e4174f8107d8c5576d64e81c4455120056d44b0c2feda79d37e6b40e",
+      "ParentId": "",
+      "RepoDigests": null,
+      "RepoTags": [
+        "sola:latest"
+      ],
+      "SharedSize": 0,
+      "Size": 12000008
+    },
+    {
+      "Containers": 0,
+      "Created": 1798641103,
+      "Id": "sha256:5b1ea94260ee4eeebfceb1e44e37e72f339519a0a7f382f313596d20570bcb1b",
+      "ParentId": "",
+      "RepoDigests": null,
+      "RepoTags": [
+        "mia:due",
+        "mia:latest"
+      ],
+      "SharedSize": 0,
+      "Size": 12000004
+    },
+    {
+      "Containers": 0,
+      "Created": 1797383628,
+      "Id": "sha256:846446f1570e732233d3026bfa80b922f2b2dee4a2bc9f0bf57825171ef9bd49",
+      "ParentId": "",
+      "RepoDigests": [
+        "alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e"
+      ],
+      "RepoTags": [
+        "alpine:3"
+      ],
+      "SharedSize": 0,
+      "Size": 8464433
+    }
+  ],
+  "Containers": [],
+  "Volumes": [],
+  "BuildCache": [
+    {
+      "ID": "p4byeto4qhhy1gmwri01dx7gl",
+      "Type": "source.local",
+      "Description": "local source for context",
+      "InUse": false,
+      "Shared": false,
+      "Size": 0,
+      "CreatedAt": "2026-12-30T14:31:43.221907486Z",
+      "LastUsedAt": "2026-12-30T14:31:43.923948128Z",
+      "UsageCount": 3
+    },
+    {
+      "ID": "psg0vb3f3kmh4gxuk5n1ioslr",
+      "Type": "source.local",
+      "Description": "local source for context",
+      "InUse": false,
+      "Shared": false,
+      "Size": 6000004,
+      "CreatedAt": "2026-12-30T14:31:43.237790549Z",
+      "LastUsedAt": "2026-12-30T14:31:43.920964526Z",
+      "UsageCount": 3
+    },
+    {
+      "ID": "rebe2u31yv6gw4m0nncfepmc3",
+      "Type": "regular",
+      "Description": "[1/2] COPY a.bin /a.bin",
+      "InUse": false,
+      "Shared": true,
+      "Size": 6000002,
+      "CreatedAt": "2026-12-30T14:31:43.287480296Z",
+      "LastUsedAt": "2026-12-30T14:31:43.360216415Z",
+      "UsageCount": 1
+    },
+    {
+      "ID": "jgnrduu20s2qe9l20btlsm632",
+      "Type": "regular",
+      "Description": "[1/2] COPY a.bin /a.bin",
+      "InUse": false,
+      "Shared": true,
+      "Size": 6000003,
+      "CreatedAt": "2026-12-30T14:31:43.584051989Z",
+      "LastUsedAt": "2026-12-30T14:31:43.660333791Z",
+      "UsageCount": 1
+    },
+    {
+      "ID": "qk9dwg2q66533v1421j1nf1t8",
+      " Parents": [
+        "jgnrduu20s2qe9l20btlsm632"
+      ],
+      "Type": "regular",
+      "Description": "[2/2] COPY a.bin /b.bin",
+      "InUse": false,
+      "Shared": true,
+      "Size": 6000003,
+      "CreatedAt": "2026-12-30T14:31:43.610350911Z",
+      "LastUsedAt": "2026-12-30T14:31:43.660608623Z",
+      "UsageCount": 1
+    },
+    {
+      "ID": "qtfbo7ih0gldin9mw1hothbfj",
+      " Parents": [
+        "nw34uy46mxmws5yj4i3id1cid"
+      ],
+      "Type": "regular",
+      "Description": "[2/2] COPY a.bin /b.bin",
+      "InUse": false,
+      "Shared": true,
+      "Size": 6000004,
+      "CreatedAt": "2026-12-30T14:31:43.884353532Z",
+      "LastUsedAt": "2026-12-30T14:31:43.922888977Z",
+      "UsageCount": 1
+    },
+    {
+      "ID": "hpvodzazcoio9k2c3o79hq27h",
+      "Type": "source.local",
+      "Description": "local source for dockerfile",
+      "InUse": false,
+      "Shared": false,
+      "Size": 64,
+      "CreatedAt": "2026-12-30T14:31:43.214129488Z",
+      "LastUsedAt": "2026-12-30T14:31:43.923632098Z",
+      "UsageCount": 3
+    },
+    {
+      "ID": "foyiz9j9asug3fhsf8cmyb7nz",
+      " Parents": [
+        "rebe2u31yv6gw4m0nncfepmc3"
+      ],
+      "Type": "regular",
+      "Description": "[2/2] COPY a.bin /b.bin",
+      "InUse": false,
+      "Shared": true,
+      "Size": 6000002,
+      "CreatedAt": "2026-12-30T14:31:43.312506158Z",
+      "LastUsedAt": "2026-12-30T14:31:43.357691727Z",
+      "UsageCount": 1
+    },
+    {
+      "ID": "nw34uy46mxmws5yj4i3id1cid",
+      "Type": "regular",
+      "Description": "[1/2] COPY a.bin /a.bin",
+      "InUse": false,
+      "Shared": true,
+      "Size": 6000004,
+      "CreatedAt": "2026-12-30T14:31:43.862843362Z",
+      "LastUsedAt": "2026-12-30T14:31:43.924092917Z",
+      "UsageCount": 1
+    }
+  ]
+}

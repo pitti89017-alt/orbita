@@ -12,6 +12,7 @@ import { Pulizia } from './pulizia/Pulizia';
 import { useRegistro } from './pulizia/storia';
 import { Registro } from './pulizia/Registro';
 import { usePulizia } from './pulizia/stato';
+import { useStoria, useStrumenti } from './strumenti/stato';
 
 // Le prove servono di rado: si caricano solo quando si aprono.
 const Prove = lazy(() => import('./prove/Prove'));
@@ -25,7 +26,9 @@ export function App() {
   const analisi = s?.analisi ?? null;
   const pulizia = usePulizia(analisi);
   const grandi = useGrandi(analisi, pagina === 'grandi');
+  const strumenti = useStrumenti(analisi, pagina === 'pulizia');
   const registro = useRegistro(analisi);
+  const attrezzi = useStoria(pagina === 'registro');
   const prova = useProva();
   /** Si cambia pagina con un pulsante che sta dentro la pagina: sparisce con lei, e il fuoco passa al nuovo titolo. */
   const daDentro = useRef(false);
@@ -90,9 +93,9 @@ export function App() {
       </nav>
       <main className="corpo mt-2.5 mr-2.5 mb-2.5 flex min-h-0 min-w-0 flex-col overflow-hidden">
         {pagina === 'disco' ? <Disco stato={stato} pulizia={pulizia} nelCestino={registro.nelCestino} prova={prova.accesa} inPulizia={porta('pulizia')} inRegistro={porta('registro')} dopo={dopo} />
-          : pagina === 'pulizia' ? <Pulizia stato={stato} pulizia={pulizia} prova={prova} superata={registro.superata} alDisco={porta('disco')} dopo={dopo} />
+          : pagina === 'pulizia' ? <Pulizia stato={stato} pulizia={pulizia} strumenti={strumenti} prova={prova} superata={registro.superata} alDisco={porta('disco')} dopo={dopo} />
           : pagina === 'grandi' ? <Grandi stato={stato} grandi={grandi} prova={prova} superata={registro.superata} alDisco={porta('disco')} dopo={dopo} />
-          : pagina === 'registro' ? <Registro registro={registro} corsa={inCorso} prova={prova} dopo={dopo} />
+          : pagina === 'registro' ? <Registro registro={registro} attrezzi={attrezzi} corsa={inCorso} prova={prova} dopo={dopo} />
           : <Suspense><Prove prima={prima} /></Suspense>}
       </main>
     </div>

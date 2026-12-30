@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, expect, test, vi } from 'vitest';
 import type { StatoAnalisi } from '../disco/analisi';
 import { ANALISI, PULIZIA, SITUAZIONE } from '../disco/finti';
-import type { Grandi as Letti, Operazione, Salto, VoceRegistro } from '../motore';
+import type { Grandi as Letti, Operazione, Salto, VoceRegistro, VoceStrumento } from '../motore';
 import { Grandi } from '../grandi/Grandi';
 import { unite as unisciGrandi } from '../grandi/elenco';
 import { Avanzamento } from './Avanzamento';
@@ -14,6 +14,8 @@ import { Pulizia } from './Pulizia';
 import { Registro } from './Registro';
 import { Eliminati, Spostati } from './Riepilogo';
 import { SchedaVoce } from './SchedaVoce';
+import { STRUMENTI } from '../strumenti/finti';
+import type { StatoStrumenti } from '../strumenti/stato';
 
 beforeAll(() => void vi.stubGlobal('matchMedia', () => ({ matches: false })));
 
@@ -22,12 +24,13 @@ const VOCI = unite(PULIZIA);
 const testo = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 const PROVA = { accesa: false, cambia: niente };
 const STATO: StatoAnalisi = { situazione: SITUAZIONE, corsa: null, esito: null, rileggi: async () => {}, analizza: async () => {}, pausa: niente, annulla: async () => {} };
-type Cosa = { stato?: Partial<StatoAnalisi>; prova?: boolean; superata?: boolean; pulizia?: Partial<ComponentProps<typeof Pulizia>['pulizia']>; scelti?: number[] };
-const pagina = ({ stato, pulizia, scelti = [], prova = false, superata = false }: Cosa = {}) =>
+type Cosa = { stato?: Partial<StatoAnalisi>; prova?: boolean; superata?: boolean; strumenti?: Partial<StatoStrumenti>; pulizia?: Partial<ComponentProps<typeof Pulizia>['pulizia']>; scelti?: number[] };
+const pagina = ({ stato, pulizia, strumenti, scelti = [], prova = false, superata = false }: Cosa = {}) =>
   renderToStaticMarkup(
     <Pulizia
       stato={{ ...STATO, ...stato }}
       pulizia={{ letto: { analisi: ANALISI.quando, incompleta: false, voci: VOCI }, errore: null, conviene: 5.6e9, trova: new Map(), scelti: new Set(scelti), riprova: niente, scegli: niente, scegliInsieme: niente, deseleziona: niente, ...pulizia }}
+      strumenti={{ letti: { lettura: 1, gruppi: [] }, legge: false, prima: false, rileggi: async () => {}, ...strumenti }}
       prova={{ ...PROVA, accesa: prova }}
       superata={superata}
       alDisco={niente}
@@ -138,8 +141,8 @@ test('eliminare per sempre dice cosa, e che non si torna indietro', () => {
 });
 
 const r = (id: number, stato: VoceRegistro['stato'], x: Partial<VoceRegistro> = {}): VoceRegistro => ({ id, nome: `voce ${id}`, via: `/Users/anna/voce ${id}`, tua: false, peso: 1e9, stato, salto: null, quando: 1, ...x });
-const registro = (operazioni: Operazione[], { errore = null, corsa = false, prova = false, ricominciato = false }: { errore?: string | null; corsa?: boolean; prova?: boolean; ricominciato?: boolean } = {}) =>
-  renderToStaticMarkup(<Registro registro={{ letto: { ricominciato, operazioni }, errore, nelCestino: 1e9, superata: false, rileggi: async () => {} }} corsa={corsa} prova={{ ...PROVA, accesa: prova }} dopo={niente} />);
+const registro = (operazioni: Operazione[], { errore = null, corsa = false, prova = false, ricominciato = false, attrezzi = [], guasto = null, chiarisce = false }: { attrezzi?: VoceStrumento[] | null; chiarisce?: boolean; guasto?: string | null; errore?: string | null; corsa?: boolean; prova?: boolean; ricominciato?: boolean } = {}) =>
+  renderToStaticMarkup(<Registro registro={{ letto: { ricominciato, operazioni }, errore, nelCestino: 1e9, superata: false, rileggi: async () => {} }} attrezzi={{ letta: attrezzi && { ricominciato: false, voci: attrezzi }, errore: guasto, chiarisce }} corsa={corsa} prova={{ ...PROVA, accesa: prova }} dopo={niente} />);
 
 test('il registro dice com’è andata, dov’era ogni cosa, e lascia tornare indietro', () => {
   const op: Operazione = { numero: 7, quando: 1798468320, voci: [r(1, 'nel-cestino'), r(2, 'saltato', { salto: APERTA })] };
@@ -200,4 +203,40 @@ test('la pagina dice quanto conviene togliere, e ogni riga cosa farne', () => {
   expect(testo(html)).toMatch(/^Pulizia\. Niente che convenga togliere\./);
   // Niente da consigliare, niente casella per prenderli insieme.
   expect(caselle(html).map(c => c.nome)).not.toContain('Seleziona quelli da togliere che si ricreano da soli');
+});
+
+test('in fondo alla Pulizia c’è quello che non passa dal Cestino, e in cima non si conta', () => {
+  const html = pagina({ strumenti: { letti: STRUMENTI } });
+  const t = testo(html);
+  expect(t).toMatch(/^Pulizia\. Conviene togliere 5,6 GB\./);
+  expect(t.indexOf('Con gli strumenti del sistema')).toBeGreaterThan(t.indexOf('Da controllare'));
+  expect(caselle(html).map(c => c.nome)).toEqual(caselle(pagina()).map(c => c.nome));
+  // Anche senza niente da spostare nel Cestino.
+  const sola = testo(pagina({ pulizia: { letto: { analisi: 1, incompleta: false, voci: [] }, conviene: 0 }, strumenti: { letti: STRUMENTI } }));
+  expect(sola).toContain('nginx:latest');
+  // Sotto c'è scritto «Da togliere»: in cima non si può dire che non conviene togliere niente.
+  expect(sola).toMatch(/^Pulizia\. Niente che convenga spostare nel Cestino\./);
+  const daTenere = { ...STRUMENTI, gruppi: STRUMENTI.gruppi.slice(2) };
+  expect(testo(pagina({ pulizia: { conviene: 0 }, strumenti: { letti: daTenere } }))).toMatch(/^Pulizia\. Niente che convenga togliere\./);
+  // Finché non si sa cosa hanno Docker e Xcode, non si dice.
+  expect(testo(pagina({ pulizia: { conviene: 0 }, strumenti: { prima: true } }))).not.toContain('Niente che convenga');
+  expect(sola).not.toContain('Qui non c’è niente da togliere');
+});
+
+const tolto = (x: Partial<VoceStrumento> = {}): VoceStrumento => ({ numero: 1, quando: 1798468321, toglie: 'immagine', nome: 'nginx:latest', chi: 'Docker', peso: 1.9e8, stima: 'fino-a', stato: 'tolta', perche: null, parole: '', liberati: 1.8e8, ...x });
+
+test('nel registro quello che non passa dal Cestino sta in ordine di tempo, e non si rimette a posto', () => {
+  const op: Operazione = { numero: 1, quando: 1798468320, voci: [r(1, 'nel-cestino')] };
+  const html = registro([op], { attrezzi: [tolto(), tolto({ numero: 2, quando: 5, toglie: 'cache', nome: 'Cache delle compilazioni', stato: 'rimasta', perche: 'in-uso' })] });
+  const t = testo(html);
+  expect(t).toMatch(/nginx:latest Tolta per sempre .* 190 MB L’ha tolta Docker: non è passata dal Cestino, quindi non si può rimettere a posto\. Subito dopo il disco aveva 180 MB liberi in più\. voce 1 .*Cache delle compilazioni Rimasta dov’era/);
+  // Aperta è l'ultima, che è dello strumento: nessun tasto.
+  expect(html).not.toMatch(/Rimetti a posto<|Elimina per sempre…/);
+  expect(testo(registro([], { attrezzi: [tolto({ stato: 'rimasta', perche: 'altro', parole: 'conflict' })] }))).toContain('Docker ha risposto: conflict');
+  // Finché non si sa, o se non si può sapere, non si dice che non c'è niente.
+  expect(testo(registro([]))).toContain('Ancora niente');
+  expect(testo(registro([], { attrezzi: null }))).not.toContain('Ancora niente');
+  expect(testo(registro([], { attrezzi: null, guasto: 'Non si apre.' }))).toMatch(/Non si vede quello che non è passato dal Cestino\. Non si apre\. Nel Cestino ancora niente/);
+  expect(testo(registro([], { attrezzi: [tolto({ stato: 'non-so' })], chiarisce: true }))).toContain('Guardo com’è finita…');
+  expect(testo(registro([op], { attrezzi: null, guasto: 'Non si apre.' }))).toMatch(/Non si vede quello che non è passato dal Cestino\. Non si apre\..*voce 1/);
 });
