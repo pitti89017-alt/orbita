@@ -414,3 +414,32 @@ fn una_cartella_rimasta_si_apre_solo_in_programs() {
     scrivi(&sua.join("dati/.ssh/id_ed25519"));
     assert!(matches!(prova(), Some(Salto::Vietato(_))), "{:?}", prova());
 }
+
+#[test]
+fn dopo_il_programma_di_rimozione_si_tolgono_i_residui() {
+    let mut p = prova();
+    // Finché l'app c'è, non si può fare come se non ci fosse.
+    assert!(p.d.senza_app(&[]).is_none());
+    fs::remove_dir_all(&p.c.app).unwrap();
+    // Il programma di rimozione si è già portato via la cache.
+    fs::remove_dir_all(&p.d.residui()[1].0).unwrap();
+    // Con un'altra copia in giro i file servono a lei.
+    assert!(p.d.senza_app(&[p.c.b.radice.join("Users/io/Prova.app")]).is_none());
+    let d = Arc::new(p.d.senza_app(&[]).unwrap());
+    let tutti: Vec<usize> = (0..d.residui().len()).collect();
+    let chiedi = || anteprima(&d, &tutti, &p.c.protetti, &ora(&[]), &Controllo::default()).unwrap();
+    let piano = chiedi();
+    assert_eq!(piano.voci.iter().map(|v| v.via.clone()).collect::<Vec<_>>(), d.residui().iter().map(|(v, _)| v.clone()).collect::<Vec<_>>());
+    assert!(saltate(&piano).iter().enumerate().all(|(i, s)| if i == 1 { s.is_some() } else { s.is_none() }), "{:?}", saltate(&piano));
+
+    // Rimessa nel frattempo: quello che ha lasciato le serve ancora.
+    scrivi(&p.c.app.join("Contents/Info.plist"));
+    assert!(saltate(&chiedi()).iter().all(|s| *s == Some(Salto::AppRimasta)));
+    fs::remove_dir_all(&p.c.app).unwrap();
+
+    // La prima che non si sposta non ferma le altre: non è l'app.
+    p.cestino.rifiuta = |v| v.to_string_lossy().contains("Application Support").then_some(Rifiuto::SenzaPermesso);
+    let r = p.esegui(piano, &[]);
+    assert_eq!(r.voci[0].esito, Esito::Saltato(Salto::SenzaPermesso));
+    assert_eq!(r.voci.iter().filter(|v| v.esito == Esito::NelCestino).count(), d.residui().len() - 2, "{:?}", r.voci);
+}

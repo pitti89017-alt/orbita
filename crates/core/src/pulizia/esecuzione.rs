@@ -47,7 +47,7 @@ pub fn esegui(piano: Piano, cestino: &dyn Cestino, registro: &mut Registro, prot
     let voci = piano.voci.into_iter().enumerate().map(|(i, v)| {
         let (peso, libera, esito) = giro.una(&v);
         // Disinstallando, la prima è l'app: se resta, quello che ha lasciato non si tocca.
-        if i == 0 && giro.app.is_some() && esito != Esito::NelCestino {
+        if v.nodo == IdNodo(0) && giro.app.is_some() && esito != Esito::NelCestino {
             giro.basta.get_or_insert(Salto::AppRimasta);
         }
         avanza(i + 1);

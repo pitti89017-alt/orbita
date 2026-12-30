@@ -74,14 +74,16 @@ pub struct SchedaVoce {
     pub proposto: bool,
 }
 
-/// Windows, dopo il programma di rimozione.
+/// Dopo il programma di rimozione.
 #[derive(Debug, Serialize)]
 pub struct Rimasta {
     pub rimossa: bool,
-    /// La cartella di installazione, se c'è ancora.
+    /// Windows: la cartella di installazione, se c’è ancora.
     pub cartella: Option<String>,
-    /// Orbita la può spostare nel Cestino.
+    /// Orbita può spostare nel Cestino quello che è rimasto.
     pub si_puo: bool,
+    /// Sul Mac: i numeri delle voci della scheda che ci sono ancora.
+    pub restano: Vec<u32>,
 }
 
 #[derive(Default)]
@@ -205,16 +207,32 @@ impl Installate {
         })
     }
 
-    /// Windows: dopo il programma di rimozione. `ora` è l'elenco riletto adesso, `programmi` è «AppData\Local\Programs».
-    pub fn controlla(&self, elenco: u64, id: usize, ora: &[Installata], programmi: Option<&Path>) -> Result<Rimasta, String> {
+    /// Dopo il programma di rimozione. `ora` è l'elenco riletto adesso, `programmi` è «AppData\Local\Programs» su Windows.
+    pub fn controlla(&self, elenco: u64, id: usize, personale: &Path, ora: &[Installata], programmi: Option<&Path>) -> Result<Rimasta, String> {
         let (a, _) = self.lei(elenco, id)?;
+        if a.rimozione.is_none() {
+            return Ok(self.controlla_il_mac(id, &a, personale, ora));
+        }
         let rimossa = !ora.iter().any(|altra| altra.id.eq_ignore_ascii_case(&a.id));
         // Il nome come lo scrive il disco: nel registro le maiuscole possono essere altre.
         let cartella = percorso_vero(&a.via).ok().filter(|v| !a.via.as_os_str().is_empty() && v.is_dir());
         let d = cartella.as_deref().filter(|_| rimossa).and_then(|c| DaTogliere::rimasta(programmi?, c));
         let si_puo = d.is_some();
         apri(&self.visto).scelta = d.map(|d| (id, Arc::new(d)));
-        Ok(Rimasta { rimossa, cartella: cartella.map(|c| c.to_string_lossy().into_owned()), si_puo })
+        Ok(Rimasta { rimossa, cartella: cartella.map(|c| c.to_string_lossy().into_owned()), si_puo, restano: Vec::new() })
+    }
+
+    /// L'app c'è ancora? Se no, quello che la scheda aveva trovato si può togliere senza di lei.
+    fn controlla_il_mac(&self, id: usize, a: &Installata, personale: &Path, ora: &[Installata]) -> Rimasta {
+        let rimossa = a.via.symlink_metadata().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
+        let (_, altre) = da_togliere(personale, a, ora);
+        let mut visto = apri(&self.visto);
+        let dopo = visto.scelta.as_ref().filter(|(di, _)| *di == id).and_then(|(_, d)| d.senza_app(&altre));
+        let restano: Vec<u32> = dopo.iter().flat_map(|d| d.residui().iter().enumerate()).filter(|(_, (v, _))| v.symlink_metadata().is_ok()).map(|(i, _)| i as u32 + 1).collect();
+        if let Some(d) = dopo {
+            visto.scelta = Some((id, Arc::new(d)));
+        }
+        Rimasta { rimossa, cartella: None, si_puo: !restano.is_empty(), restano }
     }
 }
 
@@ -328,15 +346,31 @@ mod prove {
         let s = c.i.scheda(n, 0, &c.casa, lettore_del_sistema()).unwrap();
         assert!(s.voci.is_empty());
         // C'è ancora nel registro: non si propone niente.
-        let r = c.i.controlla(n, 0, std::slice::from_ref(&app), Some(&programmi)).unwrap();
+        let r = c.i.controlla(n, 0, &c.casa, std::slice::from_ref(&app), Some(&programmi)).unwrap();
         assert!(!r.rimossa && !r.si_puo);
         assert!(c.i.anteprima(n, 0, &[], &c.protetti, &adesso(), &Controllo::default()).is_err());
-        let r = c.i.controlla(n, 0, &[], Some(&programmi)).unwrap();
+        let r = c.i.controlla(n, 0, &c.casa, &[], Some(&programmi)).unwrap();
         assert!(r.rimossa && r.si_puo, "{r:?}");
         let piano = c.i.anteprima(n, 0, &[], &c.protetti, &adesso(), &Controllo::default()).unwrap().unwrap();
         assert_eq!(piano.voci.iter().map(|v| (v.via.clone(), v.salto.is_none())).collect::<Vec<_>>(), [(cartella.clone(), true)]);
         // Una cartella altrove si può solo guardare.
-        let r = c.i.controlla(n, 0, &[], Some(&c.casa)).unwrap();
+        let r = c.i.controlla(n, 0, &c.casa, &[], Some(&c.casa)).unwrap();
         assert!(r.rimossa && !r.si_puo && r.cartella.is_some());
+    }
+
+    #[test]
+    fn sul_mac_dopo_il_programma_di_rimozione_restano_le_sue_cose() {
+        let c = computer();
+        let n = c.i.elenco(mac(&c)).elenco;
+        c.i.scheda(n, 0, &c.casa, lettore_del_sistema()).unwrap();
+        // C'è ancora: la scheda resta com'era.
+        let r = c.i.controlla(n, 0, &c.casa, &mac(&c), None).unwrap();
+        assert!(!r.rimossa && !r.si_puo && r.restano.is_empty(), "{r:?}");
+        fs::remove_dir_all(&c.app).unwrap();
+        let r = c.i.controlla(n, 0, &c.casa, &[], None).unwrap();
+        assert!(r.rimossa && r.si_puo, "{r:?}");
+        assert_eq!(r.restano, [1, 2]);
+        let piano = c.i.anteprima(n, 0, &[2], &c.protetti, &adesso(), &Controllo::default()).unwrap().unwrap();
+        assert_eq!(piano.voci.iter().map(|v| (v.via.clone(), v.salto.is_none())).collect::<Vec<_>>(), [(c.casa.join("Library/Caches").join(ID), true)]);
     }
 }

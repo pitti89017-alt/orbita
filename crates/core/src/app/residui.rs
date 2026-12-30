@@ -78,6 +78,8 @@ pub struct DaTogliere {
     /// È un'app del Mac, che si toglie tutta insieme senza guardare cosa c'è dentro.
     pacchetto: bool,
     residui: Vec<(PathBuf, Cosa)>,
+    /// L’app l’ha già tolta il suo programma di rimozione: resta quello che ha lasciato.
+    tolta: bool,
 }
 
 impl DaTogliere {
@@ -101,14 +103,25 @@ impl DaTogliere {
             let mut visti = BTreeSet::new();
             residui.extend(possibili.filter(|(via, _)| via.symlink_metadata().is_ok_and(|m| !m.is_symlink()) && visti.insert(via.clone())));
         }
-        Some(DaTogliere { app: app.into(), id: id.into(), pacchetto: true, residui })
+        Some(DaTogliere { app: app.into(), id: id.into(), pacchetto: true, residui, tolta: false })
     }
 
     /// Windows: la cartella che un programma disinstallato ha lasciato in `programmi`, cioè «AppData\Local\Programs».
     /// `None` se non è proprio una delle sue cartelle. Chi la chiama ha già visto che il programma non c'è più.
     pub fn rimasta(programmi: &Path, cartella: &Path) -> Option<DaTogliere> {
         let sua = cartella.is_absolute() && cartella.parent() == Some(programmi) && cartella.symlink_metadata().is_ok_and(|m| m.is_dir());
-        sua.then(|| DaTogliere { app: cartella.into(), id: String::new(), pacchetto: false, residui: Vec::new() })
+        sua.then(|| DaTogliere { app: cartella.into(), id: String::new(), pacchetto: false, residui: Vec::new(), tolta: false })
+    }
+
+    /// Dopo il programma di rimozione del Mac: quello che l’app ha lasciato si toglie senza di lei.
+    /// `None` se l’app c’è ancora, o se ce n’è un’altra copia, a cui quei file servono.
+    pub fn senza_app(&self, altre: &[PathBuf]) -> Option<DaTogliere> {
+        let sparita = self.app.symlink_metadata().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
+        (self.pacchetto && sparita && altre.is_empty()).then(|| DaTogliere { tolta: true, ..self.clone() })
+    }
+
+    pub(crate) fn tolta(&self) -> bool {
+        self.tolta
     }
 
     pub fn app(&self) -> &Path {

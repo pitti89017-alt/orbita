@@ -393,13 +393,13 @@ fn app_rimozione(i: State<'_, Installate>, elenco: u64, id: usize) -> Result<(),
     i.rimozione(elenco, id, &posti.personale)
 }
 
-/// Windows: il programma c'è ancora? E cosa ha lasciato nella sua cartella?
+/// Dopo il programma di rimozione: l’app c’è ancora? E cosa ha lasciato?
 #[tauri::command]
 async fn app_controlla(app: AppHandle, elenco: u64, id: usize) -> Result<Rimasta, String> {
     in_disparte(move || {
         let posti = Posti::del_sistema().map_err(|e| e.to_string())?;
         let programmi = posti.locale.as_ref().map(|l| l.join("Programs"));
-        app.state::<Installate>().controlla(elenco, id, &installate(&posti.personale), programmi.as_deref())
+        app.state::<Installate>().controlla(elenco, id, &posti.personale, &installate(&posti.personale), programmi.as_deref())
     })
     .await
 }
