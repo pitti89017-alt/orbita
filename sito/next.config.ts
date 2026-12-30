@@ -2,7 +2,7 @@ import type { NextConfig } from 'next';
 import { TITOLARE } from './src/dati';
 
 if (process.env.VERCEL_ENV === 'production' && !TITOLARE)
-  throw new Error('Manca chi risponde del sito: va scritto in src/dati.ts prima di pubblicare.');
+  throw new Error('Manca chi risponde del sito: servono ORBITA_NOME e ORBITA_CONTATTO prima di pubblicare.');
 
 const sviluppo = process.env.NODE_ENV === 'development';
 // Tutto quello che la pagina usa sta sul sito. Next scrive piccoli script nella pagina: per questo 'unsafe-inline'.
