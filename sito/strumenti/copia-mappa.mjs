@@ -9,7 +9,7 @@ const a = new URL('../src/dallapp/', import.meta.url);
 const NOTA = '// Copiato da ui/src con «npm run mappa»: non modificare qui.\n';
 
 await mkdir(new URL('mappa/', a), { recursive: true });
-for (const f of ['misure.ts', 'mappa/anelli.ts', 'mappa/disco3d.ts', 'mappa/disegno.ts', 'mappa/nodo.ts', 'mappa/rettangoli.ts', 'mappa/settore.ts']) {
+for (const f of ['misure.ts', 'mappa/anelli.ts', 'mappa/curva.ts', 'mappa/disco3d.ts', 'mappa/disegno.ts', 'mappa/etichetta.ts', 'mappa/nodo.ts', 'mappa/passaggio.ts', 'mappa/rettangoli.ts', 'mappa/settore.ts']) {
   // Next dà alle immagini un oggetto e non un indirizzo: passano da un file del sito.
   const testo = (await readFile(new URL(f, da), 'utf8')).replace(/import (\w+) from '\.\/(\w+)\.jpg';/g, "import { $2 as $1 } from '../../mappa/immagini';");
   await writeFile(new URL(f, a), NOTA + testo);

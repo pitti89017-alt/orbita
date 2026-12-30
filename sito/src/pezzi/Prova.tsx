@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import type { Disegno } from '../dallapp/mappa/disegno';
+import type { Etichetta } from '../dallapp/mappa/etichetta';
 import type { Nodo } from '../dallapp/mappa/nodo';
 import { peso } from '../dallapp/misure';
 import { CAPIENZA, ESEMPIO, USATI, verdi } from '../mappa/esempio';
@@ -13,6 +14,7 @@ const LUCI = [['g', 'Si ricrea da solo'], ['y', 'Da controllare']] as const;
 export function Prova() {
   const tela = useRef<HTMLDivElement>(null);
   const cornice = useRef<HTMLDivElement>(null);
+  const segno = useRef<HTMLDivElement>(null);
   const titolo = useRef<HTMLHeadingElement>(null);
   const disegno = useRef<Disegno | null>(null);
   const [qui, setQui] = useState(ESEMPIO);
@@ -33,6 +35,7 @@ export function Prova() {
   useEffect(() => {
     if (!vicina) return;
     let via = false;
+    let etichetta: Etichetta | null = null;
     const t = tela.current!;
     const punta = (n: Nodo | null) => {
       while (n && n.su !== adesso.current.qui) n = n.su;
@@ -48,15 +51,17 @@ export function Prova() {
       let d: Disegno;
       try {
         if (forma === 'anelli') {
-          const { Disco3D } = await import('../dallapp/mappa/disco3d');
+          const [{ Disco3D }, { Etichetta }] = await Promise.all([import('../dallapp/mappa/disco3d'), import('../dallapp/mappa/etichetta')]);
           if (via) return;
-          d = new Disco3D({ punta, scegli, foro, nomi: true, perso: () => via || setForma('rettangoli') }, true);
+          etichetta = new Etichetta(segno.current!);
+          d = new Disco3D({ punta, scegli, foro, segna: (n, x, y) => etichetta?.segna(n, x, y), nomi: true, perso: () => via || setForma('rettangoli') }, true);
         } else {
           const { Rettangoli } = await import('../dallapp/mappa/rettangoli');
           if (via) return;
           d = new Rettangoli({ punta, scegli });
         }
       } catch {
+        etichetta?.chiudi();
         return void (via || forma === 'rettangoli' || setForma('rettangoli'));
       }
       disegno.current = d;
@@ -68,6 +73,7 @@ export function Prova() {
       via = true;
       disegno.current?.chiudi();
       disegno.current = null;
+      etichetta?.chiudi();
     };
   }, [vicina, forma]);
 
@@ -105,6 +111,7 @@ export function Prova() {
         <div ref={tela} className="tela h-[min(92vw,420px)] sm:h-[520px]" data-forma={forma}>
           <div ref={cornice} role="img" aria-label="Mappa del disco di esempio. Le stesse voci sono nell’elenco." className="absolute inset-0" />
           {forma === 'anelli' && vicina && <p className="centro"><span className="text-[18px] tracking-[-0.035em] sm:text-[22px]">{peso(qui.peso)}</span><br /><span className="text-[14px] text-tenue">{qui === ESEMPIO ? 'usati' : 'in tutto'}</span></p>}
+          <div ref={segno} aria-hidden="true" className="segno" />
         </div>
         <div className="mt-4 flex flex-wrap items-end justify-between gap-5">
           <p role="status" className="text-[clamp(24px,2.5vw,34px)] leading-[1.12] tracking-[-0.04em]">{frase[0]}<span className="piano">{frase[1]}</span></p>
