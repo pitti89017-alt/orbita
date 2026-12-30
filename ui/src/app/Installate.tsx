@@ -10,7 +10,7 @@ import { Cerca, Interruttore, Testata, Vuota } from '../pulizia/Pagina';
 import type { Prova } from '../pulizia/prova';
 import { useStretto } from '../stretto';
 import { cerca, type Riga } from './elenco';
-import { Figura, SchedaApp } from './SchedaApp';
+import { BarraApp, daTogliere, Figura, SchedaApp } from './SchedaApp';
 import type { StatoInstallate } from './stato';
 import { aperta as quandoAperta, COSE_APP } from './testi';
 import { useScheda } from './scheda';
@@ -34,9 +34,8 @@ export function Installate({ installate: { letto, errore, righe, pesate, pesando
   if (!letto) return <Vuota capo titolo="Cerco le app installate." testo=""><progress aria-label="Elenco in preparazione" className="sottile" /></Vuota>;
 
   const togli = (app: Riga) => {
-    const restano = s.rimasta?.rimossa ? s.rimasta.restano : null;
     const scelte = mac
-      ? s.scheda!.voci.filter(v => (v.cosa === 'app' || s.scelti.has(v.n)) && (!restano || restano.includes(v.n))).map(v => ({ id: v.n, nome: v.cosa === 'app' ? app.nome : COSE_APP[v.cosa][0], peso: v.peso }))
+      ? daTogliere(s.scheda!, s.scelti, s.rimasta).map(v => ({ id: v.n, nome: v.cosa === 'app' ? app.nome : COSE_APP[v.cosa][0], peso: v.peso }))
       // Su Windows resta una cosa sola: la sua cartella.
       : [{ id: 0, nome: app.nome, peso: 0 }];
     const elenco = letto.elenco;
@@ -58,6 +57,7 @@ export function Installate({ installate: { letto, errore, righe, pesate, pesando
       rimuovi={s.rimuovi}
       controlla={s.controlla}
       permesso={() => setFoglio('permesso')}
+      rileggi={rileggi}
       dentro={dentro}
     />
   );
@@ -97,8 +97,14 @@ export function Installate({ installate: { letto, errore, righe, pesate, pesando
             </aside>
           )}
           <div className="azioni">
-            <p className="flex-1 basis-[200px] text-tenue">{mac ? 'Quello che togli va nel Cestino, e dal Registro torna al suo posto.' : 'Ogni app si toglie con il suo programma di rimozione.'}</p>
-            <Interruttore prova={prova} />
+            {mac && vista && s.scheda?.voci.length && !(s.rimasta?.rimossa && !s.rimasta.restano.length) ? (
+              <BarraApp scheda={s.scheda} scelti={s.scelti} rimasta={s.rimasta} prova={prova} togli={() => togli(vista)} />
+            ) : (
+              <>
+                <p className="flex-1 basis-[200px] text-tenue">{mac ? 'Quello che togli va nel Cestino, e dal Registro torna al suo posto.' : 'Ogni app si toglie con il suo programma di rimozione.'}</p>
+                <Interruttore prova={prova} />
+              </>
+            )}
           </div>
         </div>
       )}

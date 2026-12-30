@@ -116,7 +116,7 @@ test('se sono file dell’utente lo si dice prima, anche in prova', () => {
   expect(dice(2, 5, true)).toMatch(/^2 sono file tuoi\. .+ li perdi /);
 });
 
-const SALTI: Record<Exclude<Salto['perche'], 'app-aperta'>, 1> = { cambiato: 1, sparito: 1, sincronizzato: 1, vietato: 1, 'contiene-protetti': 1, 'altro-disco': 1, 'in-uso': 1, 'senza-permesso': 1, occupato: 1, 'non-ci-sta': 1, 'non-riuscito': 1, 'senza-registro': 1, 'senza-cestino': 1, interrotto: 1, 'non-so': 1 };
+const SALTI: Record<Exclude<Salto['perche'], 'app-aperta'>, 1> = { 'app-rimasta': 1, cambiato: 1, sparito: 1, sincronizzato: 1, vietato: 1, 'contiene-protetti': 1, 'altro-disco': 1, 'in-uso': 1, 'senza-permesso': 1, occupato: 1, 'non-ci-sta': 1, 'non-riuscito': 1, 'senza-registro': 1, 'senza-cestino': 1, interrotto: 1, 'non-so': 1 };
 const RESTA: Record<Resta, 1> = { 'posto-occupato': 1, 'senza-cartella': 1, svuotato: 1, occupato: 1, 'senza-permesso': 1, 'altro-disco': 1, 'non-riuscito': 1, 'senza-registro': 1, interrotto: 1 };
 
 test('ogni_salto_ha_la_sua_frase', () => {
