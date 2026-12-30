@@ -42,8 +42,8 @@ export default async function Inizio() {
       <main id="contenuto">
         <Racconto>
           <Riquadro>
-            <h1 className="titolone">Il tuo disco, pezzo per pezzo. <span className="piano">E cosa puoi togliere.</span></h1>
-            <p className="mt-6 max-w-[34em] text-[18px]">Orbita legge il disco e te lo mette davanti in 3D. Per quello che si può togliere dice chi l’ha creato, quanto pesa e cosa succede se lo togli.</p>
+            <h1 className="titolone w-[min(7.7em,100vw-40px)]">Il tuo disco, pezzo per pezzo. <span className="piano">E cosa puoi togliere.</span></h1>
+            <p className="mt-6 max-w-[34em] text-[18px] min-[800px]:max-w-[min(29em,38vw)]">Orbita legge il disco e te lo mette davanti in 3D. Per quello che si può togliere dice chi l’ha creato, quanto pesa e cosa succede se lo togli.</p>
             <div className="mt-8"><Scarica /></div>
             <p className="mt-4 text-[15px] text-tenue">Alla prima apertura il computer la blocca. <a href="#prima-apertura" className="legame text-testo">Ecco come aprirla</a></p>
           </Riquadro>
