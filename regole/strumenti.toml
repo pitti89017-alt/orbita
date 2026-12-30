@@ -1,0 +1,84 @@
+# Cosa si può togliere con lo strumento di chi l'ha fatto: non passa dal Cestino e non si può rimettere a posto.
+#
+# Verde e giallo come nelle altre regole. Rosso qui vuol dire che si vede e basta: Orbita non ha neanche il comando per toglierlo.
+# «consiglio»: togli, guarda o tieni. «perche» è la sua ragione.
+
+[[regola]]
+id = "docker-cache"
+livello = "verde"
+nome = "Cache delle compilazioni"
+chi = "Docker"
+se_tolgo = "La prossima volta che compili, Docker riparte da zero e ci mette di più."
+consiglio = "togli"
+perche = "Docker la ricrea da solo."
+fonte = "https://github.com/docker/docs/blob/main/content/manuals/engine/manage-resources/pruning.md"
+
+[[regola]]
+id = "docker-immagine"
+livello = "giallo"
+nome = "Immagine scaricata che nessun contenitore usa"
+chi = "Docker"
+se_tolgo = "Quando ti serve va riscaricata, se è ancora dove l'hai presa."
+consiglio = "togli"
+perche = "Non la usa nessun contenitore, e si può riscaricare."
+fonte = "https://github.com/docker/docs/blob/main/content/manuals/engine/manage-resources/pruning.md"
+
+[[regola]]
+id = "docker-immagine-tua"
+livello = "giallo"
+nome = "Immagine che nessun contenitore usa"
+chi = "Docker"
+se_tolgo = "Va rifatta: Docker non dice da dove riscaricarla."
+consiglio = "guarda"
+perche = "Forse l'hai costruita tu: assicurati di poterla rifare."
+fonte = "https://github.com/docker/docs/blob/main/content/manuals/engine/manage-resources/pruning.md"
+
+[[regola]]
+id = "docker-contenitori"
+livello = "rosso"
+nome = "Contenitori fermi"
+chi = "Docker"
+se_tolgo = "Perdi quello che hanno scritto dentro."
+consiglio = "tieni"
+perche = "Possono avere dati che non esistono altrove. Se non ti servono, toglili da Docker."
+fonte = "https://github.com/docker/docs/blob/main/content/manuals/engine/manage-resources/pruning.md"
+
+[[regola]]
+id = "docker-volumi"
+livello = "rosso"
+nome = "Volumi"
+chi = "Docker"
+se_tolgo = "Perdi i dati che contengono, per esempio un database."
+consiglio = "tieni"
+perche = "Possono essere l'unica copia. Se non ti servono, toglili da Docker."
+fonte = "https://github.com/docker/docs/blob/main/content/manuals/engine/manage-resources/pruning.md"
+
+[[regola]]
+id = "simulatore-rotto"
+livello = "giallo"
+nome = "Simulatore che Xcode non può più avviare"
+chi = "Xcode"
+se_tolgo = "Perdi le app e i dati di prova che contiene."
+consiglio = "togli"
+perche = "Il suo sistema non c'è più, quindi non si apre."
+fonte = "https://developer.apple.com/documentation/xcode/downloading-and-installing-additional-xcode-components"
+
+[[regola]]
+id = "simulatore"
+livello = "giallo"
+nome = "Simulatore"
+chi = "Xcode"
+se_tolgo = "Perdi le app e i dati di prova che contiene. Il simulatore si può ricreare, vuoto."
+consiglio = "guarda"
+perche = "Toglilo se non ci provi più niente."
+fonte = "https://developer.apple.com/documentation/xcode/downloading-and-installing-additional-xcode-components"
+
+[[regola]]
+id = "sistema-simulato"
+livello = "giallo"
+nome = "Sistema per i simulatori"
+chi = "Xcode"
+se_tolgo = "I suoi simulatori non si aprono finché non lo riscarichi da Xcode."
+consiglio = "guarda"
+perche = "Toglilo se non provi più le app su questa versione."
+fonte = "https://developer.apple.com/documentation/xcode/downloading-and-installing-additional-xcode-components"
