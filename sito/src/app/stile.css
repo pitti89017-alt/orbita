@@ -124,7 +124,7 @@
 
 /* Telefono con la barra del browser aperta: il testo si stringe e il disco gli resta sopra, a piena luce. */
 @media (max-width: 799px) {
-  .riserva { object-fit: contain; }
+  .riserva { object-fit: contain; object-position: right; }
 }
 @media (max-width: 799px) and (max-height: 760px) {
   .riquadro > div { padding-bottom: 20px; }
