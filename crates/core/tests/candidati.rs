@@ -182,6 +182,16 @@ fn col_deposito_condiviso_di_bun_la_cache_non_si_propone() {
 }
 
 #[test]
+fn col_corpus_del_fuzzing_la_cache_di_go_non_si_propone() {
+    let b = Banco::nuovo(Sistema::Macos);
+    b.file("{cache}/go-build/00/grande.bin", 2 * MB);
+    // «go clean -cache» questa la lascia: sono prove trovate in ore di lavoro.
+    b.file("{cache}/go-build/fuzz/progetto/FuzzUno/caso", MB);
+    let a = b.analizza();
+    assert_eq!(b.nomi(&a, &b.trova(&a, &di_sistema(Sistema::Macos), 120)), insieme(&[]));
+}
+
+#[test]
 fn una_cartella_col_nome_giusto_ma_senza_progetto_non_vale() {
     let b = Banco::nuovo(Sistema::Macos);
     b.file("Foto/target/matrimonio.jpg", 2 * MB);

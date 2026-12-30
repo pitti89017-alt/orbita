@@ -177,7 +177,7 @@ fn le_cartelle_nuove_nascoste_si_aprono_solo_fin_li() {
         (
             Sistema::Windows,
             &["{locale}/Yarn/Cache", "{locale}/go-build", "{locale}/ms-playwright/chromium-1259", "{personale}/.bun/install/cache"],
-            &["{locale}/Yarn", "{locale}/Yarn/Data", "{locale}/ms-playwright", "{locale}/Altro"],
+            &["{locale}/Yarn", "{locale}/Yarn/Data", "{locale}/ms-playwright", "{locale}/ms-playwright/mcp-chrome-profile", "{locale}/ms-playwright/daemon", "{locale}/Altro"],
         ),
     ];
     for (sistema, aperte, chiuse) in casi {

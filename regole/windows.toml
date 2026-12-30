@@ -88,6 +88,9 @@ livello = "verde"
 nome = "Cache di compilazione di Go"
 chi = "Go"
 dove = ["{locale}/go-build"]
+# «go clean -cache» lascia la cartella «fuzz», che non si ricrea compilando: con quella lì dentro non si propone.
+# https://github.com/golang/go/blob/master/src/cmd/go/internal/clean/clean.go
+senza = "fuzz"
 se_tolgo = "La prossima compilazione riparte da zero e ci mette di più."
 fonte = "https://github.com/golang/go/blob/master/src/cmd/go/internal/help/helpdoc.go"
 
