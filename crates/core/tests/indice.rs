@@ -1,5 +1,5 @@
 use orbita_core::{Analisi, Cartella, Controllo, Dettagli, Disco, FILE_DA_SOLO, Guasto, IdNodo, Indice, Progresso, Ruolo, Volume, analizza, conto};
-use orbita_platform::{Lettore, Tipo, Voce};
+use orbita_platform::{IdFile, Lettore, Tipo, Voce};
 use std::{
     ffi::OsString,
     fs, io,
@@ -227,17 +227,102 @@ fn salva_tiene_le_cartelle_di_almeno_20_mb() {
 }
 
 #[test]
-fn la_prima_volta_prende_anche_l_analisi_di_prima() {
+fn con_l_analisi_di_una_versione_di_prima_non_si_confronta() {
     let d = tempfile::tempdir().unwrap();
     let dove = d.path().join("analisi.db");
     Indice::apri(&dove).unwrap().salva(&di(100, &[("/dati/A/x", 40 * MILIONI)], &[]), &gruppi()).unwrap();
-    // Un archivio di prima della 0.6.0: l'ultima analisi c'è, le cartelle no.
+    // Un archivio di prima della 0.6.0: i file con più nomi erano contati in una cartella a caso.
     rusqlite::Connection::open(&dove).unwrap().execute_batch("DROP TABLE storico_cartelle").unwrap();
     let mut i = Indice::apri(&dove).unwrap();
     i.salva(&di(100 + 2 * 86_400, &[("/dati/A/x", 90 * MILIONI)], &[]), &gruppi()).unwrap();
-    let (quando, prima) = i.di_prima().unwrap().unwrap();
-    assert_eq!(quando, 100);
-    assert_eq!(in_breve(&prima)[0], ("/dati".to_string(), 40 * MILIONI, 0));
+    assert_eq!(i.di_prima().unwrap(), None);
+    i.salva(&di(100 + 3 * 86_400, &[("/dati/A/x", 90 * MILIONI)], &[]), &gruppi()).unwrap();
+    assert_eq!(i.di_prima().unwrap().unwrap().0, 100 + 2 * 86_400);
+}
+
+/// Lo stesso file con un nome in «A» e uno in «B»: quale cartella si legge prima non si sa.
+struct DueNomi;
+impl Lettore for DueNomi {
+    fn nome(&self) -> &'static str { "due nomi" }
+    fn leggi(&self, c: &Path, f: &mut dyn FnMut(Voce)) -> io::Result<()> {
+        let voce = |nome: &str, tipo, peso, id, nomi| Voce { nome: nome.into(), tipo, logica: peso, occupata: peso, modificata: 1, id, nomi, solo_cloud: false, sincronizzata: false, clone: None, privata: None };
+        if c == Path::new("/dati") {
+            ["A", "B"].into_iter().for_each(|n| f(voce(n, Tipo::Cartella, 0, None, 1)));
+        } else {
+            f(voce("grande.bin", Tipo::File, 40 * MILIONI, Some(IdFile { volume: 1, file: 7 }), 2));
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn un_file_con_due_nomi_pesa_in_tutte_e_due_le_cartelle() {
+    let d = tempfile::tempdir().unwrap();
+    let mut i = Indice::apri(&d.path().join("analisi.db")).unwrap();
+    let a = analizza(Path::new("/dati"), &DueNomi, 4, &Controllo::default(), &Progresso::default()).unwrap();
+    // Il disco lo occupa una volta sola.
+    assert_eq!(a.totale.occupata, 40 * MILIONI);
+    let v = di(100, &[], &[]);
+    i.salva(&Analisi { albero: a.albero, ..v }, &gruppi()).unwrap();
+    let atteso = [("/dati", 80, 0), ("A", 40, 0), ("B", 40, 0)];
+    assert_eq!(in_breve(&i.ultime_cartelle().unwrap()), atteso.map(|(n, p, ch)| (n.to_string(), p * MILIONI, ch)));
+}
+
+/// L'archivio con una prima analisi, e poi qualcosa che rompe solo le cartelle dello storico.
+fn guasto_nelle_cartelle(sql: &str) {
+    let d = tempfile::tempdir().unwrap();
+    let dove = d.path().join("analisi.db");
+    Indice::apri(&dove).unwrap().salva(&di(100, &[("/dati/A/x", 40 * MILIONI)], &[]), &gruppi()).unwrap();
+    rusqlite::Connection::open(&dove).unwrap().execute_batch(sql).unwrap();
+    let nuova = di(100 + 2 * 86_400, &[("/dati/A/x", 90 * MILIONI)], &[]);
+    Indice::apri(&dove).unwrap().salva(&nuova, &gruppi()).unwrap();
+    let i = Indice::apri(&dove).unwrap();
+    assert_eq!(i.ultima().unwrap().unwrap(), nuova);
+    assert_eq!(i.storico().unwrap().len(), 2);
+    assert_eq!(i.di_prima().ok().flatten(), None);
+}
+
+#[test]
+fn se_la_tabella_delle_cartelle_non_si_puo_creare_l_analisi_si_salva() {
+    // Come un disco pieno al primo avvio dopo l'aggiornamento.
+    guasto_nelle_cartelle("DROP TABLE storico_cartelle; CREATE INDEX storico_cartelle ON storico (quando)");
+}
+
+#[test]
+fn un_guasto_scrivendo_le_cartelle_non_perde_l_analisi() {
+    guasto_nelle_cartelle("CREATE TRIGGER rotto BEFORE INSERT ON storico_cartelle BEGIN SELECT RAISE(ROLLBACK, 'rotto'); END");
+}
+
+#[test]
+fn una_pagina_rovinata_nelle_cartelle_non_ferma_le_analisi() {
+    let d = tempfile::tempdir().unwrap();
+    let dove = d.path().join("analisi.db");
+    let file = |m| [("/dati/A/x", m * MILIONI)];
+    Indice::apri(&dove).unwrap().salva(&di(100, &file(40), &[]), &gruppi()).unwrap();
+    let pagina: usize = rusqlite::Connection::open(&dove).unwrap().query_row("SELECT rootpage FROM sqlite_schema WHERE name = 'storico_cartelle'", [], |r| r.get(0)).unwrap();
+    let mut byte = fs::read(&dove).unwrap();
+    byte[(pagina - 1) * 4096..pagina * 4096].fill(0xAA);
+    fs::write(&dove, &byte).unwrap();
+    let mut i = Indice::apri(&dove).unwrap();
+    for giorno in [2, 4] {
+        let nuova = di(100 + giorno * 86_400, &file(90), &[]);
+        i.salva(&nuova, &gruppi()).unwrap();
+        assert_eq!(i.ultima().unwrap().unwrap(), nuova);
+    }
+    // Lo storico riparte da solo.
+    assert_eq!(i.di_prima().unwrap().unwrap().0, 100 + 2 * 86_400);
+}
+
+#[test]
+fn un_sommario_rovinato_si_apre_e_si_dice_rovinato() {
+    let d = tempfile::tempdir().unwrap();
+    let dove = d.path().join("analisi.db");
+    Indice::apri(&dove).unwrap().salva(&analisi(1, 3), &gruppi()).unwrap();
+    let mut byte = fs::read(&dove).unwrap();
+    // L'intestazione resta, l'elenco delle tabelle no: chi apre deve arrivare a metterlo da parte.
+    byte[100..2000].fill(0xAA);
+    fs::write(&dove, &byte).unwrap();
+    assert!(matches!(Indice::apri(&dove).unwrap().ultima(), Err(Guasto::Rovinato)));
 }
 
 #[test]

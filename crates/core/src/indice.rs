@@ -81,7 +81,8 @@ impl Indice {
     /// Apre l'archivio, o lo crea. Se il file non si capisce lo mette da parte e ricomincia da uno vuoto.
     pub fn apri(dove: &Path) -> Result<Indice, Guasto> {
         let (db, ricominciato) = archivio::apri(dove, VERSIONE, TABELLE, false)?;
-        db.execute_batch(CARTELLE)?;
+        // Le cartelle dello storico sono in più: se la tabella non si crea (disco pieno, file rovinato) l'archivio si apre lo stesso.
+        let _ = db.execute_batch(CARTELLE);
         Ok(Indice { db, ricominciato })
     }
 
@@ -96,12 +97,10 @@ impl Indice {
     }
 
     /// Sostituisce l'ultima analisi e aggiunge una riga allo storico. O tutto o niente.
+    /// Le cartelle per il confronto si scrivono dopo, a parte: se non ci si riesce l'analisi resta salvata.
     pub fn salva(&mut self, a: &Analisi, gruppi: &[(String, u64)]) -> Result<(), Guasto> {
-        let arretrate = self.arretrate()?;
         let t = self.db.transaction()?;
-        if let Some((punto, c)) = arretrate {
-            metti_cartelle(&t, punto, &c)?;
-        }
+        let punto;
         t.execute_batch("DELETE FROM analisi; DELETE FROM volumi; DELETE FROM nodi;")?;
         t.execute(
             "INSERT INTO analisi VALUES (1, ?, ?, ?, ?, ?, ?)",
@@ -134,27 +133,30 @@ impl Indice {
                 "INSERT INTO storico (quando, capienza, liberi, scarto) VALUES (?, ?, ?, ?)",
                 params![a.quando, a.disco.capienza, a.disco.liberi, a.conto.scarto],
             )?;
-            let punto = t.last_insert_rowid();
+            punto = t.last_insert_rowid();
             let mut metti = t.prepare("INSERT INTO storico_gruppi VALUES (?, ?, ?, ?)")?;
             for (ordine, (nome, peso)) in gruppi.iter().enumerate() {
                 metti.execute(params![punto, ordine, nome, peso])?;
             }
-            metti_cartelle(&t, punto, &cartelle(&a.albero))?;
-            sfoltisci(&t, punto, a.quando)?;
         }
         t.commit()?;
+        let c = cartelle(&a.albero);
+        if let Err(Guasto::Rovinato) = self.ricorda(punto, a.quando, &c) {
+            // Le pagine rovinate sono solo di questa tabella: si ricomincia da una vuota.
+            let via = format!("ALTER TABLE storico_cartelle RENAME TO storico_cartelle_rotta_{punto}");
+            let _ = self.db.execute_batch("DROP TABLE storico_cartelle").or_else(|_| self.db.execute_batch(&via));
+            let _ = self.ricorda(punto, a.quando, &c);
+        }
         Ok(())
     }
 
-    /// Le cartelle dell'ultima analisi, se non sono ancora nello storico: la prima volta dopo l'aggiornamento,
-    /// o dopo essere tornati per un po' a una versione di prima. Vanno ricavate prima di sostituirla.
-    fn arretrate(&self) -> Result<Option<(i64, Vec<Cartella>)>, Guasto> {
-        let Some((punto, _)) = self.ultimo_punto()? else { return Ok(None) };
-        if self.ha_cartelle(punto)? {
-            return Ok(None);
-        }
-        // Se l'ultima analisi non si rilegge non si perde niente di più: quella nuova la sostituisce.
-        Ok(self.ultima().ok().flatten().map(|a| (punto, cartelle(&a.albero))))
+    fn ricorda(&mut self, punto: i64, quando: i64, c: &[Cartella]) -> Result<(), Guasto> {
+        self.db.execute_batch(CARTELLE)?;
+        let t = self.db.transaction()?;
+        metti_cartelle(&t, punto, c)?;
+        sfoltisci(&t, punto, quando)?;
+        t.commit()?;
+        Ok(())
     }
 
     /// Numero e momento dell'ultima analisi salvata. L'ordine è quello di salvataggio: l'ora del computer può cambiare.
@@ -269,15 +271,17 @@ fn cartelle(a: &Albero) -> Vec<Cartella> {
             chiuse[su.0 as usize] += chiuse[i];
         }
     }
+    // Con quello che divide lo spazio con altri file: così non dipende da quale nome è stato letto per primo.
+    let peso = |n: &Nodo| n.totali.occupata + n.totali.condivisa;
     let mut numeri = vec![None; nodi.len()];
     let mut c = Vec::new();
     for (i, n) in nodi.iter().enumerate() {
-        if i > 0 && (n.genere != Genere::Cartella || (n.totali.occupata < CARTELLA_DA_RICORDARE && chiuse[i] == 0)) {
+        if i > 0 && (n.genere != Genere::Cartella || (peso(n) < CARTELLA_DA_RICORDARE && chiuse[i] == 0)) {
             continue;
         }
         numeri[i] = Some(c.len() as u32);
         let su = n.su.and_then(|s| numeri[s.0 as usize]);
-        c.push(Cartella { su, nome: n.nome.to_os_string(), peso: n.totali.occupata, chiuse: chiuse[i], letta: letto(n.lettura) });
+        c.push(Cartella { su, nome: n.nome.to_os_string(), peso: peso(n), chiuse: chiuse[i], letta: letto(n.lettura) });
     }
     c
 }

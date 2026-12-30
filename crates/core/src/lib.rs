@@ -253,6 +253,8 @@ struct Raccolta {
     nodi: Vec<(IdNodo, Nodo)>,
     /// Le cartelle che non si sono lette per intero.
     lette_male: Vec<(IdNodo, Lettura)>,
+    /// Per cartella, i byte dei nomi di file già contati altrove.
+    doppi: Vec<(IdNodo, u64)>,
 }
 
 #[derive(Default)]
@@ -307,10 +309,14 @@ pub fn analizza(radice: &Path, lettore: &dyn Lettore, thread: usize, controllo: 
     raccolte.push(prima);
 
     let lette_male: Vec<_> = raccolte.iter_mut().flat_map(|r| r.lette_male.drain(..)).collect();
+    let doppi: Vec<_> = raccolte.iter_mut().flat_map(|r| r.doppi.drain(..)).collect();
     let mut nodi: Vec<_> = raccolte.into_iter().flat_map(|r| r.nodi).collect();
     nodi.sort_unstable_by_key(|n| n.0.0);
     for (id, lettura) in lette_male {
         nodi[id.0 as usize].1.lettura = lettura;
+    }
+    for (id, byte) in doppi {
+        nodi[id.0 as usize].1.totali.condivisa += byte;
     }
     let albero = Albero::costruisci(nodi.into_iter().map(|n| n.1).collect());
     Ok(Esito {
@@ -350,6 +356,7 @@ impl Comune<'_> {
         let mut qui = Totali::default();
         let mut piccoli = Totali::default();
         let mut piccoli_modificati = 0;
+        let mut doppi = 0;
         let mut vuota = true;
         let aggiungi = |nodi: &mut Vec<_>, nome, genere, lettura, totali, modificata| {
             let id = IdNodo(self.prossimo.fetch_add(1, Relaxed));
@@ -359,7 +366,7 @@ impl Comune<'_> {
         let letta = self.lettore.leggi(&l.cartella, &mut |v| {
             vuota = false;
             let mut t = Totali::default();
-            let entra = self.conta(&v, &mut t);
+            let entra = self.conta(&v, &mut t, &mut doppi);
             qui.somma(&t);
             let lettura = if v.solo_cloud { Lettura::SoloCloud } else { Lettura::Completa };
             if v.tipo == Tipo::Cartella {
@@ -379,6 +386,9 @@ impl Comune<'_> {
         if piccoli != Totali::default() {
             aggiungi(&mut mia.nodi, OsString::new().into(), Genere::AltriFile, Lettura::Completa, piccoli, piccoli_modificati);
         }
+        if doppi > 0 {
+            mia.doppi.push((l.id, doppi));
+        }
         if let Err(e) = &letta {
             self.progresso.illeggibili.fetch_add(1, Relaxed);
             let protetta = riservata(e);
@@ -397,7 +407,7 @@ impl Comune<'_> {
     }
 
     /// Aggiunge la voce ai totali. Vero se è una cartella in cui entrare.
-    fn conta(&self, v: &Voce, t: &mut Totali) -> bool {
+    fn conta(&self, v: &Voce, t: &mut Totali, doppi: &mut u64) -> bool {
         if v.solo_cloud {
             t.solo_cloud += 1;
         }
@@ -409,7 +419,11 @@ impl Comune<'_> {
             Tipo::File => {
                 // Con un nome solo non serve ricordarselo: la memoria resta bassa.
                 let gia_contato = v.nomi != 1 && v.id.is_some_and(|id| !blocca(&self.gia_visti).insert(id));
-                if !gia_contato {
+                if gia_contato {
+                    // Un altro nome di un file già contato: non occupa altro spazio, ma sta anche in questa cartella.
+                    // Quale nome si legge per primo cambia da un'analisi all'altra: la somma delle due no.
+                    *doppi += v.occupata;
+                } else {
                     t.file += 1;
                     t.logica += v.logica;
                     let copia = v.clone.is_some_and(|c| !blocca(&self.cloni).insert((v.id.map_or(0, |i| i.volume), c)));
