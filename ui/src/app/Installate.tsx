@@ -15,10 +15,10 @@ import type { StatoInstallate } from './stato';
 import { aperta as quandoAperta, COSE_APP } from './testi';
 import { useScheda } from './scheda';
 
-type Props = { installate: StatoInstallate; prova: Prova; dopo: () => void; /** Ferma la rilettura del disco: per l'anteprima serve il motore. */ lascia?: () => Promise<unknown> };
+type Props = { installate: StatoInstallate; prova: Prova; dopo: () => void; /** Ferma la rilettura del disco: per l'anteprima serve il motore. */ lascia?: () => Promise<unknown>; /** La scelta tra le parti della pagina. */ parti?: React.ReactNode };
 
 /** Le app installate, dalla più pesante. Se ne toglie una per volta, guardando cosa lascia. */
-export function Installate({ installate: { letto, errore, righe, pesate, pesando, rileggi, scaduto }, prova, dopo, lascia }: Props) {
+export function Installate({ installate: { letto, errore, righe, pesate, pesando, rileggi, scaduto }, prova, dopo, lascia, parti }: Props) {
   const [cercato, setCercato] = useState('');
   const [foglio, setFoglio] = useState<Avvio | 'permesso' | null>(null);
   const stretto = useStretto(1000);
@@ -34,8 +34,15 @@ export function Installate({ installate: { letto, errore, righe, pesate, pesando
     if (s.avviato) scaduto();
   }, [s.avviato, scaduto]);
 
-  if (errore) return <Vuota capo titolo="L’elenco non è riuscito." testo={errore}><button type="button" className="bottone" onClick={rileggi}>Riprova</button></Vuota>;
-  if (!letto) return <Vuota capo titolo="Cerco le app installate." testo=""><progress aria-label="Elenco in preparazione" className="sottile" /></Vuota>;
+  if (errore || !letto) {
+    return (
+      <>
+        <Testata titolo="App">{parti}</Testata>
+        {errore ? <Vuota titolo="L’elenco non è riuscito." testo={errore}><button type="button" className="bottone" onClick={rileggi}>Riprova</button></Vuota>
+          : <Vuota titolo="Cerco le app installate." testo=""><progress aria-label="Elenco in preparazione" className="sottile" /></Vuota>}
+      </>
+    );
+  }
 
   const togli = (app: Riga) => {
     const scelte = mac
@@ -75,6 +82,7 @@ export function Installate({ installate: { letto, errore, righe, pesate, pesando
   return (
     <>
       <Testata titolo="App" sotto={!tutte ? '' : pesando ? `${quante}. Misuro: ${pesate} di ${tutte}.` : totale ? `${peso(totale)} in ${quante}.` : `${quante}.`}>
+        {parti}
         {tutte > 0 && <Cerca ref={campo} testo={cercato} scrivi={setCercato} />}
       </Testata>
       <p role="status" className="sr-only">{q ? quanti(voci.length, 'risultato', 'risultati') : ''}</p>

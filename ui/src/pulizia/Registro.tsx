@@ -17,7 +17,7 @@ import { comeSta, statoVoce, titoloOperazione } from './testi';
 
 type Props = { registro: StatoRegistro; /** Quello che non è passato dal Cestino. */ attrezzi: StatoStoria; /** Si sta leggendo il disco: intanto non si sposta niente. */ corsa: boolean; prova: Prova; dopo: () => void };
 
-type Fatto = { chiave: string; quando: number; operazione: motore.Operazione } | { chiave: string; quando: number; attrezzo: motore.VoceStrumento };
+type Fatto = { chiave: string; quando: number; operazione: motore.Operazione } | { chiave: string; quando: number; attrezzo: motore.VoceStrumento } | { chiave: string; quando: number; cambio: motore.CambioAvvio };
 
 /** Tutto quello che Orbita ha spostato o tolto: com'è andata, dov'è adesso, e come tornare indietro se si può. */
 export function Registro({ registro: { letto, errore, nelCestino, rileggi }, attrezzi, corsa, prova, dopo }: Props) {
@@ -26,6 +26,7 @@ export function Registro({ registro: { letto, errore, nelCestino, rileggi }, att
   const fatti: Fatto[] = [
     ...operazioni.map(o => ({ chiave: `cestino ${o.numero}`, quando: o.quando, operazione: o })),
     ...(attrezzi.letta?.voci ?? []).map(v => ({ chiave: `strumento ${v.numero}`, quando: v.quando, attrezzo: v })),
+    ...(letto?.avvio ?? []).map(c => ({ chiave: `avvio ${c.numero}`, quando: c.quando, cambio: c })),
   ].sort((a, b) => b.quando - a.quando);
   const ultima = fatti[0]?.chiave ?? null;
   // Un elenco a metà, o un «Ancora niente» detto prima di sapere, non si mostra.
@@ -42,6 +43,17 @@ export function Registro({ registro: { letto, errore, nelCestino, rileggi }, att
     setGuasto(null);
     motore.apriCestino().catch(e => setGuasto(String(e)));
   };
+  const riaccendi = (numero: number) => {
+    setGuasto(null);
+    motore.avvioRiaccendi(numero).then(
+      async () => {
+        await rileggi();
+        // Il tasto premuto non c'è più: il fuoco va alla riga nuova, che dice com'è andata.
+        requestAnimationFrame(() => document.querySelector<HTMLElement>('main .riga > button')?.focus());
+      },
+      e => setGuasto(String(e)),
+    );
+  };
   const cose = (voci: motore.VoceRegistro[]) => voci.map(v => ({ id: v.id, nome: nomeVisibile(v.nome), peso: v.peso }));
   return (
     <>
@@ -50,7 +62,7 @@ export function Registro({ registro: { letto, errore, nelCestino, rileggi }, att
         <button type="button" className="bottone" onClick={apriCestino}>Apri il Cestino</button>
       </Testata>
       {letto?.ricominciato && <Striscia testo="Il registro di prima era rovinato: Orbita l’ha messo da parte e ne ha cominciato uno nuovo. Quello che aveva già spostato, se c’è ancora, lo trovi nel Cestino." />}
-      {prova.accesa && nelCestino > 0 && <Striscia testo="La modalità prova è accesa: per rimettere a posto o eliminare, spegnila." />}
+      {prova.accesa && (nelCestino > 0 || letto?.avvio.some(c => c.riaccendibile)) && <Striscia testo="La modalità prova è accesa: per rimettere a posto, riaccendere o eliminare, spegnila." />}
       {guasto && <p role="alert" className="mx-6 mb-2 text-attento">{guasto}</p>}
       {attrezzi.letta?.ricominciato && <Striscia testo="Il registro di quello che non passa dal Cestino era rovinato: Orbita l’ha messo da parte e ne ha cominciato uno nuovo." />}
       {attrezzi.errore && <Striscia testo={`Non si vede quello che non è passato dal Cestino. ${attrezzi.errore}`} />}
@@ -62,6 +74,7 @@ export function Registro({ registro: { letto, errore, nelCestino, rileggi }, att
             aperta={posto >= 0 ? posto : null}
             riga={(f, dove) => {
               const riga = { aperta: f.chiave === aperta, apri: () => setAperta(a => (a === f.chiave ? null : f.chiave)), posto: dove };
+              if ('cambio' in f) return <Cambio key={f.chiave} cambio={f.cambio} ferma={prova.accesa} riaccendi={() => riaccendi(f.cambio.numero)} {...riga} />;
               return 'attrezzo' in f ? <Attrezzo key={f.chiave} voce={f.attrezzo} chiarisce={attrezzi.chiarisce} {...riga} /> : (
                 <Operazione
                   key={f.chiave}
@@ -106,6 +119,14 @@ const RigaDi = ({ nome, sotto, quando: q, peso: p, aperta, apri, posto, children
 const Attrezzo = ({ voce: v, chiarisce, ...riga }: Aperta & { voce: motore.VoceStrumento; chiarisce: boolean }) => (
   <RigaDi {...riga} nome={nomeVisibile(v.nome)} sotto={comeStaAttrezzo(v, chiarisce)} quando={v.quando} peso={v.peso === null || v.stato === 'rimasta' ? '' : peso(v.peso)}>
     <p className="text-tenue [overflow-wrap:anywhere]">{raccontoDi(v, chiarisce)}</p>
+  </RigaDi>
+);
+
+/** Una voce all'avvio spenta o riaccesa. Si può riaccendere solo dall'ultimo cambio. */
+const Cambio = ({ cambio: c, ferma, riaccendi, ...riga }: Aperta & { cambio: motore.CambioAvvio; ferma: boolean; riaccendi: () => void }) => (
+  <RigaDi {...riga} nome={nomeVisibile(c.nome)} sotto={c.accesa ? 'Riaccesa all’avvio' : 'Spenta all’avvio'} quando={c.quando} peso="">
+    <p className="text-tenue [overflow-wrap:anywhere]">La voce <bdi className="select-text">{nomeVisibile(c.etichetta)}</bdi>. Vale dal prossimo accesso.</p>
+    {c.riaccendibile && <div><button type="button" className="bottone" disabled={ferma} onClick={riaccendi}>Riaccendi</button></div>}
   </RigaDi>
 );
 

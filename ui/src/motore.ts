@@ -160,7 +160,20 @@ export type VoceRegistro = {
 };
 export type Operazione = { numero: number; quando: number; voci: VoceRegistro[] };
 /** Dalla più recente. `ricominciato`: quello di prima era rovinato, ed è stato messo da parte. */
-export type Registro = { ricominciato: boolean; operazioni: Operazione[] };
+export type Registro = { ricominciato: boolean; operazioni: Operazione[]; /** Le voci all'avvio spente e riaccese. */ avvio: CambioAvvio[] };
+export type CambioAvvio = { numero: number; quando: number; nome: string; etichetta: string; /** È stata riaccesa. */ accesa: boolean; riaccendibile: boolean };
+export type VoceAvvio = {
+  id: number;
+  /** L'app di cui è, o il nome con cui il sistema la conosce. */
+  nome: string;
+  etichetta: string;
+  da: 'tua' | 'di-tutti' | 'sistema';
+  /** `null`: non si sa. */
+  accesa: boolean | null;
+  spegnibile: boolean;
+  dove: string;
+};
+export type ElencoAvvio = { /** Va rimandato con ogni richiesta. */ elenco: number; sistema: string; voci: VoceAvvio[] };
 export type Grandi = {
   analisi: number;
   voci: { id: number; nome: string; via: string; peso: number; modificata: number }[];
@@ -292,6 +305,13 @@ export const aggiornaDaSola = (si: boolean) => invoke<void>('aggiorna_da_sola', 
 export const cercaAggiornamenti = (voluta: boolean) => invoke<void>('cerca_aggiornamenti', { voluta });
 /** Chiude l'app, installa la versione già scaricata e la riapre. */
 export const aggiornaAdesso = () => invoke<void>('aggiorna_adesso');
+
+export const avvioElenco = () => invoke<ElencoAvvio>('avvio_elenco');
+/** Spegne o riaccende, dal prossimo accesso. */
+export const avvioCambia = (elenco: number, id: number, accesa: boolean) => invoke<void>('avvio_cambia', { elenco, id, accesa });
+/** `numero` è quello di un cambio del Registro. */
+export const avvioRiaccendi = (numero: number) => invoke<void>('avvio_riaccendi', { numero });
+export const avvioImpostazioni = () => invoke<void>('avvio_impostazioni');
 
 export const appElenco = () => invoke<ElencoApp>('app_elenco');
 /** Pesa le app una alla volta; finisce quando le ha viste tutte, o quando si chiede un elenco nuovo. */
