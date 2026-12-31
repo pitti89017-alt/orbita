@@ -20,7 +20,7 @@ export default function Privacy() {
       <main id="contenuto" className="largo pt-[clamp(140px,16vw,220px)] pb-20">
         <h1 className="titolo mb-14 max-w-[15em]">Privacy <span className="piano">Il sito non ti segue, e l’app non manda i tuoi dati.</span></h1>
         <Parte titolo="Chi risponde dei dati">
-          {TITOLARE ? <p>{TITOLARE.nome}, {TITOLARE.contatto.includes('@') ? <Fuori a={`mailto:${TITOLARE.contatto}`}>{TITOLARE.contatto}</Fuori> : TITOLARE.contatto}</p> : <p className="text-attento">[Da completare prima di pubblicare: nome e contatto di chi risponde del sito]</p>}
+          {TITOLARE ? <p><Fuori a="https://pietro-sarti-portfolio.vercel.app">{TITOLARE.nome}</Fuori>, {TITOLARE.contatto.includes('@') ? <Fuori a={`mailto:${TITOLARE.contatto}`}>{TITOLARE.contatto}</Fuori> : TITOLARE.contatto}</p> : <p className="text-attento">[Da completare prima di pubblicare: nome e contatto di chi risponde del sito]</p>}
         </Parte>
         <Parte titolo="Quando visiti il sito">
           <p>Il sito non usa cookie, non fa statistiche sulle visite e non carica niente da altri siti. Non ci sono moduli né account.</p>
