@@ -9,11 +9,14 @@ use crate::{
 };
 use orbita_core::{
     Controllo, Guasto,
-    pulizia::{self, Adesso, Esito, Piani, Piano, Protetti, Registro, Resta, Ritorno, Stato, VoceRegistro, VoceTornata, tutte_le_regole},
+    avvio::{self, NonCambiata},
+    pulizia::{self, Adesso, CambioAvvio, Esito, Piani, Piano, Protetti, Registro, Resta, Ritorno, Stato, VoceRegistro, VoceTornata, tutte_le_regole},
 };
 use orbita_platform::Cestino;
 use serde::Serialize;
 use std::{
+    collections::HashSet,
+    io,
     path::{Path, PathBuf},
     sync::Mutex,
 };
@@ -47,6 +50,20 @@ pub struct RegistroVisto {
     pub ricominciato: bool,
     /// Dalla più recente.
     pub operazioni: Vec<OperazioneVista>,
+    /// Le voci all'avvio spente e riaccese, dalla più recente.
+    pub avvio: Vec<CambioVisto>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CambioVisto {
+    pub numero: u64,
+    pub quando: i64,
+    pub nome: String,
+    pub etichetta: String,
+    /// Vero se è stata riaccesa.
+    pub accesa: bool,
+    /// È l'ultimo cambio di quella voce, e l'ha spenta.
+    pub riaccendibile: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -127,8 +144,28 @@ impl Cestinaio {
         self.con(|r| {
             r.riconcilia(cestino, quando)?;
             let operazioni = r.operazioni()?.into_iter().map(|o| OperazioneVista { numero: o.numero, quando: o.quando, voci: o.voci.iter().map(racconta).collect() });
-            Ok(RegistroVisto { ricominciato: r.ricominciato(), operazioni: operazioni.collect() })
+            Ok(RegistroVisto { ricominciato: r.ricominciato(), operazioni: operazioni.collect(), avvio: visti(r.cambi_avvio()?) })
         })
+    }
+
+    /// Spegne o riaccende una voce all'avvio con `fai`, scrivendolo prima nel Registro.
+    pub fn cambia_avvio(&self, etichetta: &str, nome: &str, accesa: bool, quando: i64, fai: &dyn Fn(&str, bool) -> io::Result<()>) -> Result<(), String> {
+        self.con(|r| match avvio::cambia(r, etichetta, nome, accesa, quando, || fai(etichetta, accesa)) {
+            Ok(()) => Ok(Ok(())),
+            Err(NonCambiata::Registro(g)) => Err(g),
+            Err(NonCambiata::Sistema(e)) => Ok(Err(e)),
+        })?
+        .map_err(|e| format!("Il sistema non l’ha fatto, e non è cambiato niente: {e}"))
+    }
+
+    pub fn cambi_avvio(&self) -> Result<Vec<CambioVisto>, String> {
+        self.con(|r| r.cambi_avvio().map(visti))
+    }
+
+    /// Riaccende la voce di quel cambio, se è ancora l'ultima cosa che le è successa.
+    pub fn riaccendi(&self, numero: u64, fai: &dyn Fn(&str, bool) -> io::Result<()>, quando: i64) -> Result<(), String> {
+        let c = self.cambi_avvio()?.into_iter().find(|c| c.numero == numero && c.riaccendibile).ok_or("È già stata riaccesa, o il Registro nel frattempo è cambiato.")?;
+        self.cambia_avvio(&c.etichetta, &c.nome, true, quando, fai)
     }
 
     fn con<T>(&self, fai: impl FnOnce(&mut Registro) -> Result<T, Guasto>) -> Result<T, String> {
@@ -144,6 +181,18 @@ fn senza_registro(e: &Guasto) -> String {
         _ => "Orbita non riesce a usare il suo registro, e senza non sposta e non elimina niente: non potrebbe rimettere a posto. Controlla che sul disco ci sia un po’ di spazio, poi riprova.",
     }
     .into()
+}
+
+/// Arrivano dal più recente: di ogni voce si può riaccendere solo l'ultimo cambio.
+fn visti(cambi: Vec<CambioAvvio>) -> Vec<CambioVisto> {
+    let mut gia = HashSet::new();
+    cambi
+        .into_iter()
+        .map(|c| {
+            let ultimo = gia.insert(c.etichetta.clone());
+            CambioVisto { numero: c.numero, quando: c.quando, nome: c.nome, etichetta: c.etichetta, accesa: c.accesa, riaccendibile: ultimo && !c.accesa }
+        })
+        .collect()
 }
 
 fn tornate(voci: Vec<VoceTornata>) -> Vec<VoceTornataVista> {
