@@ -4,6 +4,7 @@
 //! e per identità sul disco, che resta la stessa qualunque nome si usi.
 
 use super::{Livello, Posti, guarda, posti::Base, sincronizzato};
+use crate::app::DaTogliere;
 use orbita_platform::{Guardata, IdFile, Tipo, Voce};
 use std::{
     collections::{HashMap, HashSet},
@@ -244,6 +245,52 @@ impl Protetti {
             (Zona::Libera { nascosta: false } | Zona::Documento, Motivo::Scelta) if matches!(g.voce.tipo, Tipo::File | Tipo::Cartella) => Ok(()),
             _ => Err(Divieto::NonPermesso),
         }?;
+        match self.nomi.sincronizzata(&g.via, &mut HashMap::new()) {
+            Ok(false) => {}
+            Ok(true) => return Err(Divieto::Sincronizzato),
+            Err(e) => return Err(Divieto::NonSiLegge(e.kind())),
+        }
+        Ok(Identita { id, tipo: g.voce.tipo, logica: g.voce.logica, modificata: g.voce.modificata })
+    }
+
+    /// Per disinstallare: passa l'app scelta, o uno dei suoi posti, e nient'altro. Sono in cartelle che a
+    /// [`Protetti::permette`] restano chiuse: qui si entra solo per quei nomi, e il disco si guarda come sempre.
+    pub fn permette_app(&self, via: &Path, d: &DaTogliere) -> Result<Identita, Divieto> {
+        let nomi = pezzi(via).filter(|_| scritto_bene(via)).ok_or(Divieto::NonPermesso)?;
+        let suoi = std::iter::once(d.app()).chain(d.residui().iter().map(|(v, _)| v.as_path()));
+        if !suoi.into_iter().any(|v| pezzi(v).as_ref() == Some(&nomi)) {
+            return Err(Divieto::NonPermesso);
+        }
+        let g = match guarda(via) {
+            Ok(Some(g)) => g,
+            Ok(None) => return Err(Divieto::Link),
+            Err(e) => return Err(Divieto::NonSiLegge(e.kind())),
+        };
+        // Se il sistema lo chiama in un altro modo, si è finiti altrove.
+        if pezzi(&g.via).as_ref() != Some(&nomi) {
+            return Err(Divieto::NonPermesso);
+        }
+        if g.voce.solo_cloud {
+            return Err(Divieto::Sincronizzato);
+        }
+        let id = g.voce.id.ok_or(Divieto::NonPermesso)?;
+        if self.contenitori.contains(&id) {
+            return Err(Divieto::ContieneProtetti);
+        }
+        if self.interi.contains(&id) {
+            return Err(Divieto::Protetto);
+        }
+        for su in g.via.ancestors().skip(1).filter(|su| su.parent().is_some()) {
+            match guarda(su) {
+                Ok(Some(_)) => {}
+                Ok(None) => return Err(Divieto::Link),
+                Err(_) if !self.nomi.dentro_una_base(su) => {}
+                Err(e) => return Err(Divieto::NonSiLegge(e.kind())),
+            }
+        }
+        if !self.volumi.contains(&id.volume) || !matches!(g.voce.tipo, Tipo::File | Tipo::Cartella) {
+            return Err(Divieto::NonPermesso);
+        }
         match self.nomi.sincronizzata(&g.via, &mut HashMap::new()) {
             Ok(false) => {}
             Ok(true) => return Err(Divieto::Sincronizzato),

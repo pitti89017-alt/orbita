@@ -1,5 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Aggiornamenti } from './aggiornamenti/Aggiornamenti';
+import { Installate } from './app/Installate';
+import { useInstallate } from './app/stato';
 import { useAnalisi } from './disco/analisi';
 import { Disco } from './disco/Disco';
 import { Grandi } from './grandi/Grandi';
@@ -16,7 +18,7 @@ import { useStoria, useStrumenti } from './strumenti/stato';
 
 // Le prove servono di rado: si caricano solo quando si aprono.
 const Prove = lazy(() => import('./prove/Prove'));
-type Pagina = 'disco' | 'pulizia' | 'grandi' | 'registro' | 'prove';
+type Pagina = 'disco' | 'pulizia' | 'grandi' | 'app' | 'registro' | 'prove';
 
 export function App() {
   const [pagina, setPagina] = useState<Pagina>('disco');
@@ -28,6 +30,7 @@ export function App() {
   const grandi = useGrandi(analisi, pagina === 'grandi');
   const strumenti = useStrumenti(analisi, pagina === 'pulizia');
   const registro = useRegistro(analisi);
+  const installate = useInstallate(pagina === 'app', analisi?.quando);
   const attrezzi = useStoria(pagina === 'registro');
   const prova = useProva();
   /** Si cambia pagina con un pulsante che sta dentro la pagina: sparisce con lei, e il fuoco passa al nuovo titolo. */
@@ -50,6 +53,22 @@ export function App() {
     void rileggi();
     void analizza();
   }, [rileggi, analizza]);
+  // Dalla pagina App il disco si rilegge quando la si lascia: intanto se ne può togliere un'altra, e l'elenco resta fermo.
+  const { rinfresca, lascia, rileggi: situazione } = stato;
+  const arretrato = useRef(false);
+  const dopoApp = useCallback(() => {
+    arretrato.current = true;
+    void rileggi();
+    void situazione();
+  }, [rileggi, situazione]);
+  const lasciaPerApp = useCallback(async () => {
+    if (await lascia() === 'fermata') arretrato.current = true;
+  }, [lascia]);
+  useEffect(() => {
+    if (pagina === 'app' || !arretrato.current) return;
+    arretrato.current = false;
+    void rinfresca();
+  }, [pagina, rinfresca]);
   // Dopo un'eliminazione dalla mappa il disco si rilegge mentre la si guarda. Le altre pagine aspettano i numeri nuovi, come per ogni analisi.
   const inCorso = !!stato.corsa || stato.rilegge;
   const altrove = useMemo(() => (stato.rilegge ? { ...stato, corsa: { avanza: null, pausa: false } } : stato), [stato]);
@@ -78,6 +97,7 @@ export function App() {
         <Sezione nome="Disco" icona="disco" piena="discoPieno" qui={pagina === 'disco'} vai={() => setPagina('disco')} />
         <Sezione nome="Pulizia" icona="pulizia" piena="puliziaPiena" qui={pagina === 'pulizia'} vai={() => setPagina('pulizia')} accanto={!inCorso && pulizia.conviene ? peso(pulizia.conviene) : ''} cosa="da togliere" luce />
         <Sezione nome="File grandi" icona="grandi" piena="grandiPieno" qui={pagina === 'grandi'} vai={() => setPagina('grandi')} />
+        <Sezione nome="App" icona="app" piena="appPiena" qui={pagina === 'app'} vai={() => setPagina('app')} />
         <Sezione nome="Registro" icona="registro" piena="registroPieno" qui={pagina === 'registro'} vai={() => setPagina('registro')} accanto={registro.nelCestino ? peso(registro.nelCestino) : ''} cosa="nel Cestino" />
         <Sezione nome="Prove tecniche" icona="prove" piena="provePieno" qui={pagina === 'prove'} vai={() => setPagina('prove')} ferma={inCorso} />
         <div className="mt-auto px-2.5 max-[999px]:px-0">
@@ -97,6 +117,8 @@ export function App() {
         {pagina === 'disco' ? <Disco stato={stato} pulizia={pulizia} nelCestino={registro.nelCestino} prova={prova.accesa} inPulizia={porta('pulizia')} inRegistro={porta('registro')} mosso={rileggi} />
           : pagina === 'pulizia' ? <Pulizia stato={altrove} pulizia={pulizia} strumenti={strumenti} prova={prova} superata={registro.superata} alDisco={porta('disco')} dopo={dopo} />
           : pagina === 'grandi' ? <Grandi stato={altrove} grandi={grandi} prova={prova} superata={registro.superata} alDisco={porta('disco')} dopo={dopo} />
+          // Senza un'analisi non se ne fa partire una: basta rileggere il registro.
+          : pagina === 'app' ? <Installate installate={installate} prova={prova} dopo={analisi ? dopoApp : () => void rileggi()} lascia={lasciaPerApp} />
           : pagina === 'registro' ? <Registro registro={registro} attrezzi={attrezzi} corsa={inCorso} prova={prova} dopo={dopo} />
           : <Suspense><Prove prima={prima} /></Suspense>}
       </main>

@@ -4,6 +4,7 @@ import { Permesso } from '../disco/Permesso';
 import { type Riga, Righe } from '../disco/Righe';
 import { data, quanti } from '../disco/testi';
 import { peso } from '../misure';
+import * as motore from '../motore';
 import { somma } from '../pulizia/elenco';
 import { ALTA, Colonne, Fila, frecce, type PropsRiga } from '../pulizia/Fila';
 import { type Avvio, Foglio } from '../pulizia/Foglio';
@@ -42,7 +43,7 @@ export function Grandi({ stato, grandi, prova, superata, alDisco, dopo }: Props)
   if (altro) return altro;
   const nota = letto && sincronizzati(letto.sincronizzati);
   const posto = voci.findIndex(v => v.id === aperta);
-  const chiedi = () => setFoglio({ fa: 'sposta', analisi: letto!.analisi, scelte, prova: prova.accesa });
+  const chiedi = () => setFoglio({ fa: 'sposta', chiedi: ids => motore.anteprima(letto!.analisi, ids), scelte, prova: prova.accesa });
   return (
     <>
       <Testata titolo="File grandi" sotto={letto ? (letto.voci.length ? `${peso(somma(letto.voci))} in ${quanti(letto.voci.length, 'file', 'file')}.` : 'Niente sopra i 100 MB.') : ''}>

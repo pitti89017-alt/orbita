@@ -7,6 +7,7 @@ mod analisi;
 mod archivio;
 mod cestino;
 mod consumi;
+mod installate;
 mod pulizia;
 mod strumenti;
 
@@ -14,8 +15,9 @@ use aggiornamenti::{Aggiornatore, Visto};
 use analisi::{Analista, AnalisiVista, Avanzamento, Cambiamenti, Situazione, con_avanzamento};
 use cestino::{Cestinaio, Fatte, RegistroVisto, Tornate};
 use consumi::Consumi;
+use installate::{ElencoApp, Installate, Pesata, Rimasta, Scheda};
 use orbita_core::{
-    Controllo, Luoghi, Progresso, Ramo, analizza, cestino_del_sistema, disco_di_sistema, lavoratori, lettore_del_sistema, prepara,
+    Controllo, Luoghi, Progresso, Ramo, analizza, app::installate, cestino_del_sistema, disco_di_sistema, lavoratori, lettore_del_sistema, prepara,
     pulizia::{Adesso, Posti, Protetti, installata},
     strumenti::{attrezzi, backup_dei_telefoni},
 };
@@ -264,6 +266,7 @@ async fn analizza_disco(app: AppHandle, canale: Channel<Avanzamento>) -> Result<
     una_alla_volta(&app, move |controllo| {
         let luoghi = disco_di_sistema().and_then(|d| Luoghi::del_sistema(&d)).map_err(|e| e.to_string())?;
         let avanza = |v| canale.send(v).is_ok();
+        a.state::<Installate>().basta();
         let fatta = a.state::<Analista>().analizza(&disco_di_sistema, &luoghi, lettore_del_sistema(), controllo, avanza).map_err(|e| e.to_string());
         a.state::<Cestinaio>().scade();
         fatta
@@ -327,6 +330,82 @@ async fn anteprima(app: AppHandle, analisi: i64, scelti: Vec<u32>) -> Result<Opt
             let tuoi = p.voci.iter().filter(|v| v.regola.is_none() && v.salto.is_none()).count();
             Anteprima { piano: a.state::<Cestinaio>().metti(p), pronto: cestino_del_sistema().pronto().is_ok(), tuoi, voci }
         }))
+    })
+    .await
+}
+
+/// Le app installate, in ordine di nome. Il conto dei pesi di prima si ferma.
+#[tauri::command]
+async fn app_elenco(app: AppHandle) -> Result<ElencoApp, String> {
+    in_disparte(move || {
+        let posti = Posti::del_sistema().map_err(|e| e.to_string())?;
+        Ok(app.state::<Installate>().elenco(installate(&posti.personale)))
+    })
+    .await
+}
+
+/// Il peso di ogni app, e il resto che si sa solo guardandola, una alla volta.
+#[tauri::command]
+async fn app_pesa(app: AppHandle, elenco: u64, canale: Channel<Pesata>) -> Result<(), String> {
+    in_disparte(move || {
+        let posti = Posti::del_sistema().map_err(|e| e.to_string())?;
+        app.state::<Installate>().pesa(elenco, &posti.personale, lettore_del_sistema(), &|p| canale.send(p).is_ok());
+        Ok(())
+    })
+    .await
+}
+
+/// Dove Windows installa le app di un solo utente.
+fn programmi_di_windows(posti: &Posti) -> Option<std::path::PathBuf> {
+    posti.locale.as_ref().map(|l| l.join("Programs"))
+}
+
+/// Cosa si toglierebbe disinstallando quell'app. Non tocca niente.
+#[tauri::command]
+async fn app_scheda(app: AppHandle, elenco: u64, id: usize) -> Result<Scheda, String> {
+    in_disparte(move || {
+        let posti = Posti::del_sistema().map_err(|e| e.to_string())?;
+        app.state::<Installate>().scheda(elenco, id, &posti.personale, lettore_del_sistema())
+    })
+    .await
+}
+
+/// L'anteprima della disinstallazione: si conferma con `esegui`, come le altre.
+#[tauri::command]
+async fn app_anteprima(app: AppHandle, elenco: u64, id: usize, scelti: Vec<u32>) -> Result<Option<Anteprima>, String> {
+    let a = app.clone();
+    una_alla_volta(&app, move |controllo| {
+        let posti = Posti::del_sistema().map_err(|e| e.to_string())?;
+        let programmi = programmi_di_windows(&posti);
+        a.state::<Installate>().riguarda(elenco, id, &posti.personale, || installate(&posti.personale), programmi.as_deref())?;
+        let piano = a.state::<Installate>().anteprima(elenco, id, &scelti, &Protetti::del_sistema(&posti), &Adesso::del_sistema(), controllo)?;
+        Ok(piano.map(|p| {
+            let voci: Vec<_> = p.voci.iter().map(Into::into).collect();
+            Anteprima { piano: a.state::<Cestinaio>().metti(p), pronto: cestino_del_sistema().pronto().is_ok(), tuoi: 0, voci }
+        }))
+    })
+    .await
+}
+
+/// Mostra nel Finder o in Esplora file la cartella di quell'app. Come `apri_cestino`, dal thread della finestra.
+#[tauri::command]
+fn app_mostra(i: State<'_, Installate>, elenco: u64, id: usize) -> Result<(), String> {
+    orbita_core::app::apri(&i.cartella(elenco, id)?).map_err(|e| e.to_string())
+}
+
+/// Avvia il programma di rimozione di quell'app. Le domande le fa lui.
+#[tauri::command]
+fn app_rimozione(i: State<'_, Installate>, elenco: u64, id: usize) -> Result<(), String> {
+    i.rimozione(elenco, id)
+}
+
+/// Dopo il programma di rimozione: l’app c’è ancora? E cosa ha lasciato?
+#[tauri::command]
+async fn app_controlla(app: AppHandle, elenco: u64, id: usize) -> Result<Rimasta, String> {
+    in_disparte(move || {
+        let posti = Posti::del_sistema().map_err(|e| e.to_string())?;
+        let programmi = programmi_di_windows(&posti);
+        app.state::<Installate>().controlla(elenco, id, &posti.personale, &installate(&posti.personale), programmi.as_deref())
     })
     .await
 }
@@ -531,6 +610,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             pronta, situazione, analizza_disco, ramo, via, cambiamenti, pausa, annulla, computer, consumi, scansiona, riposa, tieni, pulizia,
             grandi, eliminabile, anteprima, esegui, rimetti, elimina, registro, apri_cestino,
+            app_elenco, app_pesa, app_scheda, app_anteprima, app_mostra, app_rimozione, app_controlla,
             strumenti, usa_strumento, storia_strumenti, apri_backup,
             aggiornamenti, aggiorna_da_sola, cerca_aggiornamenti, aggiorna_adesso
         ])
@@ -540,6 +620,7 @@ fn main() {
             let dati = app.path().app_local_data_dir()?;
             app.manage(Analista::nuovo(dati.join("analisi.db")));
             app.manage(Cestinaio::nuovo(dati.join("registro.db")));
+            app.manage(Installate::default());
             app.manage(Strumenti::nuovi(dati.join("strumenti.db"), attrezzi()));
             app.manage(Aggiornatore::nuovo(&dati, app.package_info().version.clone(), con_la_chiave));
             mostra(app.handle())?;

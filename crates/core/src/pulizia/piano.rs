@@ -8,12 +8,13 @@ use super::{
 };
 use crate::{Albero, Controllo, Genere, IdNodo, Nodo, Progresso, Vista, analizza, blocca, lavoratori};
 use orbita_platform::{Aperta, IdFile, Lettore, Tipo, Voce};
+use crate::app::DaTogliere;
 use std::{
     collections::{HashMap, HashSet},
     io,
     path::{Path, PathBuf},
     sync::{
-        Mutex,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering::Relaxed},
     },
     time::{SystemTime, UNIX_EPOCH},
@@ -27,6 +28,8 @@ const VALE: i64 = 600;
 pub enum Salto {
     /// Il nome dell'app da chiudere.
     AppAperta(String),
+    /// Disinstallando, l'app non si è potuta togliere: allora non si tocca nemmeno quello che ha lasciato.
+    AppRimasta,
     /// Non è più com'era nell'analisi, o non vale più quello che dice la regola.
     Cambiato,
     Sparito,
@@ -56,6 +59,7 @@ impl Salto {
     pub fn chiave(&self) -> (&'static str, Option<&str>) {
         let chiave = match self {
             Salto::AppAperta(app) => return ("app-aperta", Some(app)),
+            Salto::AppRimasta => "app-rimasta",
             Salto::Cambiato => "cambiato",
             Salto::Sparito => "sparito",
             Salto::Vietato(Divieto::Sincronizzato) => "sincronizzato",
@@ -100,6 +104,8 @@ pub struct Piano {
     /// In secondi dal 1970.
     pub quando: i64,
     pub voci: Vec<VocePiano>,
+    /// C'è se si sta disinstallando: la prima voce è l'app, e le altre dipendono da lei.
+    pub app: Option<Arc<DaTogliere>>,
 }
 
 /// Perché non c'è un'anteprima da mostrare.
@@ -166,7 +172,7 @@ pub fn prepara(vista: &Vista, scelti: &[IdNodo], protetti: &Protetti, adesso: &A
         let Some((n, via)) = a.nodo(*nodo).zip(a.via(*nodo)) else { return Err(NientePiano::NumeroInventato) };
         let via = vista.analisi().disco.da_fuori(&via);
         let regola = di_chi.get(nodo).map(|r| &vista.regole()[*r]);
-        let esito = controlla(&via, regola, &|i| come_nell_analisi(n, i), protetti, adesso, controllo);
+        let esito = controlla(&via, regola, None, &|i| come_nell_analisi(n, i), protetti, adesso, controllo);
         // Se si è annullato a metà, quello che si è letto non è tutto.
         if !controllo.si_continua() {
             return Err(NientePiano::Annullato);
@@ -180,7 +186,7 @@ pub fn prepara(vista: &Vista, scelti: &[IdNodo], protetti: &Protetti, adesso: &A
         };
         voci.push(VocePiano { nodo: *nodo, via, regola, identita, peso, libera, trattenuti: if identita.is_some() { peso - libera } else { 0 }, salto });
     }
-    Ok(Piano { numero: 0, quando: adesso.quando, voci })
+    Ok(Piano { numero: 0, quando: adesso.quando, voci, app: None })
 }
 
 /// Si potrebbe togliere questa voce? Il motivo, se no. È la parte veloce dell'anteprima: non legge cosa contiene, e non promette niente.
@@ -188,7 +194,7 @@ pub fn si_puo_togliere(vista: &Vista, nodo: IdNodo, protetti: &Protetti) -> Resu
     let a = &vista.analisi().albero;
     let (n, via) = a.nodo(nodo).filter(|n| n.genere != Genere::AltriFile).zip(a.via(nodo)).ok_or(NientePiano::NumeroInventato)?;
     let regola = vista.candidati().iter().find(|c| c.nodo == nodo).map(|c| &vista.regole()[c.regola]);
-    Ok(permesso(&vista.analisi().disco.da_fuori(&via), regola, &|i| come_nell_analisi(n, i), protetti).err())
+    Ok(permesso(&vista.analisi().disco.da_fuori(&via), regola, None, &|i| come_nell_analisi(n, i), protetti).err())
 }
 
 /// Di una cartella basta che sia ancora una cartella: cosa contiene si guarda a parte.
@@ -201,17 +207,21 @@ fn come_nell_analisi(n: &Nodo, i: &Identita) -> bool {
 }
 
 impl VocePiano {
-    /// È ancora quella dell'anteprima? Una cache che si ricrea da sola cambia di continuo: basta che sia la stessa cartella.
-    pub(super) fn e_lei(&self, i: &Identita) -> bool {
+    /// È ancora quella dell'anteprima? Una cache che si ricrea da sola cambia di continuo, come le cartelle di un'app:
+    /// basta che sia la stessa cartella.
+    pub(super) fn e_lei(&self, i: &Identita, di_un_app: bool) -> bool {
         let Some(prima) = self.identita else { return false };
-        let verde = i.tipo == Tipo::Cartella && self.regola.is_some_and(|r| r.livello == Livello::Verde);
+        let verde = i.tipo == Tipo::Cartella && (di_un_app || self.regola.is_some_and(|r| r.livello == Livello::Verde));
         if verde { (i.id, i.tipo) == (prima.id, prima.tipo) } else { *i == prima }
     }
 }
 
 /// Si può spostare adesso? Guarda tutto da capo: chi è, cosa contiene, chi lo sta usando. `uguale` dice se è ancora quello di prima.
-pub(super) fn controlla(via: &Path, regola: Option<&Regola>, uguale: &dyn Fn(&Identita) -> bool, protetti: &Protetti, adesso: &Adesso, controllo: &Controllo) -> Result<(Identita, Pesi), Salto> {
-    let identita = permesso(via, regola, uguale, protetti)?;
+pub(crate) fn controlla(via: &Path, regola: Option<&Regola>, app: Option<&DaTogliere>, uguale: &dyn Fn(&Identita) -> bool, protetti: &Protetti, adesso: &Adesso, controllo: &Controllo) -> Result<(Identita, Pesi), Salto> {
+    let identita = permesso(via, regola, app, uguale, protetti)?;
+    if let Some(d) = app {
+        d.chiusa(adesso.aperte.as_deref())?;
+    }
     if let Some(r) = regola {
         chiusa(r, &via.file_name().unwrap_or_default().to_string_lossy(), adesso.aperte.as_deref())?;
         if !ha_la_prova(via, r) {
@@ -219,7 +229,9 @@ pub(super) fn controlla(via: &Path, regola: Option<&Regola>, uguale: &dyn Fn(&Id
         }
     }
 
-    let pesi = Pesatore { lettore: adesso.lettore, a_mano: regola.is_none(), pesi: Mutex::default(), altri_dischi: AtomicBool::new(false), divieto: Mutex::default() };
+    // Dentro un'app non ci sono cose di chi la usa: le cartelle da lasciare stare si cercano in tutto il resto scelto a mano.
+    let a_mano = regola.is_none() && app.is_none_or(|d| d.intera() != Some(via));
+    let pesi = Pesatore { lettore: adesso.lettore, a_mano, pesi: Mutex::default(), altri_dischi: AtomicBool::new(false), divieto: Mutex::default() };
     let mut ultima = identita.modificata;
     let mut peso = 0;
     if identita.tipo == Tipo::Cartella {
@@ -255,8 +267,12 @@ pub(super) fn controlla(via: &Path, regola: Option<&Regola>, uguale: &dyn Fn(&Id
 }
 
 /// La parte veloce: è fuori dai posti protetti, ed è ancora lui.
-pub(super) fn permesso(via: &Path, regola: Option<&Regola>, uguale: &dyn Fn(&Identita) -> bool, protetti: &Protetti) -> Result<Identita, Salto> {
-    let identita = protetti.permette(via, if regola.is_some() { Motivo::Regola } else { Motivo::Scelta }).map_err(|d| match d {
+pub(crate) fn permesso(via: &Path, regola: Option<&Regola>, app: Option<&DaTogliere>, uguale: &dyn Fn(&Identita) -> bool, protetti: &Protetti) -> Result<Identita, Salto> {
+    let detto = match app {
+        Some(d) => protetti.permette_app(via, d),
+        None => protetti.permette(via, if regola.is_some() { Motivo::Regola } else { Motivo::Scelta }),
+    };
+    let identita = detto.map_err(|d| match d {
         Divieto::NonSiLegge(io::ErrorKind::NotFound) => Salto::Sparito,
         Divieto::NonSiLegge(_) => Salto::SenzaPermesso,
         d => Salto::Vietato(d),
@@ -297,7 +313,7 @@ fn prende_il_nome(cartella: &str, a: &Aperta) -> bool {
 }
 
 #[derive(Default)]
-pub(super) struct Pesi {
+pub(crate) struct Pesi {
     peso: u64,
     libera: u64,
     legati: Legati,
@@ -305,7 +321,7 @@ pub(super) struct Pesi {
 
 impl Pesi {
     /// Quanto pesa e quanto spazio torna, insieme a quello che è già stato contato.
-    pub(super) fn con(self, contati: &mut Legati) -> (u64, u64) {
+    pub(crate) fn con(self, contati: &mut Legati) -> (u64, u64) {
         let libera = self.libera + contati.unisci(self.legati);
         (self.peso.max(libera), libera)
     }
@@ -330,7 +346,7 @@ struct Legato {
 
 /// I file che hanno più di un nome.
 #[derive(Default)]
-pub(super) struct Legati(HashMap<IdFile, Legato>);
+pub(crate) struct Legati(HashMap<IdFile, Legato>);
 
 impl Legati {
     /// Aggiunge quelli di un'altra voce. Restituisce i byte dei file di cui adesso ci sono tutti i nomi.

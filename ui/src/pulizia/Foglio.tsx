@@ -9,7 +9,7 @@ import type { Guardata } from './testi';
 
 /** Da dove si comincia: da quello che si è scelto in un elenco, o da un'operazione del registro. */
 export type Avvio =
-  | { fa: 'sposta'; analisi: number; scelte: Cosa[]; /** Si guarda soltanto. */ prova: boolean; /** Una voce sola, dal tasto «Elimina» del disco. */ guardata?: Guardata }
+  | { fa: 'sposta'; /** L'anteprima di quello che si è scelto. */ chiedi: (ids: number[]) => Promise<motore.Anteprima | null>; scelte: Cosa[]; /** Si guarda soltanto. */ prova: boolean; /** Una voce sola, dal tasto «Elimina» del disco. */ guardata?: Guardata }
   | { fa: 'rimetti' | 'elimina'; operazione: number; voci: Cosa[] };
 
 type Passo =
@@ -49,7 +49,7 @@ export function Foglio({ avvio, permesso, chiudi }: Props) {
   const guarda = useCallback(() => {
     if (avvio.fa !== 'sposta') return;
     setPasso({ passo: 'preparo' });
-    motore.anteprima(avvio.analisi, avvio.scelte.map(v => v.id)).then(
+    avvio.chiedi(avvio.scelte.map(v => v.id)).then(
       // Senza risposta l'ha annullata qualcun altro: non c'è niente da mostrare.
       anteprima => (anteprima ? setPasso({ passo: 'conferma', anteprima }) : via()),
       e => setPasso({ passo: 'errore', titolo: 'L’anteprima non è riuscita', errore: String(e), riprova: guarda }),

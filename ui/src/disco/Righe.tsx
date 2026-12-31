@@ -1,4 +1,6 @@
-export type Riga = [nome: string, valore: string, nota?: string];
+import type { ReactNode } from 'react';
+
+export type Riga = [nome: string, valore: ReactNode, nota?: string];
 
 /** Nomi e valori. `stretta`, o in una finestra piccola: ogni nome sta sopra il suo valore. */
 export const Righe = ({ righe, stretta }: { righe: Riga[]; stretta?: boolean }) => (

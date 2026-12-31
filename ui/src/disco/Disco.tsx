@@ -156,7 +156,7 @@ export function Disco({ stato, pulizia, nelCestino, prova, inPulizia, inRegistro
     if (!ramo || v?.id == null || (v.genere !== 'cartella' && v.genere !== 'file')) return null;
     const cosa = { id: v.id, nome: nomeVoce(v, sistema), peso: v.peso };
     const guardata = v.genere;
-    return <Elimina id={v.id} analisi={ramo.analisi} vai={() => void apriFoglio({ fa: 'sposta', analisi: ramo.analisi, scelte: [cosa], prova, guardata })} />;
+    return <Elimina id={v.id} analisi={ramo.analisi} vai={() => void apriFoglio({ fa: 'sposta', chiedi: ids => motore.anteprima(ramo.analisi, ids), scelte: [cosa], prova, guardata })} />;
   };
   /** La rilettura del disco si è fermata per far posto a un foglio: quando si chiude riparte. */
   const daRifare = useRef(false);

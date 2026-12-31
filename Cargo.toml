@@ -17,8 +17,8 @@ libc = "0.2.192"
 windows-sys = "0.101"
 # Già presente con Tauri. Qui solo per il Cestino: la shell di Windows si usa con le interfacce COM, che `windows-sys` non ha.
 windows = { version = "0.62.2", default-features = false, features = ["std", "Win32_System_Com", "Win32_UI_Shell"] }
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSDictionary", "NSEnumerator", "NSError", "NSFileManager", "NSPathUtilities", "NSString", "NSURL", "NSValue"] }
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSRunningApplication", "NSWorkspace"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSDictionary", "NSEnumerator", "NSError", "NSData", "NSFileManager", "NSPathUtilities", "NSString", "NSURL", "NSValue"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSBitmapImageRep", "NSImage", "NSImageRep", "NSRunningApplication", "NSWorkspace"] }
 sysinfo = "0.40"
 serde = { version = "1", features = ["derive"] }
 # Già presente con Tauri. Qui per leggere le risposte di Docker e di Xcode.

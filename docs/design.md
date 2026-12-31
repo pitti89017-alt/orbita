@@ -28,3 +28,15 @@ Scelta il 30 dicembre 2026 fra tre versioni provate dal vivo.
 ## Dopo un'eliminazione
 
 La mappa mostra subito l'ultima analisi senza la voce eliminata, e intanto Orbita rilegge il disco: in alto c'è scritto «Rileggo il disco…». Quando i pesi nuovi arrivano prendono il posto di quelli calcolati, nella stessa cartella e con la stessa voce scelta. Se si elimina altro prima che la lettura finisca, la lettura si ferma e poi riparte.
+
+## La pagina App
+
+Stessa forma di Pulizia e File grandi: elenco, scheda a fianco, in fondo quanto si è scelto e il tasto.
+
+- L’elenco va per nome mentre si misura, e passa al peso quando ha finito: le righe non saltano a ogni misura.
+- Sul Mac le icone sono quelle delle app; su Windows ce n’è una uguale per tutte.
+- Il tasto che toglie sta in fondo, come nelle altre pagine. Nella scheda resta quello che non cancella niente: «Mostra nel Finder», e l’avvio del programma di rimozione.
+- Il verde è sulle caselle già proposte: quello che si rifà da solo, o che senza l’app non serve.
+- Dopo una disinstallazione il disco si rilegge quando si lascia la pagina: intanto se ne può togliere un’altra. L’elenco non si ricarica sotto le dita.
+- Prima di disegnarla: Pearcleaner (elenco con il peso, dettaglio a destra), Bulk Crap Uninstaller (tabella con editore e peso), AppCleaner (cosa si toglie, spuntato prima di confermare).
+

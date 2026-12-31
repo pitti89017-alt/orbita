@@ -1,6 +1,7 @@
 //! Motore di Orbita: percorre il disco, ne somma il peso, e sposta nel Cestino solo quello che l'utente ha scelto.
 
 mod albero;
+pub mod app;
 mod archivio;
 mod conto;
 mod indice;
@@ -219,6 +220,11 @@ impl Controllo {
     pub fn pausa(&self, si: bool) {
         *blocca(&self.in_pausa) = si;
         self.ripresa.notify_all();
+    }
+
+    /// Qualcuno ha chiesto di smettere?
+    pub fn annullato(&self) -> bool {
+        self.annullata.load(Relaxed)
     }
 
     pub fn annulla(&self) {

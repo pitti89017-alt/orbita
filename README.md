@@ -2,7 +2,7 @@
 
 App per capire cosa occupa spazio sul computer e fare pulizia senza rischi. Mac con Apple Silicon e Windows 10 e 11. Il nome è provvisorio.
 
-Ora siamo alla **tappa 2** (0.6.0). Orbita legge il disco, mostra dove va lo spazio e dice cosa si potrebbe togliere: chi l'ha creato, quanto pesa, cosa succede se lo togli e un consiglio con il motivo. A scegliere resta chi usa il computer.
+Ora siamo alla **tappa 4**, fatta prima della 3 (Download e doppioni): la 0.7.0 porta le app, l’avvio arriva con la 0.8.0. Orbita legge il disco, mostra dove va lo spazio e dice cosa si potrebbe togliere: chi l'ha creato, quanto pesa, cosa succede se lo togli e un consiglio con il motivo. A scegliere resta chi usa il computer.
 
 Dalla seconda analisi in poi, nella pagina **Disco**, «Cosa è cambiato» dice quali cartelle sono cresciute o calate di almeno 200 MB dall’analisi di almeno un giorno prima (se non c’è ancora, dalla più vecchia) e come è andato lo spazio libero.
 
@@ -27,9 +27,24 @@ Le immagini e la cache di **Docker**, i simulatori e i sistemi simulati di **Xco
 
 Cosa si può e cosa no, con le fonti, è in [docs/piani/2026-12-30-strumenti-dei-sistemi.md](docs/piani/2026-12-30-strumenti-dei-sistemi.md).
 
+## Le app
+
+Nella pagina **App** ci sono le app installate, dalla più pesante, con l’editore e, sul Mac, quando è stata aperta l’ultima volta. Sul Mac il peso è misurato e somma l’app e i suoi file; su Windows è quello che l’app stessa dichiara, e può mancare.
+
+**Sul Mac** si vedono quelle nelle cartelle Applicazioni, anche dentro una sottocartella; quelle di Apple non compaiono. Scegliendone una si vede cosa si toglie, con il perché:
+
+- l’app, e i file della Libreria che portano il suo nome interno (per esempio `com.ditta.nome`);
+- cache, registri e finestre salvate sono già spuntati; dati, impostazioni, contenitori, dati dei siti e voci di avvio no, perché lì possono esserci account e lavori;
+- una cartella con il solo nome visibile dell’app non si tocca: potrebbe essere di un’altra;
+- se c’è un’altra copia dell’app, i file restano: servono a lei.
+
+Poi vale tutto quello che è scritto sopra: anteprima, conferma, Cestino, Registro. Prima va l’app: se non si sposta, per esempio perché è aperta, restano anche i suoi file. Se l’app ha un suo programma di rimozione, Orbita propone quello e dopo toglie quello che resta.
+
+**Su Windows** ogni app si toglie con il suo programma di rimozione. Il comando si vede prima di avviarlo, e i permessi li chiede Windows. Dopo, se è rimasta la sua cartella in `AppData\Local\Programs`, si può spostare nel Cestino. Le app preinstallate e quelle del Microsoft Store per ora non ci sono.
+
 ### Quando non fa niente
 
-Se non riesce a scrivere il registro, o a guardare nel Cestino, non sposta niente. Non usa mai i poteri di amministratore.
+Se non riesce a scrivere il registro, o a guardare nel Cestino, non sposta niente. Non chiede mai i poteri di amministratore: su Windows, se serve, li chiede Windows per il programma di rimozione dell’app.
 
 I file sincronizzati con un cloud non li tocca, quando li riconosce: da quello che dice il sistema (iCloud, OneDrive e gli altri programmi che usano le sue funzioni), dal nome che la cartella ha di solito, o dai segni che lasciano dentro Dropbox, Google Drive, Nextcloud, ownCloud, Syncthing, Resilio e Synology Drive. Un programma che non lascia segni, in una cartella con un altro nome, non si può riconoscere: per questo prima di spostare un file o una cartella scelti a mano Orbita lo ricorda.
 

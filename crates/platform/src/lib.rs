@@ -7,6 +7,7 @@ mod data;
 mod disco;
 pub mod docker;
 mod identita;
+mod installata;
 pub mod strumento;
 
 #[cfg(unix)]
@@ -15,6 +16,7 @@ pub use cestino::{Cestino, Rifiuto};
 pub use data::DataCartella;
 pub use disco::{Dettagli, Disco, Ruolo, Volume};
 pub use identita::{Guardata, guarda_normale};
+pub use installata::{InfoApp, Installata, Rimozione};
 use std::{ffi::OsString, fs, io, path::Path, time::{Duration, UNIX_EPOCH}};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

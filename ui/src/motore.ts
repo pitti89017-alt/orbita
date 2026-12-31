@@ -122,7 +122,7 @@ export type Pulizia = {
 /** Perché una voce resta dov'è. */
 export type Salto =
   | { perche: 'app-aperta'; app: string }
-  | { perche: 'cambiato' | 'sparito' | 'sincronizzato' | 'vietato' | 'contiene-protetti' | 'altro-disco' | 'in-uso' | 'senza-permesso' | 'occupato' | 'non-ci-sta' | 'non-riuscito' | 'senza-registro' | 'senza-cestino' | 'interrotto' | 'non-so' };
+  | { perche: 'app-rimasta' | 'cambiato' | 'sparito' | 'sincronizzato' | 'vietato' | 'contiene-protetti' | 'altro-disco' | 'in-uso' | 'senza-permesso' | 'occupato' | 'non-ci-sta' | 'non-riuscito' | 'senza-registro' | 'senza-cestino' | 'interrotto' | 'non-so' };
 /** Cosa succederebbe a una voce togliendola adesso, o com'è andata. */
 export type VoceAnteprima = { id: number; peso: number; libera: number; trattenuti: number; salto: Salto | null };
 export type Anteprima = {
@@ -150,6 +150,8 @@ export type VoceRegistro = {
   via: string;
   /** Nessuna regola la riconosce: è dell'utente. */
   tua: boolean;
+  /** Tolta disinstallando quest'app. */
+  app?: string | null;
   peso: number;
   stato: 'nel-cestino' | 'saltato' | 'rimesso' | 'elimino' | 'eliminato' | 'svuotato' | 'non-so';
   salto: Salto | null;
@@ -217,6 +219,27 @@ export type Passo = [nome: string, ms: number];
 /** Quello che il motore ha tenuto da parte mentre la finestra era chiusa. */
 export type Pronta = { avvioMs: number | null; passi: Passo[]; riposo: Consumi[]; tenuto: string | null };
 
+/** Un'app installata. `peso` lo dice subito Windows; sul Mac arriva con [`Pesata`]. */
+export type AppRiga = { id: number; nome: string; versione: string; editore: string; peso: number | null };
+export type ElencoApp = { /** Va rimandato con ogni richiesta. */ elenco: number; sistema: string; app: AppRiga[] };
+/** Quello che di un'app si sa solo guardandola. */
+export type Pesata = { id: number; peso: number | null; /** Pesa almeno così. */ parziale: boolean; /** Secondi dal 1970. */ usata: number | null; editore: string | null; /** PNG in base64. */ icona: string | null };
+export type CosaApp = 'app' | 'cache' | 'registri' | 'finestre' | 'dati' | 'impostazioni' | 'contenitore' | 'web' | 'avvio';
+export type Scheda = {
+  nome: string;
+  via: string;
+  /** Sul Mac: l'app (`n` zero) e quello che ha lasciato. */
+  voci: { n: number; cosa: CosaApp; via: string; peso: number; parziale: boolean; proposto: boolean }[];
+  /** Altre copie della stessa app: finché ci sono, i file restano. */
+  altre: string[];
+  /** Sul Mac: il programma di rimozione che l'app porta con sé. */
+  disinstallatore: string | null;
+  /** Su Windows: il comando che verrà avviato. */
+  comando: string | null;
+};
+/** Com'è andata dopo il programma di rimozione. */
+export type Rimasta = { rimossa: boolean; /** Windows: la cartella di installazione, se c'è ancora. */ cartella: string | null; /** Orbita può spostare nel Cestino quello che è rimasto. */ si_puo: boolean; /** Sul Mac: le voci della scheda che ci sono ancora. */ restano: number[] };
+
 /** I passi segnati con `performance.mark` dall'ultima volta, con l'ora nell'orologio comune a pagina e motore. */
 function segnati(altri: Passo[]): Passo[] {
   const passi = performance.getEntriesByType('mark').map((p): Passo => [p.name, performance.timeOrigin + p.startTime]);
@@ -269,6 +292,20 @@ export const aggiornaDaSola = (si: boolean) => invoke<void>('aggiorna_da_sola', 
 export const cercaAggiornamenti = (voluta: boolean) => invoke<void>('cerca_aggiornamenti', { voluta });
 /** Chiude l'app, installa la versione già scaricata e la riapre. */
 export const aggiornaAdesso = () => invoke<void>('aggiorna_adesso');
+
+export const appElenco = () => invoke<ElencoApp>('app_elenco');
+/** Pesa le app una alla volta; finisce quando le ha viste tutte, o quando si chiede un elenco nuovo. */
+export function appPesa(elenco: number, arrivata: (p: Pesata) => void) {
+  const canale = new Channel<Pesata>();
+  canale.onmessage = arrivata;
+  return invoke<void>('app_pesa', { elenco, canale });
+}
+export const appScheda = (elenco: number, id: number) => invoke<Scheda>('app_scheda', { elenco, id });
+/** Come `anteprima`: si conferma con `esegui`. `scelti` sono i numeri delle voci della scheda. */
+export const appAnteprima = (elenco: number, id: number, scelti: number[]) => invoke<Anteprima | null>('app_anteprima', { elenco, id, scelti });
+export const appMostra = (elenco: number, id: number) => invoke<void>('app_mostra', { elenco, id });
+export const appRimozione = (elenco: number, id: number) => invoke<void>('app_rimozione', { elenco, id });
+export const appControlla = (elenco: number, id: number) => invoke<Rimasta>('app_controlla', { elenco, id });
 
 /** Legge tutto il disco. Risponde `null` se è stata annullata. */
 export function analizzaDisco(avanza: (a: Avanzamento) => void) {
