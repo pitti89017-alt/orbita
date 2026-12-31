@@ -77,11 +77,6 @@ pub fn parole(etichetta: &str, utente: u32, accesa: bool) -> Option<[String; 2]>
     etichetta_sicura(etichetta).then(|| [if accesa { "enable" } else { "disable" }.to_string(), format!("gui/{utente}/{etichetta}")])
 }
 
-/// Da qui si cambiano solo le voci di chi sta usando il computer.
-pub fn si_cambia(voce: &VoceAvvio) -> bool {
-    voce.da == Origine::Tua && voce.spegnibile && etichetta_sicura(&voce.etichetta)
-}
-
 /// Le voci delle cartelle, per etichetta. `utente` e `sistema` sono gli stati dei due ambiti di `launchctl`.
 pub fn elenca(posti: &[(PathBuf, Origine)], leggi: &dyn Fn(&Path) -> Option<InfoAvvio>, utente: Option<&Stati>, sistema: Option<&Stati>) -> Vec<VoceAvvio> {
     let mut elenco = Vec::new();
@@ -290,11 +285,10 @@ mod prove {
     fn le_voci_di_sistema_non_si_spengono_da_qui() {
         // Anche se qualcuno le segnasse spegnibili: conta di chi sono.
         for da in [Origine::DiTutti, Origine::Sistema] {
-            assert!(!si_cambia(&voce("com.ditta.x", da)), "{da:?}");
+            assert!(!voce("com.ditta.x", da).si_cambia(), "{da:?}");
         }
-        assert!(!si_cambia(&VoceAvvio { spegnibile: false, ..voce("com.ditta.x", Origine::Tua) }));
-        assert!(!si_cambia(&voce("com.apple.x", Origine::Tua)));
-        assert!(si_cambia(&voce("com.ditta.x", Origine::Tua)));
+        assert!(!VoceAvvio { spegnibile: false, ..voce("com.ditta.x", Origine::Tua) }.si_cambia());
+        assert!(voce("com.ditta.x", Origine::Tua).si_cambia());
     }
 
     #[test]

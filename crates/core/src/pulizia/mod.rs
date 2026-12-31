@@ -21,7 +21,7 @@ pub use piano::{Adesso, NientePiano, Piani, Piano, Salto, VocePiano, prepara, si
 pub(crate) use piano::{Legati, controlla};
 pub use posti::{Posti, percorso_vero};
 pub use protetti::{Divieto, Identita, Motivo, Protetti};
-pub use registro::{Nuova, Operazione, Registro, Stato, VoceRegistro};
+pub use registro::{CambioAvvio, Nuova, Operazione, Registro, Stato, VoceRegistro};
 pub use ritorno::{Eliminazione, Resta, Ritorno, VoceTornata, elimina, rimetti};
 pub use regole::{Lette, Livello, Regola, Sistema, leggi_regole, regole, tutte_le_regole};
 

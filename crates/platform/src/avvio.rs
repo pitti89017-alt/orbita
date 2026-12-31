@@ -28,3 +28,10 @@ pub struct VoceAvvio {
     /// Il file che la dichiara; su Windows il programma o il collegamento, se si sa.
     pub via: PathBuf,
 }
+
+impl VoceAvvio {
+    /// Da qui si cambiano solo le voci di chi sta usando il computer.
+    pub fn si_cambia(&self) -> bool {
+        self.da == Origine::Tua && self.spegnibile
+    }
+}

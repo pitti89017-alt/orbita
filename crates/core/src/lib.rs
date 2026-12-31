@@ -3,6 +3,7 @@
 mod albero;
 pub mod app;
 mod archivio;
+pub mod avvio;
 mod conto;
 mod indice;
 pub mod pulizia;
