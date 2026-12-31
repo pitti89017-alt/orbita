@@ -79,11 +79,13 @@ pub fn data_di_spotlight(testo: &str) -> Option<i64> {
 
 #[cfg(target_os = "macos")]
 pub use di_macos::{copie, firma, icona, info_app, programma_di, ultimo_uso};
+#[cfg(target_os = "macos")]
+pub(crate) use di_macos::{plist, plist_dice_si};
 
 #[cfg(target_os = "macos")]
 mod di_macos {
     use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSWorkspace};
-    use objc2_foundation::{NSArray, NSDataBase64EncodingOptions, NSDictionary, NSMutableDictionary, NSObject, NSString, NSURL};
+    use objc2_foundation::{NSArray, NSDataBase64EncodingOptions, NSDictionary, NSMutableDictionary, NSNumber, NSObject, NSString, NSURL};
     use orbita_platform::{InfoApp, comando::chiedi};
     use std::{
         path::{Path, PathBuf},
@@ -93,7 +95,7 @@ mod di_macos {
     const PAZIENZA: Duration = Duration::from_secs(10);
 
     /// Il testo scritto sotto ogni voce di un plist, in uno dei due formati. Di un elenco, il primo.
-    fn plist(via: &Path) -> Option<impl Fn(&str) -> Option<String> + use<>> {
+    pub(crate) fn plist(via: &Path) -> Option<impl Fn(&str) -> Option<String> + use<>> {
         let dove = NSURL::from_file_path(via)?;
         // SAFETY: legge il file e basta. Se non è un dizionario risponde niente.
         let d = unsafe { NSMutableDictionary::<NSString, NSObject>::dictionaryWithContentsOfURL(&dove) }?;
@@ -107,6 +109,17 @@ mod di_macos {
             };
             Some(testo.to_string())
         })
+    }
+
+    /// Vero se sotto quella voce c'è scritto «sì».
+    pub(crate) fn plist_dice_si(via: &Path, chiave: &str) -> bool {
+        let si = || {
+            let dove = NSURL::from_file_path(via)?;
+            // SAFETY: legge il file e basta.
+            let d = unsafe { NSMutableDictionary::<NSString, NSObject>::dictionaryWithContentsOfURL(&dove) }?;
+            Some(d.objectForKey(&NSString::from_str(chiave))?.downcast::<NSNumber>().ok()?.as_bool())
+        };
+        si() == Some(true)
     }
 
     /// Cosa dice di sé. `None` se il suo `Info.plist` non c'è o non si capisce.
