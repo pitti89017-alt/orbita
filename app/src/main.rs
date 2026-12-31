@@ -5,6 +5,7 @@
 mod aggiornamenti;
 mod analisi;
 mod archivio;
+mod avvio;
 mod cestino;
 mod consumi;
 mod installate;
@@ -15,6 +16,7 @@ use aggiornamenti::{Aggiornatore, Visto};
 use analisi::{Analista, AnalisiVista, Avanzamento, Cambiamenti, Situazione, con_avanzamento};
 use cestino::{Cestinaio, Fatte, RegistroVisto, Tornate};
 use consumi::Consumi;
+use avvio::{Avvio, ElencoAvvio};
 use installate::{ElencoApp, Installate, Pesata, Rimasta, Scheda};
 use orbita_core::{
     Controllo, Luoghi, Progresso, Ramo, analizza, app::installate, cestino_del_sistema, disco_di_sistema, lavoratori, lettore_del_sistema, prepara,
@@ -410,6 +412,39 @@ async fn app_controlla(app: AppHandle, elenco: u64, id: usize) -> Result<Rimasta
     .await
 }
 
+/// Quello che parte da solo, letto adesso.
+#[tauri::command]
+async fn avvio_elenco(app: AppHandle) -> Result<ElencoAvvio, String> {
+    in_disparte(move || {
+        let posti = Posti::del_sistema().map_err(|e| e.to_string())?;
+        Ok(app.state::<Avvio>().elenco(orbita_core::avvio::voci(&posti.personale)))
+    })
+    .await
+}
+
+/// Spegne o riaccende una voce di quell'elenco, dal prossimo accesso.
+#[tauri::command]
+async fn avvio_cambia(app: AppHandle, elenco: u64, id: usize, accesa: bool) -> Result<(), String> {
+    in_disparte(move || {
+        let posti = Posti::del_sistema().map_err(|e| e.to_string())?;
+        let adesso = || orbita_core::avvio::voci(&posti.personale);
+        app.state::<Avvio>().cambia(elenco, id, accesa, &adesso, &app.state::<Cestinaio>(), &orbita_core::avvio::chiedi_al_sistema, Adesso::del_sistema().quando)
+    })
+    .await
+}
+
+/// Riaccende la voce di quel cambio del Registro.
+#[tauri::command]
+async fn avvio_riaccendi(app: AppHandle, numero: u64) -> Result<(), String> {
+    in_disparte(move || app.state::<Cestinaio>().riaccendi(numero, &orbita_core::avvio::chiedi_al_sistema, Adesso::del_sistema().quando)).await
+}
+
+/// Le Impostazioni di sistema, per quello che da qui non si cambia. Dal thread della finestra, come `apri_cestino`.
+#[tauri::command]
+fn avvio_impostazioni() -> Result<(), String> {
+    orbita_core::avvio::apri_impostazioni().map_err(|e| e.to_string())
+}
+
 /// Porta nel Cestino quello che c'era nell'ultima anteprima. `annulla` la ferma dopo la voce a cui è arrivata.
 #[tauri::command]
 async fn esegui(app: AppHandle, piano: u64, canale: Channel<usize>) -> Result<Fatte, String> {
@@ -611,6 +646,7 @@ fn main() {
             pronta, situazione, analizza_disco, ramo, via, cambiamenti, pausa, annulla, computer, consumi, scansiona, riposa, tieni, pulizia,
             grandi, eliminabile, anteprima, esegui, rimetti, elimina, registro, apri_cestino,
             app_elenco, app_pesa, app_scheda, app_anteprima, app_mostra, app_rimozione, app_controlla,
+            avvio_elenco, avvio_cambia, avvio_riaccendi, avvio_impostazioni,
             strumenti, usa_strumento, storia_strumenti, apri_backup,
             aggiornamenti, aggiorna_da_sola, cerca_aggiornamenti, aggiorna_adesso
         ])
@@ -621,6 +657,7 @@ fn main() {
             app.manage(Analista::nuovo(dati.join("analisi.db")));
             app.manage(Cestinaio::nuovo(dati.join("registro.db")));
             app.manage(Installate::default());
+            app.manage(Avvio::default());
             app.manage(Strumenti::nuovi(dati.join("strumenti.db"), attrezzi()));
             app.manage(Aggiornatore::nuovo(&dati, app.package_info().version.clone(), con_la_chiave));
             mostra(app.handle())?;

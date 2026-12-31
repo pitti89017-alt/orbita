@@ -116,7 +116,7 @@ Anteprima, conferma, poi **prima l'app**: se non si sposta, i residui restano do
 - [x] Test `con_l_app_aperta_non_si_tocca_niente`.
 - [x] Test `quello_che_ho_tolto_si_rimette_a_posto`.
 - [x] Prova col Cestino vero sulla macchina Mac di GitHub, con un'app finta.
-- [ ] Sul tuo Mac, con la 0.7.0 pubblicata: un'app che non ti serve, per vedere cosa chiede macOS. Si vede solo lì; se rifiuta in un modo non previsto, si corregge subito dopo.
+- [x] Sul tuo Mac, con la 0.7.0 pubblicata: un'app che non ti serve, per vedere cosa chiede macOS. Si vede solo lì; se rifiuta in un modo non previsto, si corregge subito dopo. Provata: «va tutto».
 
 ### Lavoro 5. Disinstallare su Windows
 
@@ -148,8 +148,8 @@ Elenco dal più pesante, con icona (Mac; su Windows una uguale per tutte), edito
 
 Voci di `~/Library/LaunchAgents`, `/Library/LaunchAgents`, `/Library/LaunchDaemons`: nome, di quale app è, accesa o spenta. Se lo stato non si legge: «stato non noto», e il tasto non c'è.
 
-- [ ] Test `di_quale_app_e_una_voce`, dal programma che avvia.
-- [ ] Test `uno_stato_che_non_capisco_resta_non_noto`.
+- [x] Test `di_quale_app_e_una_voce`, dal programma che avvia.
+- [x] Test `uno_stato_che_non_capisco_resta_non_noto`.
 
 ### Lavoro 9. Spegnere e riaccendere
 
@@ -157,17 +157,17 @@ Voci di `~/Library/LaunchAgents`, `/Library/LaunchAgents`, `/Library/LaunchDaemo
 
 Solo le voci dell'utente, con `launchctl disable` ed `enable`. Vale dal prossimo accesso: quello che è acceso adesso non si ferma. Nessun file si modifica o si cancella. Ogni cambio va nel Registro, con «Riaccendi».
 
-- [ ] Test `le_voci_di_sistema_non_si_spengono_da_qui`.
-- [ ] Test `il_nome_di_una_voce_non_diventa_un_comando`.
-- [ ] Sulla macchina Mac di GitHub: spegnere una voce finta, rileggere, riaccendere.
+- [x] Test `le_voci_di_sistema_non_si_spengono_da_qui`.
+- [x] Test `il_nome_di_una_voce_non_diventa_un_comando`.
+- [x] Sulla macchina Mac di GitHub: spegnere una voce finta, rileggere, riaccendere.
 
 ### Lavoro 10. Windows
 
-- [ ] Elenco da `Run` e dalle cartelle di esecuzione automatica, e il tasto «Apri Avvio nelle Impostazioni». Nessuno stato e nessun interruttore.
+- [x] Elenco da `Run` e dalle cartelle di esecuzione automatica, e il tasto «Apri Avvio nelle Impostazioni». Nessuno stato e nessun interruttore.
 
 ### Lavoro 11. La parte «All'avvio» e consegna 0.8.0
 
-- [ ] Elenco con interruttori, «Apri Elementi login», schermate come nel lavoro 6, poi come il lavoro 7.
+- [x] Elenco con interruttori, «Apri Elementi login», schermate come nel lavoro 6, poi come il lavoro 7.
 
 ## Finita quando
 

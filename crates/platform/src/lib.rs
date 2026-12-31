@@ -1,5 +1,6 @@
 //! Contratto comune ai due sistemi: come si legge una cartella, senza mai modificarla, e come si usa il Cestino.
 
+mod avvio;
 mod cestino;
 #[cfg(unix)]
 pub mod comando;
@@ -10,6 +11,7 @@ mod identita;
 mod installata;
 pub mod strumento;
 
+pub use avvio::{Origine, VoceAvvio};
 #[cfg(unix)]
 pub use cestino::elimina_da_qui;
 pub use cestino::{Cestino, Rifiuto};

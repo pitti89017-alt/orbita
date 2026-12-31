@@ -5,6 +5,7 @@
 mod aperte;
 #[cfg(target_os = "macos")]
 mod app;
+pub mod avvio;
 mod blocco;
 #[cfg(target_os = "macos")]
 mod cestino;

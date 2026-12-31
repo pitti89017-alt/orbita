@@ -2,7 +2,7 @@
 
 App per capire cosa occupa spazio sul computer e fare pulizia senza rischi. Mac con Apple Silicon e Windows 10 e 11. Il nome è provvisorio.
 
-Ora siamo alla **tappa 4**, fatta prima della 3 (Download e doppioni): la 0.7.0 porta le app, l’avvio arriva con la 0.8.0. Orbita legge il disco, mostra dove va lo spazio e dice cosa si potrebbe togliere: chi l'ha creato, quanto pesa, cosa succede se lo togli e un consiglio con il motivo. A scegliere resta chi usa il computer.
+Ora siamo alla **tappa 4**, fatta prima della 3 (Download e doppioni): la 0.7.0 ha portato le app, la 0.8.0 quello che parte all’avvio. Orbita legge il disco, mostra dove va lo spazio e dice cosa si potrebbe togliere: chi l'ha creato, quanto pesa, cosa succede se lo togli e un consiglio con il motivo. A scegliere resta chi usa il computer.
 
 Dalla seconda analisi in poi, nella pagina **Disco**, «Cosa è cambiato» dice quali cartelle sono cresciute o calate di almeno 200 MB dall’analisi di almeno un giorno prima (se non c’è ancora, dalla più vecchia) e come è andato lo spazio libero.
 
@@ -50,6 +50,21 @@ I file sincronizzati con un cloud non li tocca, quando li riconosce: da quello c
 
 Sul Mac un file in uso si riconosce se un programma dello stesso utente lo tiene aperto. Se lo ha letto e poi chiuso, macOS non lo dice.
 
+## All’avvio
+
+Nella pagina **App**, accanto a «Installate», c’è **All’avvio**: quello che parte da solo.
+
+**Sul Mac** sono le voci delle cartelle di avvio: le tue (`~/Library/LaunchAgents`), quelle di tutti gli utenti (`/Library/LaunchAgents`) e i servizi di sistema (`/Library/LaunchDaemons`). Ognuna dice di quale app è, quando si capisce, e se è accesa o spenta.
+
+- Da qui si spengono e si riaccendono solo le tue. Per le altre c’è «Apri Elementi login».
+- Spegnere vale dal prossimo accesso: quello che è acceso non si ferma. Nessun file si modifica o si cancella: Orbita chiede a macOS di non avviarla (`launchctl disable`), e per riaccenderla il contrario.
+- Ogni cambio va nel Registro, con «Riaccendi».
+- Se lo stato non si riesce a leggere c’è scritto «Stato non noto», e l’interruttore non c’è. Non c’è neanche per le voci con un nome insolito, o che compaiono in più di una cartella.
+- L’elenco non è completo: alcune app si aggiungono in altri modi, e si vedono solo nelle Impostazioni di sistema.
+- «Accesa» e «Spenta» vengono da `launchctl` e dal file della voce. Quello che spegni nelle Impostazioni di sistema, in Elementi login, macOS lo segna altrove: qui può risultare ancora acceso.
+
+**Su Windows** ci sono le voci delle chiavi `Run` e delle cartelle di esecuzione automatica. Orbita le mostra e basta, senza dire se sono accese (in elenco ci sono anche quelle che hai già spento): per cambiarle c’è «Apri Avvio nelle Impostazioni». Le attività pianificate, i servizi e le app del Microsoft Store non ci sono.
+
 ## Aggiornamenti
 
 Orbita si aggiorna da sola: cerca una versione nuova su GitHub, la scarica, controlla che sia firmata e la installa quando si chiude. Si può spegnere aprendo il numero di versione in fondo alla barra: da spenta controlla e scarica solo quando glielo si chiede. **È l'unica cosa per cui usa la rete**, e non manda niente di quello che c'è sul computer. Le copie compilate in casa non si aggiornano e non usano la rete.
@@ -73,7 +88,7 @@ Per pubblicare una versione si alza il numero in `app/Cargo.toml`: quando arriva
 
 ## Cosa scrive sul computer
 
-Solo la sua cartella dati, leggibile dal solo utente. Dentro c'è `analisi.db`, con nomi, dimensioni e date dell'ultima analisi, una riga di storico per ogni analisi fatta e, per le ultime (una al giorno, al massimo 30), i nomi e i pesi delle cartelle di almeno 20 MB, `registro.db`, con quello che Orbita ha spostato, dov'era e dov'è adesso, e `strumenti.db`, con quello che ha fatto togliere a Docker e Xcode. Non escono mai dal computer. Un file vuoto, `aggiornamenti-spenti`, ricorda se non si vogliono gli aggiornamenti; `aggiornamento-tentato` c'è solo finché una versione nuova non è installata, con il numero di tentativi. `aperta`, vuoto, serve a sapere se ci sono due Orbita aperte.
+Solo la sua cartella dati, leggibile dal solo utente. Dentro c'è `analisi.db`, con nomi, dimensioni e date dell'ultima analisi, una riga di storico per ogni analisi fatta e, per le ultime (una al giorno, al massimo 30), i nomi e i pesi delle cartelle di almeno 20 MB, `registro.db`, con quello che Orbita ha spostato, dov'era e dov'è adesso, e le voci all’avvio spente o riaccese, e `strumenti.db`, con quello che ha fatto togliere a Docker e Xcode. Non escono mai dal computer. Per spegnere una voce all’avvio non modifica nessun file: è macOS a segnarlo nel suo elenco. Un file vuoto, `aggiornamenti-spenti`, ricorda se non si vogliono gli aggiornamenti; `aggiornamento-tentato` c'è solo finché una versione nuova non è installata, con il numero di tentativi. `aperta`, vuoto, serve a sapere se ci sono due Orbita aperte.
 
 | Sistema | Cartella |
 |---|---|

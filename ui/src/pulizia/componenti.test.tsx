@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, expect, test, vi } from 'vitest';
 import type { StatoAnalisi } from '../disco/analisi';
 import { ANALISI, PULIZIA, SITUAZIONE } from '../disco/finti';
-import type { Grandi as Letti, Operazione, Salto, VoceRegistro, VoceStrumento } from '../motore';
+import type { Grandi as Letti, Operazione, Salto, VoceRegistro, VoceStrumento, CambioAvvio } from '../motore';
 import { Grandi } from '../grandi/Grandi';
 import { unite as unisciGrandi } from '../grandi/elenco';
 import { Avanzamento } from './Avanzamento';
@@ -141,8 +141,8 @@ test('eliminare per sempre dice cosa, e che non si torna indietro', () => {
 });
 
 const r = (id: number, stato: VoceRegistro['stato'], x: Partial<VoceRegistro> = {}): VoceRegistro => ({ id, nome: `voce ${id}`, via: `/Users/anna/voce ${id}`, tua: false, peso: 1e9, stato, salto: null, quando: 1, ...x });
-const registro = (operazioni: Operazione[], { errore = null, corsa = false, prova = false, ricominciato = false, attrezzi = [], guasto = null, chiarisce = false }: { attrezzi?: VoceStrumento[] | null; chiarisce?: boolean; guasto?: string | null; errore?: string | null; corsa?: boolean; prova?: boolean; ricominciato?: boolean } = {}) =>
-  renderToStaticMarkup(<Registro registro={{ letto: { ricominciato, operazioni }, errore, nelCestino: 1e9, superata: false, rileggi: async () => {} }} attrezzi={{ letta: attrezzi && { ricominciato: false, voci: attrezzi }, errore: guasto, chiarisce }} corsa={corsa} prova={{ ...PROVA, accesa: prova }} dopo={niente} />);
+const registro = (operazioni: Operazione[], { errore = null, corsa = false, prova = false, ricominciato = false, attrezzi = [], guasto = null, chiarisce = false, avvio = [] }: { avvio?: CambioAvvio[]; attrezzi?: VoceStrumento[] | null; chiarisce?: boolean; guasto?: string | null; errore?: string | null; corsa?: boolean; prova?: boolean; ricominciato?: boolean } = {}) =>
+  renderToStaticMarkup(<Registro registro={{ letto: { ricominciato, operazioni, avvio }, errore, nelCestino: 1e9, superata: false, rileggi: async () => {} }} attrezzi={{ letta: attrezzi && { ricominciato: false, voci: attrezzi }, errore: guasto, chiarisce }} corsa={corsa} prova={{ ...PROVA, accesa: prova }} dopo={niente} />);
 
 test('il registro dice com’è andata, dov’era ogni cosa, e lascia tornare indietro', () => {
   const op: Operazione = { numero: 7, quando: 1798468320, voci: [r(1, 'nel-cestino'), r(2, 'saltato', { salto: APERTA })] };
@@ -239,4 +239,21 @@ test('nel registro quello che non passa dal Cestino sta in ordine di tempo, e no
   expect(testo(registro([], { attrezzi: null, guasto: 'Non si apre.' }))).toMatch(/Non si vede quello che non è passato dal Cestino\. Non si apre\. Nel Cestino ancora niente/);
   expect(testo(registro([], { attrezzi: [tolto({ stato: 'non-so' })], chiarisce: true }))).toContain('Guardo com’è finita…');
   expect(testo(registro([op], { attrezzi: null, guasto: 'Non si apre.' }))).toMatch(/Non si vede quello che non è passato dal Cestino\. Non si apre\..*voce 1/);
+});
+
+test('le voci spente all’avvio stanno nel Registro, con «Riaccendi» solo sull’ultimo cambio', () => {
+  const cambio = (c: Partial<CambioAvvio>): CambioAvvio => ({ numero: 1, quando: 100, nome: 'Mia', etichetta: 'com.ditta.mia', accesa: false, riaccendibile: true, ...c });
+  const spenta = testo(registro([], { avvio: [cambio({})] }));
+  expect(spenta).toContain('Mia Spenta all’avvio: com.ditta.mia');
+  expect(spenta).toContain('com.ditta.mia');
+  expect(spenta).toContain('Riaccendi');
+  expect(spenta).not.toContain('Ancora niente');
+  const riaccesa = testo(registro([], { avvio: [cambio({ accesa: true, riaccendibile: false })] }));
+  expect(riaccesa).toContain('Mia Riaccesa all’avvio: com.ditta.mia');
+  expect(riaccesa).not.toContain('Riaccendi ');
+  expect(riaccesa.endsWith('Riaccendi')).toBe(false);
+  // In modalità prova il tasto è fermo, e si dice perché.
+  const prova = registro([], { avvio: [cambio({})], prova: true });
+  expect(prova).toMatch(/<button[^>]*disabled=""[^>]*>Riaccendi<\/button>/);
+  expect(testo(prova)).toContain('spegnila');
 });

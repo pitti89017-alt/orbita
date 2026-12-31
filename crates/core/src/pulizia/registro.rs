@@ -26,6 +26,23 @@ CREATE TABLE voci (
 CREATE INDEX di_operazione ON voci (operazione);
 ";
 
+/// Le voci all'avvio spente e riaccese. Si aggiunge senza cambiare `VERSIONE`: la 0.7.0 continua a leggere il registro.
+const AVVIO: &str = "
+CREATE TABLE IF NOT EXISTS avvio (id INTEGER PRIMARY KEY AUTOINCREMENT, quando INTEGER NOT NULL, etichetta TEXT NOT NULL, nome TEXT NOT NULL, accesa INTEGER NOT NULL) STRICT;
+";
+
+/// Una voce all'avvio spenta o riaccesa da Orbita.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CambioAvvio {
+    pub numero: u64,
+    pub quando: i64,
+    pub etichetta: String,
+    /// Come si chiamava nell'elenco.
+    pub nome: String,
+    /// Vero se è stata riaccesa.
+    pub accesa: bool,
+}
+
 /// Dov'è una cosa, per quello che ne sa Orbita.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stato {
@@ -98,6 +115,8 @@ impl Registro {
         // Quando SQLite dice «scritto» dev'essere sul disco, anche se un attimo dopo manca la corrente. Il secondo conta solo su Mac.
         db.pragma_update(None, "synchronous", "EXTRA")?;
         db.pragma_update(None, "fullfsync", true)?;
+        // Se la tabella non si crea (il disco è pieno), il Cestino funziona lo stesso: si riprova quando serve.
+        let _ = db.execute_batch(AVVIO);
         Ok(Registro { db, ricominciato })
     }
 
@@ -110,6 +129,30 @@ impl Registro {
     /// Vero se quello di prima non si capiva ed è stato messo da parte.
     pub fn ricominciato(&self) -> bool {
         self.ricominciato
+    }
+
+    /// Da chiamare prima di spegnere o riaccendere: se non riesce, non si tocca.
+    pub fn annota_avvio(&mut self, etichetta: &str, nome: &str, accesa: bool, quando: i64) -> Result<u64, Guasto> {
+        self.db.execute_batch(AVVIO)?;
+        self.db.execute("INSERT INTO avvio (quando, etichetta, nome, accesa) VALUES (?, ?, ?, ?)", params![quando, etichetta, nome, accesa])?;
+        Ok(self.db.last_insert_rowid() as u64)
+    }
+
+    /// Il sistema non l'ha fatto: non resta scritto.
+    pub fn dimentica_avvio(&mut self, numero: u64) -> Result<(), Guasto> {
+        self.db.execute("DELETE FROM avvio WHERE id = ?", [numero])?;
+        Ok(())
+    }
+
+    /// Dal più recente.
+    pub fn cambi_avvio(&self) -> Result<Vec<CambioAvvio>, Guasto> {
+        // Senza la tabella non è mai stato scritto niente, e il resto del Registro si deve vedere.
+        if self.db.query_row("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'avvio'", [], |r| r.get::<_, i64>(0))? == 0 {
+            return Ok(Vec::new());
+        }
+        let mut chiedi = self.db.prepare("SELECT id, quando, etichetta, nome, accesa FROM avvio ORDER BY id DESC")?;
+        let righe = chiedi.query_map([], |r| Ok(CambioAvvio { numero: r.get(0)?, quando: r.get(1)?, etichetta: r.get(2)?, nome: r.get(3)?, accesa: r.get(4)? }))?;
+        Ok(righe.collect::<Result<_, _>>()?)
     }
 
     pub fn comincia(&mut self, quando: i64) -> Result<u64, Guasto> {
@@ -277,5 +320,52 @@ mod prove {
         assert!(matches!(errore, Guasto::Disco(_)), "{errore:?}");
         let voci = r.operazioni().unwrap().remove(0).voci;
         assert_eq!((voci.len(), voci[0].stato, voci[0].id), (scritte, Stato::NelCestino, nuova.id));
+    }
+
+    #[test]
+    fn i_cambi_all_avvio_si_ricordano_dal_piu_recente() {
+        let d = tempfile::tempdir().unwrap();
+        let mut r = Registro::apri(&d.path().join("registro.db")).unwrap();
+        assert_eq!(r.cambi_avvio().unwrap(), []);
+        let uno = r.annota_avvio("com.ditta.uno", "Uno", false, 10).unwrap();
+        let due = r.annota_avvio("com.ditta.uno", "Uno", true, 20).unwrap();
+        let tre = r.annota_avvio("com.ditta.tre", "Tre", false, 30).unwrap();
+        r.dimentica_avvio(tre).unwrap();
+        let visti: Vec<_> = r.cambi_avvio().unwrap().into_iter().map(|c| (c.numero, c.quando, c.etichetta, c.nome, c.accesa)).collect();
+        assert_eq!(visti, [(due, 20, "com.ditta.uno".to_string(), "Uno".to_string(), true), (uno, 10, "com.ditta.uno".to_string(), "Uno".to_string(), false)]);
+        // Le operazioni del Cestino restano una cosa a parte.
+        assert_eq!(r.operazioni().unwrap(), []);
+    }
+
+    /// La 0.7.0 non ha questa tabella: il suo registro deve restare, con quello che c'era.
+    #[test]
+    fn senza_la_tabella_dell_avvio_il_registro_si_legge_e_la_ricrea_quando_serve() {
+        let d = tempfile::tempdir().unwrap();
+        let mut r = Registro::apri(&d.path().join("registro.db")).unwrap();
+        // Come quando il disco era pieno al primo avvio e la tabella non si è creata.
+        r.db.execute_batch("DROP TABLE avvio").unwrap();
+        assert_eq!(r.cambi_avvio().unwrap(), []);
+        r.annota_avvio("com.ditta.x", "X", false, 1).unwrap();
+        assert_eq!(r.cambi_avvio().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn il_registro_di_prima_si_apre_lo_stesso() {
+        let d = tempfile::tempdir().unwrap();
+        let dove = d.path().join("registro.db");
+        let via = PathBuf::from("/una/cosa");
+        {
+            let (db, _) = archivio::apri(&dove, VERSIONE, TABELLE, true).unwrap();
+            let mut vecchio = Registro { db, ricominciato: false };
+            let op = vecchio.comincia(1).unwrap();
+            vecchio.annota(op, &Nuova { via: &via, regola: None, id: IdFile { volume: 1, file: 2 }, cartella: false, peso: 3, libera: 3 }, 1).unwrap();
+        }
+        let mut r = Registro::apri(&dove).unwrap();
+        assert!(!r.ricominciato());
+        assert_eq!(r.operazioni().unwrap().remove(0).voci[0].via, via);
+        r.annota_avvio("com.ditta.x", "X", false, 2).unwrap();
+        // La versione resta quella: chi torna indietro lo legge ancora.
+        let versione: u32 = r.db.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+        assert_eq!(versione, VERSIONE);
     }
 }

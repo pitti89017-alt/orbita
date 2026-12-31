@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Aggiornamenti } from './aggiornamenti/Aggiornamenti';
-import { Installate } from './app/Installate';
+import { PaginaApp } from './app/PaginaApp';
 import { useInstallate } from './app/stato';
 import { useAnalisi } from './disco/analisi';
 import { Disco } from './disco/Disco';
@@ -118,7 +118,7 @@ export function App() {
           : pagina === 'pulizia' ? <Pulizia stato={altrove} pulizia={pulizia} strumenti={strumenti} prova={prova} superata={registro.superata} alDisco={porta('disco')} dopo={dopo} />
           : pagina === 'grandi' ? <Grandi stato={altrove} grandi={grandi} prova={prova} superata={registro.superata} alDisco={porta('disco')} dopo={dopo} />
           // Senza un'analisi non se ne fa partire una: basta rileggere il registro.
-          : pagina === 'app' ? <Installate installate={installate} prova={prova} dopo={analisi ? dopoApp : () => void rileggi()} lascia={lasciaPerApp} />
+          : pagina === 'app' ? <PaginaApp installate={installate} prova={prova} dopo={analisi ? dopoApp : () => void rileggi()} lascia={lasciaPerApp} cambiato={() => void rileggi()} />
           : pagina === 'registro' ? <Registro registro={registro} attrezzi={attrezzi} corsa={inCorso} prova={prova} dopo={dopo} />
           : <Suspense><Prove prima={prima} /></Suspense>}
       </main>
