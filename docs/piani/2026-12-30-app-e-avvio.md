@@ -159,15 +159,15 @@ Solo le voci dell'utente, con `launchctl disable` ed `enable`. Vale dal prossimo
 
 - [x] Test `le_voci_di_sistema_non_si_spengono_da_qui`.
 - [x] Test `il_nome_di_una_voce_non_diventa_un_comando`.
-- [ ] Sulla macchina Mac di GitHub: spegnere una voce finta, rileggere, riaccendere.
+- [x] Sulla macchina Mac di GitHub: spegnere una voce finta, rileggere, riaccendere.
 
 ### Lavoro 10. Windows
 
-- [ ] Elenco da `Run` e dalle cartelle di esecuzione automatica, e il tasto «Apri Avvio nelle Impostazioni». Nessuno stato e nessun interruttore.
+- [x] Elenco da `Run` e dalle cartelle di esecuzione automatica, e il tasto «Apri Avvio nelle Impostazioni». Nessuno stato e nessun interruttore.
 
 ### Lavoro 11. La parte «All'avvio» e consegna 0.8.0
 
-- [ ] Elenco con interruttori, «Apri Elementi login», schermate come nel lavoro 6, poi come il lavoro 7.
+- [x] Elenco con interruttori, «Apri Elementi login», schermate come nel lavoro 6, poi come il lavoro 7.
 
 ## Finita quando
 
