@@ -3,6 +3,7 @@
 
 #[cfg(windows)]
 mod aperte;
+pub mod avvio;
 mod blocco;
 #[cfg(windows)]
 mod cestino;

@@ -114,12 +114,13 @@ pub fn elenca(posti: &[(PathBuf, Origine)], leggi: &dyn Fn(&Path) -> Option<Info
 }
 
 #[cfg(target_os = "macos")]
-pub use di_macos::{cambia, voci};
+pub use di_macos::{apri_elementi_login, cambia, voci};
 
 #[cfg(target_os = "macos")]
 mod di_macos {
     use super::{InfoAvvio, Stati, elenca, parole, posti, stati};
     use crate::installate::{plist, plist_dice_si, programma_di};
+    use objc2::{msg_send, runtime::AnyClass};
     use orbita_platform::{VoceAvvio, comando};
     use std::{io, path::Path, time::Duration};
 
@@ -157,6 +158,17 @@ mod di_macos {
         }
     }
 
+    #[link(name = "ServiceManagement", kind = "framework")]
+    unsafe extern "C" {}
+
+    /// La pagina «Elementi login» delle Impostazioni di sistema, dove ci sono le voci che da qui non si cambiano.
+    pub fn apri_elementi_login() -> io::Result<()> {
+        let classe = AnyClass::get(c"SMAppService").ok_or_else(|| io::Error::other("Questo Mac non ha quella pagina."))?;
+        // SAFETY: un metodo di classe senza argomenti e senza risposta, che Apple documenta da macOS 13, il minimo di Orbita.
+        let () = unsafe { msg_send![classe, openSystemSettingsLoginItems] };
+        Ok(())
+    }
+
     #[cfg(test)]
     mod prove {
         use super::*;
@@ -175,6 +187,12 @@ mod di_macos {
             assert_eq!(letto.programma.as_deref(), Some(Path::new("/Applications/Prova.app/Contents/MacOS/a")));
             fs::write(&via, "non è un plist").unwrap();
             assert_eq!(leggi(&via), None);
+        }
+
+        #[test]
+        fn la_pagina_degli_elementi_login_si_trova() {
+            // Aprirla davvero su una macchina senza nessuno davanti non dice niente: basta che il sistema la conosca.
+            assert!(AnyClass::get(c"SMAppService").is_some());
         }
 
         /// Con il `launchctl` vero, e solo sulle macchine di GitHub: spegne un'etichetta finta, rilegge, riaccende.

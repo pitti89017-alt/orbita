@@ -25,7 +25,12 @@ pub fn cambia(registro: &mut Registro, etichetta: &str, nome: &str, accesa: bool
 pub fn voci(personale: &Path) -> Vec<VoceAvvio> {
     #[cfg(target_os = "macos")]
     return orbita_platform_macos::avvio::voci(personale);
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        let _ = personale;
+        orbita_platform_windows::avvio::voci()
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     {
         let _ = personale;
         Vec::new()
@@ -41,6 +46,16 @@ pub fn chiedi_al_sistema(etichetta: &str, accesa: bool) -> io::Result<()> {
         let _ = (etichetta, accesa);
         Err(io::ErrorKind::Unsupported.into())
     }
+}
+
+/// La pagina delle Impostazioni per quello che da qui non si cambia.
+pub fn apri_impostazioni() -> io::Result<()> {
+    #[cfg(target_os = "macos")]
+    return orbita_platform_macos::avvio::apri_elementi_login();
+    #[cfg(windows)]
+    return orbita_platform_windows::avvio::apri_impostazioni();
+    #[cfg(not(any(target_os = "macos", windows)))]
+    Err(io::ErrorKind::Unsupported.into())
 }
 
 #[cfg(test)]

@@ -59,7 +59,7 @@ pub fn comando(rimozione: &Rimozione, sistema: &Path) -> Option<(PathBuf, String
     }
 }
 
-fn dividi(testo: &str) -> Option<(PathBuf, String)> {
+pub(crate) fn dividi(testo: &str) -> Option<(PathBuf, String)> {
     let testo = testo.trim();
     let (programma, resto) = match testo.strip_prefix('"') {
         Some(dopo) => dopo.split_once('"')?,
@@ -79,7 +79,7 @@ fn dividi(testo: &str) -> Option<(PathBuf, String)> {
 pub use di_windows::{avvia, in_ramo_utente, installate, system32};
 
 #[cfg(windows)]
-mod di_windows {
+pub(crate) mod di_windows {
     use super::{Voce, da_voce};
     use orbita_platform::Installata;
     use std::{
@@ -92,7 +92,7 @@ mod di_windows {
     use windows_sys::Win32::{
         Foundation::ERROR_SUCCESS,
         System::{
-            Registry::{HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_32KEY, KEY_WOW64_64KEY, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW},
+            Registry::{HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_32KEY, KEY_WOW64_64KEY, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegCloseKey, RegEnumKeyExW, RegEnumValueW, RegGetValueW, RegOpenKeyExW},
             SystemInformation::GetSystemDirectoryW,
         },
         UI::{
@@ -103,11 +103,11 @@ mod di_windows {
 
     const UNINSTALL: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall";
 
-    fn largo(testo: impl AsRef<std::ffi::OsStr>) -> Vec<u16> {
+    pub(crate) fn largo(testo: impl AsRef<std::ffi::OsStr>) -> Vec<u16> {
         testo.as_ref().encode_wide().chain([0]).collect()
     }
 
-    struct Chiave(HKEY);
+    pub(crate) struct Chiave(HKEY);
 
     impl Drop for Chiave {
         fn drop(&mut self) {
@@ -117,7 +117,7 @@ mod di_windows {
     }
 
     impl Chiave {
-        fn apri(sopra: HKEY, ramo: &[u16], vista: u32) -> Option<Chiave> {
+        pub(crate) fn apri(sopra: HKEY, ramo: &[u16], vista: u32) -> Option<Chiave> {
             let mut aperta = null_mut();
             // SAFETY: il nome finisce con zero e `aperta` è nostra.
             let esito = unsafe { RegOpenKeyExW(sopra, ramo.as_ptr(), 0, KEY_READ | vista, &mut aperta) };
@@ -137,8 +137,22 @@ mod di_windows {
                 .collect()
         }
 
+        /// I nomi dei valori che contiene.
+        pub(crate) fn valori(&self) -> Vec<String> {
+            // Il nome di un valore non passa i 16383 caratteri.
+            let mut nome = vec![0_u16; 16384];
+            (0..)
+                .map_while(|i| {
+                    let mut lungo = nome.len() as u32;
+                    // SAFETY: il sistema scrive al massimo `lungo` caratteri dentro `nome`.
+                    let esito = unsafe { RegEnumValueW(self.0, i, nome.as_mut_ptr(), &mut lungo, null(), null_mut(), null_mut(), null_mut()) };
+                    (esito == ERROR_SUCCESS).then(|| String::from_utf16_lossy(&nome[..lungo as usize]))
+                })
+                .collect()
+        }
+
         /// Il testo di un valore, con le variabili come `%ProgramFiles%` già scritte per intero. Vuoto se non c'è.
-        fn testo(&self, nome: &str) -> String {
+        pub(crate) fn testo(&self, nome: &str) -> String {
             let nome = largo(nome);
             let mut spazio = [0_u16; 4096];
             let mut byte = size_of_val(&spazio) as u32;
