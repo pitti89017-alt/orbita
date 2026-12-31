@@ -25,6 +25,7 @@ test('l’interruttore c’è solo sulle voci che si possono cambiare, e dice co
   expect(interruttori(html)).toEqual(['Mia (com.ditta.mia) all’avvio true', 'com.ditta.spenta all’avvio false']);
   const t = testo(html);
   expect(t).toContain('Mia Solo per te (com.ditta.mia)');
+  expect(html).not.toContain('tabindex="0"');
   // Lo stato che non si legge non si indovina.
   expect(t).toContain('com.ditta.boh Solo per te. Da qui non si cambia. Stato non noto');
   expect(t).toContain('com.ditta.demone Servizio di sistema. Da qui non si cambia. Accesa');
@@ -32,7 +33,9 @@ test('l’interruttore c’è solo sulle voci che si possono cambiare, e dice co
 
 test('dice che l’elenco non è completo, e porta alle Impostazioni', () => {
   const t = testo(pagina(VOCI));
-  expect(t).toContain('Non ci sono tutte');
+  expect(t).toContain('Mancano');
+  // Lo stato non sa niente di quello che si spegne nelle Impostazioni di sistema.
+  expect(t).toContain('quello che spegni in Elementi login qui può risultare acceso');
   expect(t).toContain('dal prossimo accesso');
   expect(t).toContain('Apri Elementi login');
   expect(t).toContain('Modalità prova');
@@ -46,6 +49,10 @@ test('su Windows non ci sono né stati né interruttori', () => {
   expect(t).toContain('OneDrive Solo per te');
   expect(t).toContain('Audio Per tutti gli utenti');
   expect(t).toContain('Apri Avvio nelle Impostazioni');
+  // Le chiavi restano anche per le voci spente: non si lascia credere che partano tutte.
+  expect(t).toContain('alcune possono essere già spente');
+  // Senza interruttori l'elenco si deve poter scorrere da tastiera.
+  expect(html).toMatch(/<ul[^>]*tabindex="0"[^>]*aria-label="Voci all’avvio"/);
 });
 
 test('mentre si legge, se non riesce e se non c’è niente lo dice', () => {
@@ -65,9 +72,9 @@ test('il sottotitolo conta quello che si sa', () => {
 
 test('in modalità prova non si chiede niente al motore', async () => {
   const cambia = vi.fn(async () => {});
-  await expect(cambiaVoce(VOCI[0]!, 7, false, true, cambia)).resolves.toBe('Modalità prova: non ho cambiato niente. Spegnerei «Mia» dal prossimo accesso.');
+  await expect(cambiaVoce(VOCI[0]!, 7, false, true, cambia)).resolves.toBe('Modalità prova: non ho cambiato niente. Spegnerei la voce «Mia (com.ditta.mia)», dal prossimo accesso.');
   expect(cambia).not.toHaveBeenCalled();
-  await expect(cambiaVoce(VOCI[0]!, 7, false, false, cambia)).resolves.toBe('«Mia» non partirà più da sola, dal prossimo accesso. Quello che è aperto adesso resta aperto.');
+  await expect(cambiaVoce(VOCI[0]!, 7, false, false, cambia)).resolves.toBe('La voce «Mia (com.ditta.mia)» è spenta, dal prossimo accesso. Quello che è aperto adesso resta aperto.');
   expect(cambia).toHaveBeenLastCalledWith(7, 0, false);
-  await expect(cambiaVoce(VOCI[1]!, 7, true, false, cambia)).resolves.toBe('«com.ditta.spenta» partirà di nuovo da sola, dal prossimo accesso.');
+  await expect(cambiaVoce(VOCI[1]!, 7, true, false, cambia)).resolves.toBe('La voce «com.ditta.spenta» è riaccesa, dal prossimo accesso. Se è spenta in Elementi login, resta spenta.');
 });

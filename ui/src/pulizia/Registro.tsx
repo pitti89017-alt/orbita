@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Striscia } from '../disco/Striscia';
 import { nomeVisibile, quando } from '../disco/testi';
 import { Icona } from '../icone';
@@ -34,6 +34,7 @@ export function Registro({ registro: { letto, errore, nelCestino, rileggi }, att
   const [aperta, setAperta] = useState(ultima);
   const [foglio, setFoglio] = useState<Avvio | null>(null);
   const [guasto, setGuasto] = useState<string | null>(null);
+  const riaccendendo = useRef(false);
   const posto = fatti.findIndex(f => f.chiave === aperta);
   // L'ultima si apre da sola: di solito si viene qui per quella.
   useEffect(() => setAperta(ultima), [ultima]);
@@ -43,16 +44,17 @@ export function Registro({ registro: { letto, errore, nelCestino, rileggi }, att
     setGuasto(null);
     motore.apriCestino().catch(e => setGuasto(String(e)));
   };
-  const riaccendi = (numero: number) => {
+  const riaccendi = async (numero: number) => {
+    // Un doppio clic chiede una volta sola.
+    if (riaccendendo.current) return;
+    riaccendendo.current = true;
     setGuasto(null);
-    motore.avvioRiaccendi(numero).then(
-      async () => {
-        await rileggi();
-        // Il tasto premuto non c'è più: il fuoco va alla riga nuova, che dice com'è andata.
-        requestAnimationFrame(() => document.querySelector<HTMLElement>('main .riga > button')?.focus());
-      },
-      e => setGuasto(String(e)),
-    );
+    const riuscita = await motore.avvioRiaccendi(numero).then(() => true, e => (setGuasto(String(e)), false));
+    // Anche quando non si sa com'è andata, la riga nuova c'è.
+    await rileggi();
+    riaccendendo.current = false;
+    // Il tasto premuto non c'è più: il fuoco va alla riga nuova, che dice com'è andata.
+    if (riuscita) requestAnimationFrame(() => document.querySelector<HTMLElement>('main .riga > button')?.focus());
   };
   const cose = (voci: motore.VoceRegistro[]) => voci.map(v => ({ id: v.id, nome: nomeVisibile(v.nome), peso: v.peso }));
   return (
@@ -74,7 +76,7 @@ export function Registro({ registro: { letto, errore, nelCestino, rileggi }, att
             aperta={posto >= 0 ? posto : null}
             riga={(f, dove) => {
               const riga = { aperta: f.chiave === aperta, apri: () => setAperta(a => (a === f.chiave ? null : f.chiave)), posto: dove };
-              if ('cambio' in f) return <Cambio key={f.chiave} cambio={f.cambio} ferma={prova.accesa} riaccendi={() => riaccendi(f.cambio.numero)} {...riga} />;
+              if ('cambio' in f) return <Cambio key={f.chiave} cambio={f.cambio} ferma={prova.accesa} riaccendi={() => void riaccendi(f.cambio.numero)} {...riga} />;
               return 'attrezzo' in f ? <Attrezzo key={f.chiave} voce={f.attrezzo} chiarisce={attrezzi.chiarisce} {...riga} /> : (
                 <Operazione
                   key={f.chiave}
@@ -124,7 +126,7 @@ const Attrezzo = ({ voce: v, chiarisce, ...riga }: Aperta & { voce: motore.VoceS
 
 /** Una voce all'avvio spenta o riaccesa. Si può riaccendere solo dall'ultimo cambio. */
 const Cambio = ({ cambio: c, ferma, riaccendi, ...riga }: Aperta & { cambio: motore.CambioAvvio; ferma: boolean; riaccendi: () => void }) => (
-  <RigaDi {...riga} nome={nomeVisibile(c.nome)} sotto={c.accesa ? 'Riaccesa all’avvio' : 'Spenta all’avvio'} quando={c.quando} peso="">
+  <RigaDi {...riga} nome={nomeVisibile(c.nome)} sotto={`${c.accesa ? 'Riaccesa' : 'Spenta'} all’avvio${c.nome === c.etichetta ? '' : `: ${nomeVisibile(c.etichetta)}`}`} quando={c.quando} peso="">
     <p className="text-tenue [overflow-wrap:anywhere]">La voce <bdi className="select-text">{nomeVisibile(c.etichetta)}</bdi>. Vale dal prossimo accesso.</p>
     {c.riaccendibile && <div><button type="button" className="bottone" disabled={ferma} onClick={riaccendi}>Riaccendi</button></div>}
   </RigaDi>

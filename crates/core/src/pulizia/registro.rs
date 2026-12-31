@@ -115,7 +115,7 @@ impl Registro {
         // Quando SQLite dice «scritto» dev'essere sul disco, anche se un attimo dopo manca la corrente. Il secondo conta solo su Mac.
         db.pragma_update(None, "synchronous", "EXTRA")?;
         db.pragma_update(None, "fullfsync", true)?;
-        // Se la tabella non si crea, il Cestino funziona lo stesso: sono le voci all'avvio a non cambiare.
+        // Se la tabella non si crea (il disco è pieno), il Cestino funziona lo stesso: si riprova quando serve.
         let _ = db.execute_batch(AVVIO);
         Ok(Registro { db, ricominciato })
     }
@@ -133,6 +133,7 @@ impl Registro {
 
     /// Da chiamare prima di spegnere o riaccendere: se non riesce, non si tocca.
     pub fn annota_avvio(&mut self, etichetta: &str, nome: &str, accesa: bool, quando: i64) -> Result<u64, Guasto> {
+        self.db.execute_batch(AVVIO)?;
         self.db.execute("INSERT INTO avvio (quando, etichetta, nome, accesa) VALUES (?, ?, ?, ?)", params![quando, etichetta, nome, accesa])?;
         Ok(self.db.last_insert_rowid() as u64)
     }
@@ -145,6 +146,10 @@ impl Registro {
 
     /// Dal più recente.
     pub fn cambi_avvio(&self) -> Result<Vec<CambioAvvio>, Guasto> {
+        // Senza la tabella non è mai stato scritto niente, e il resto del Registro si deve vedere.
+        if self.db.query_row("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'avvio'", [], |r| r.get::<_, i64>(0))? == 0 {
+            return Ok(Vec::new());
+        }
         let mut chiedi = self.db.prepare("SELECT id, quando, etichetta, nome, accesa FROM avvio ORDER BY id DESC")?;
         let righe = chiedi.query_map([], |r| Ok(CambioAvvio { numero: r.get(0)?, quando: r.get(1)?, etichetta: r.get(2)?, nome: r.get(3)?, accesa: r.get(4)? }))?;
         Ok(righe.collect::<Result<_, _>>()?)
@@ -333,6 +338,17 @@ mod prove {
     }
 
     /// La 0.7.0 non ha questa tabella: il suo registro deve restare, con quello che c'era.
+    #[test]
+    fn senza_la_tabella_dell_avvio_il_registro_si_legge_e_la_ricrea_quando_serve() {
+        let d = tempfile::tempdir().unwrap();
+        let mut r = Registro::apri(&d.path().join("registro.db")).unwrap();
+        // Come quando il disco era pieno al primo avvio e la tabella non si è creata.
+        r.db.execute_batch("DROP TABLE avvio").unwrap();
+        assert_eq!(r.cambi_avvio().unwrap(), []);
+        r.annota_avvio("com.ditta.x", "X", false, 1).unwrap();
+        assert_eq!(r.cambi_avvio().unwrap().len(), 1);
+    }
+
     #[test]
     fn il_registro_di_prima_si_apre_lo_stesso() {
         let d = tempfile::tempdir().unwrap();

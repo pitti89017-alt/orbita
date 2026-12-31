@@ -10,12 +10,17 @@ pub enum NonCambiata {
     /// Il Registro non si scrive: non si è toccato niente.
     Registro(Guasto),
     Sistema(io::Error),
+    /// Il sistema non ha risposto in tempo: può ancora farlo. La riga resta, così si può riaccendere.
+    NonSo,
 }
 
 /// Prima si scrive cosa si sta per fare, poi si fa. Se il sistema rifiuta, non resta scritto.
 pub fn cambia(registro: &mut Registro, etichetta: &str, nome: &str, accesa: bool, quando: i64, fai: impl FnOnce() -> io::Result<()>) -> Result<(), NonCambiata> {
     let numero = registro.annota_avvio(etichetta, nome, accesa, quando).map_err(NonCambiata::Registro)?;
     fai().map_err(|e| {
+        if e.kind() == io::ErrorKind::TimedOut {
+            return NonCambiata::NonSo;
+        }
         let _ = registro.dimentica_avvio(numero);
         NonCambiata::Sistema(e)
     })
@@ -80,6 +85,15 @@ mod prove {
         .unwrap();
         let c = r.cambi_avvio().unwrap().remove(0);
         assert_eq!((c.etichetta.as_str(), c.nome.as_str(), c.accesa, c.quando), ("com.ditta.x", "X", false, 5));
+    }
+
+    #[test]
+    fn un_cambio_di_cui_non_si_sa_l_esito_resta_nel_registro() {
+        let d = tempfile::tempdir().unwrap();
+        let mut r = Registro::apri(&d.path().join("registro.db")).unwrap();
+        let lento = || Err(io::ErrorKind::TimedOut.into());
+        assert!(matches!(cambia(&mut r, "com.ditta.x", "X", false, 1, lento), Err(NonCambiata::NonSo)));
+        assert_eq!(r.cambi_avvio().unwrap().len(), 1);
     }
 
     #[test]

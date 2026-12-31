@@ -42,6 +42,14 @@ Poi vale tutto quello che è scritto sopra: anteprima, conferma, Cestino, Regist
 
 **Su Windows** ogni app si toglie con il suo programma di rimozione. Il comando si vede prima di avviarlo, e i permessi li chiede Windows. Dopo, se è rimasta la sua cartella in `AppData\Local\Programs`, si può spostare nel Cestino. Le app preinstallate e quelle del Microsoft Store per ora non ci sono.
 
+### Quando non fa niente
+
+Se non riesce a scrivere il registro, o a guardare nel Cestino, non sposta niente. Non chiede mai i poteri di amministratore: su Windows, se serve, li chiede Windows per il programma di rimozione dell’app.
+
+I file sincronizzati con un cloud non li tocca, quando li riconosce: da quello che dice il sistema (iCloud, OneDrive e gli altri programmi che usano le sue funzioni), dal nome che la cartella ha di solito, o dai segni che lasciano dentro Dropbox, Google Drive, Nextcloud, ownCloud, Syncthing, Resilio e Synology Drive. Un programma che non lascia segni, in una cartella con un altro nome, non si può riconoscere: per questo prima di spostare un file o una cartella scelti a mano Orbita lo ricorda.
+
+Sul Mac un file in uso si riconosce se un programma dello stesso utente lo tiene aperto. Se lo ha letto e poi chiuso, macOS non lo dice.
+
 ## All’avvio
 
 Nella pagina **App**, accanto a «Installate», c’è **All’avvio**: quello che parte da solo.
@@ -53,16 +61,9 @@ Nella pagina **App**, accanto a «Installate», c’è **All’avvio**: quello c
 - Ogni cambio va nel Registro, con «Riaccendi».
 - Se lo stato non si riesce a leggere c’è scritto «Stato non noto», e l’interruttore non c’è. Non c’è neanche per le voci con un nome insolito, o che compaiono in più di una cartella.
 - L’elenco non è completo: alcune app si aggiungono in altri modi, e si vedono solo nelle Impostazioni di sistema.
+- «Accesa» e «Spenta» vengono da `launchctl` e dal file della voce. Quello che spegni nelle Impostazioni di sistema, in Elementi login, macOS lo segna altrove: qui può risultare ancora acceso.
 
-**Su Windows** ci sono le voci delle chiavi `Run` e delle cartelle di esecuzione automatica. Orbita le mostra e basta, senza dire se sono accese: per cambiarle c’è «Apri Avvio nelle Impostazioni». Le attività pianificate, i servizi e le app del Microsoft Store non ci sono.
-
-### Quando non fa niente
-
-Se non riesce a scrivere il registro, o a guardare nel Cestino, non sposta niente. Non chiede mai i poteri di amministratore: su Windows, se serve, li chiede Windows per il programma di rimozione dell’app.
-
-I file sincronizzati con un cloud non li tocca, quando li riconosce: da quello che dice il sistema (iCloud, OneDrive e gli altri programmi che usano le sue funzioni), dal nome che la cartella ha di solito, o dai segni che lasciano dentro Dropbox, Google Drive, Nextcloud, ownCloud, Syncthing, Resilio e Synology Drive. Un programma che non lascia segni, in una cartella con un altro nome, non si può riconoscere: per questo prima di spostare un file o una cartella scelti a mano Orbita lo ricorda.
-
-Sul Mac un file in uso si riconosce se un programma dello stesso utente lo tiene aperto. Se lo ha letto e poi chiuso, macOS non lo dice.
+**Su Windows** ci sono le voci delle chiavi `Run` e delle cartelle di esecuzione automatica. Orbita le mostra e basta, senza dire se sono accese (in elenco ci sono anche quelle che hai già spento): per cambiarle c’è «Apri Avvio nelle Impostazioni». Le attività pianificate, i servizi e le app del Microsoft Store non ci sono.
 
 ## Aggiornamenti
 
@@ -87,7 +88,7 @@ Per pubblicare una versione si alza il numero in `app/Cargo.toml`: quando arriva
 
 ## Cosa scrive sul computer
 
-Solo la sua cartella dati, leggibile dal solo utente. Dentro c'è `analisi.db`, con nomi, dimensioni e date dell'ultima analisi, una riga di storico per ogni analisi fatta e, per le ultime (una al giorno, al massimo 30), i nomi e i pesi delle cartelle di almeno 20 MB, `registro.db`, con quello che Orbita ha spostato, dov'era e dov'è adesso, e le voci all’avvio spente o riaccese, e `strumenti.db`, con quello che ha fatto togliere a Docker e Xcode. Non escono mai dal computer. Fuori da lì Orbita non modifica file: quando spegne una voce all’avvio è macOS a segnarlo nel suo elenco. Un file vuoto, `aggiornamenti-spenti`, ricorda se non si vogliono gli aggiornamenti; `aggiornamento-tentato` c'è solo finché una versione nuova non è installata, con il numero di tentativi. `aperta`, vuoto, serve a sapere se ci sono due Orbita aperte.
+Solo la sua cartella dati, leggibile dal solo utente. Dentro c'è `analisi.db`, con nomi, dimensioni e date dell'ultima analisi, una riga di storico per ogni analisi fatta e, per le ultime (una al giorno, al massimo 30), i nomi e i pesi delle cartelle di almeno 20 MB, `registro.db`, con quello che Orbita ha spostato, dov'era e dov'è adesso, e le voci all’avvio spente o riaccese, e `strumenti.db`, con quello che ha fatto togliere a Docker e Xcode. Non escono mai dal computer. Per spegnere una voce all’avvio non modifica nessun file: è macOS a segnarlo nel suo elenco. Un file vuoto, `aggiornamenti-spenti`, ricorda se non si vogliono gli aggiornamenti; `aggiornamento-tentato` c'è solo finché una versione nuova non è installata, con il numero di tentativi. `aperta`, vuoto, serve a sapere se ci sono due Orbita aperte.
 
 | Sistema | Cartella |
 |---|---|

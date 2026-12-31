@@ -244,12 +244,12 @@ test('nel registro quello che non passa dal Cestino sta in ordine di tempo, e no
 test('le voci spente all’avvio stanno nel Registro, con «Riaccendi» solo sull’ultimo cambio', () => {
   const cambio = (c: Partial<CambioAvvio>): CambioAvvio => ({ numero: 1, quando: 100, nome: 'Mia', etichetta: 'com.ditta.mia', accesa: false, riaccendibile: true, ...c });
   const spenta = testo(registro([], { avvio: [cambio({})] }));
-  expect(spenta).toContain('Mia Spenta all’avvio');
+  expect(spenta).toContain('Mia Spenta all’avvio: com.ditta.mia');
   expect(spenta).toContain('com.ditta.mia');
   expect(spenta).toContain('Riaccendi');
   expect(spenta).not.toContain('Ancora niente');
   const riaccesa = testo(registro([], { avvio: [cambio({ accesa: true, riaccendibile: false })] }));
-  expect(riaccesa).toContain('Mia Riaccesa all’avvio');
+  expect(riaccesa).toContain('Mia Riaccesa all’avvio: com.ditta.mia');
   expect(riaccesa).not.toContain('Riaccendi ');
   expect(riaccesa.endsWith('Riaccendi')).toBe(false);
   // In modalità prova il tasto è fermo, e si dice perché.

@@ -153,9 +153,9 @@ impl Cestinaio {
         self.con(|r| match avvio::cambia(r, etichetta, nome, accesa, quando, || fai(etichetta, accesa)) {
             Ok(()) => Ok(Ok(())),
             Err(NonCambiata::Registro(g)) => Err(g),
-            Err(NonCambiata::Sistema(e)) => Ok(Err(e)),
+            Err(NonCambiata::Sistema(e)) => Ok(Err(format!("Il sistema non l’ha fatto, e non è cambiato niente: {e}"))),
+            Err(NonCambiata::NonSo) => Ok(Err("Il sistema ci sta mettendo troppo: non so se è riuscito. La riga è nel Registro, e l’elenco dice com’è adesso.".to_string())),
         })?
-        .map_err(|e| format!("Il sistema non l’ha fatto, e non è cambiato niente: {e}"))
     }
 
     pub fn cambi_avvio(&self) -> Result<Vec<CambioVisto>, String> {

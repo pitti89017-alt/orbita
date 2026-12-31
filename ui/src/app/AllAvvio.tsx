@@ -36,13 +36,15 @@ export function AllAvvio({ avvio: { letto, errore, rileggi }, prova, parti, camb
     setInCorso(true);
     try {
       setDetto(await cambiaVoce(v, letto.elenco, accesa, prova.accesa));
-      if (!prova.accesa) cambiato?.();
     } catch (e) {
       setDetto('');
       setGuasto(String(e));
     }
-    // Si mostra com'è adesso, non com'era quando si è premuto.
-    if (!prova.accesa) await rileggi();
+    // Si mostra com'è adesso, non com'era quando si è premuto. E il Registro può avere una riga in più.
+    if (!prova.accesa) {
+      cambiato?.();
+      await rileggi();
+    }
     occupato.current = false;
     setInCorso(false);
   };
@@ -56,9 +58,10 @@ export function AllAvvio({ avvio: { letto, errore, rileggi }, prova, parti, camb
       <p role="status" className={detto ? 'mx-6 mb-2' : 'sr-only'}>{detto}</p>
       {guasto && <p role="alert" className="mx-6 mb-2 text-attento">{guasto}</p>}
       {letto.voci.length ? (
-        <ul className="righe flex-1" tabIndex={-1}>
+        // Senza interruttori dentro, l'elenco si scorre da tastiera solo se può avere il fuoco.
+        <ul className="righe flex-1" tabIndex={letto.voci.some(v => v.spegnibile) ? -1 : 0} aria-label="Voci all’avvio">
           {letto.voci.map(v => (
-            <li key={v.id} className="mx-6 flex items-center gap-3 border-b border-riga last:border-b-0">
+            <li key={`${v.da} ${v.etichetta} ${v.dove}`} className="mx-6 flex items-center gap-3 border-b border-riga last:border-b-0">
               <span className="grid min-h-[56px] min-w-0 flex-1 content-center py-1.5 leading-[1.36]" title={v.dove ? nomeVisibile(v.dove) : undefined}>
                 <bdi className="truncate">{nomeVisibile(v.nome)}</bdi>
                 <span className="text-[13px] text-tenue [overflow-wrap:anywhere]">
@@ -84,7 +87,7 @@ export function AllAvvio({ avvio: { letto, errore, rileggi }, prova, parti, camb
         <Vuota titolo="Nessuna voce" testo={mac ? 'Nelle cartelle di avvio non c’è niente di altri. Qualche app può comunque aprirsi da sola: si vede in Elementi login.' : 'Nelle chiavi e nelle cartelle di avvio non c’è niente.'} />
       )}
       <div className="azioni">
-        <p className="flex-1 basis-[240px] text-tenue">{mac ? 'Non ci sono tutte: alcune app si aggiungono in altri modi, e le trovi in Elementi login. Spegnere vale dal prossimo accesso.' : 'Non ci sono tutte, e da qui non si spengono: per quello ci sono le Impostazioni.'}</p>
+        <p className="flex-1 basis-[240px] text-tenue">{mac ? 'Mancano quelle aggiunte in altri modi, e quello che spegni in Elementi login qui può risultare acceso. Spegnere vale dal prossimo accesso.' : 'Non ci sono tutte, e alcune possono essere già spente: si vede e si cambia nelle Impostazioni.'}</p>
         {mac && <Interruttore prova={prova} />}
         <button type="button" className="bottone" onClick={apri}>{mac ? 'Apri Elementi login' : 'Apri Avvio nelle Impostazioni'}</button>
       </div>

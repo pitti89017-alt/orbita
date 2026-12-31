@@ -1,6 +1,10 @@
 //! Quello che su un Mac parte da solo: le voci in `LaunchAgents` e `LaunchDaemons`. Gli «Elementi login» li ha il sistema.
 
 use orbita_platform::{Origine, VoceAvvio};
+#[cfg(unix)]
+use orbita_platform::comando::{Guasto, Uscita};
+#[cfg(unix)]
+use std::io;
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -29,7 +33,8 @@ pub fn posti(personale: &Path) -> [(PathBuf, Origine); 3] {
 
 /// La prima app che si incontra lungo il percorso del programma.
 pub fn app_del_programma(programma: &Path) -> Option<String> {
-    if !programma.is_absolute() {
+    // La radice e non «assoluto»: sono percorsi del Mac, e le prove girano anche su Windows, dove senza la lettera non lo sarebbero.
+    if !programma.has_root() {
         return None;
     }
     programma.components().map(|c| Path::new(c.as_os_str())).find(|c| c.extension().is_some_and(|e| e.eq_ignore_ascii_case("app")))?.file_stem().map(|n| n.to_string_lossy().into_owned())
@@ -113,6 +118,18 @@ pub fn elenca(posti: &[(PathBuf, Origine)], leggi: &dyn Fn(&Path) -> Option<Info
     elenco
 }
 
+/// Com'è andato il comando. `TimedOut` vuol dire che non si sa: `launchctl` lento non viene fermato, e può ancora farlo.
+#[cfg(unix)]
+fn esito(risposta: Result<Uscita, Guasto>) -> io::Result<()> {
+    match risposta {
+        Ok(u) if u.codice == 0 => Ok(()),
+        Ok(u) => Err(io::Error::other(String::from_utf8_lossy(&u.errori).trim().to_string())),
+        Err(Guasto::Lento) => Err(io::ErrorKind::TimedOut.into()),
+        Err(Guasto::Altro(e)) => Err(e),
+        Err(Guasto::NonCe) => Err(io::ErrorKind::NotFound.into()),
+    }
+}
+
 #[cfg(target_os = "macos")]
 pub use di_macos::{apri_elementi_login, cambia, voci};
 
@@ -150,12 +167,7 @@ mod di_macos {
     pub fn cambia(etichetta: &str, accesa: bool) -> io::Result<()> {
         let parole = parole(etichetta, utente(), accesa).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "questa voce non si cambia da qui"))?;
         let parole: Vec<&str> = parole.iter().map(String::as_str).collect();
-        match comando::ordina(Path::new(LAUNCHCTL), &parole, PAZIENZA) {
-            Ok(u) if u.codice == 0 => Ok(()),
-            Ok(u) => Err(io::Error::other(String::from_utf8_lossy(&u.errori).trim().to_string())),
-            Err(comando::Guasto::Altro(e)) => Err(e),
-            Err(e) => Err(io::Error::other(format!("launchctl non ha risposto: {e:?}"))),
-        }
+        super::esito(comando::ordina(Path::new(LAUNCHCTL), &parole, PAZIENZA))
     }
 
     #[link(name = "ServiceManagement", kind = "framework")]
@@ -307,6 +319,18 @@ mod prove {
         }
         assert!(!VoceAvvio { spegnibile: false, ..voce("com.ditta.x", Origine::Tua) }.si_cambia());
         assert!(voce("com.ditta.x", Origine::Tua).si_cambia());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn un_launchctl_lento_non_e_un_rifiuto() {
+        use orbita_platform::comando::{Guasto, Uscita};
+        let tipo = |r| esito(r).unwrap_err().kind();
+        assert_eq!(tipo(Err(Guasto::Lento)), std::io::ErrorKind::TimedOut);
+        let rifiuto = Uscita { codice: 1, testo: Vec::new(), errori: b"Operation not permitted\n".to_vec() };
+        let errore = esito(Ok(rifiuto)).unwrap_err();
+        assert_eq!((errore.kind(), errore.to_string().as_str()), (std::io::ErrorKind::Other, "Operation not permitted"));
+        assert!(esito(Ok(Uscita { codice: 0, testo: Vec::new(), errori: Vec::new() })).is_ok());
     }
 
     #[test]

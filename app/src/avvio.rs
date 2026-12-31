@@ -171,4 +171,14 @@ mod prove {
         assert!(errore.contains("negato"), "{errore}");
         assert_eq!(p.registro.cambi_avvio().unwrap().len(), 0);
     }
+
+    #[test]
+    fn se_il_sistema_non_risponde_in_tempo_non_si_dice_che_non_e_cambiato_niente() {
+        let p = Prova::nuova();
+        let e = p.avvio.elenco(voci()).elenco;
+        let lento = |_: &str, _: bool| Err(io::ErrorKind::TimedOut.into());
+        let errore = p.avvio.cambia(e, 0, false, &voci, &p.registro, &lento, 100).unwrap_err();
+        assert!(errore.contains("non so se è riuscito") && !errore.contains("non è cambiato niente"), "{errore}");
+        assert_eq!(p.registro.cambi_avvio().unwrap().len(), 1);
+    }
 }

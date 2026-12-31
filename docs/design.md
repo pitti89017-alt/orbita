@@ -47,5 +47,6 @@ Stessa forma di Pulizia e File grandi: elenco, scheda a fianco, in fondo quanto 
 - Un elenco solo, senza scheda: di ogni voce bastano il nome, di chi è e se è accesa.
 - L’interruttore c’è solo dove funziona. Dove non si può cambiare c’è lo stato in parole; su Windows, dove lo stato non si sa, non c’è niente.
 - Nessuna domanda prima di spegnere: si annulla con lo stesso interruttore. Dopo, una frase dice cosa è successo e da quando vale.
-- In fondo c’è scritto che l’elenco non è completo, con il tasto che porta alle Impostazioni.
+- In fondo c’è scritto quello che l’elenco non sa (sul Mac le voci aggiunte in altri modi e gli interruttori di Elementi login, su Windows se una voce è accesa), con il tasto che porta alle Impostazioni.
+- La frase dopo un cambio parla della voce, non dell’app: la stessa app può averne altre.
 - In modalità prova l’interruttore dice cosa farebbe, e non cambia niente.

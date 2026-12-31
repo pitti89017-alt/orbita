@@ -36,8 +36,10 @@ export function sottotitolo(voci: motore.VoceAvvio[], sistema: string) {
 
 /** Spegne o riaccende, e torna la frase da mostrare. In modalità prova non chiede niente al motore. */
 export async function cambiaVoce(v: motore.VoceAvvio, elenco: number, accesa: boolean, prova: boolean, cambia = motore.avvioCambia) {
-  const nome = `«${nomeVisibile(v.nome)}»`;
-  if (prova) return `Modalità prova: non ho cambiato niente. ${accesa ? 'Riaccenderei' : 'Spegnerei'} ${nome} dal prossimo accesso.`;
+  // Si parla della voce, non dell'app: la stessa app può averne altre.
+  const voce = `la voce «${chiE(v)}»`;
+  const La = `La${voce.slice(2)}`;
+  if (prova) return `Modalità prova: non ho cambiato niente. ${accesa ? 'Riaccenderei' : 'Spegnerei'} ${voce}, dal prossimo accesso.`;
   await cambia(elenco, v.id, accesa);
-  return accesa ? `${nome} partirà di nuovo da sola, dal prossimo accesso.` : `${nome} non partirà più da sola, dal prossimo accesso. Quello che è aperto adesso resta aperto.`;
+  return accesa ? `${La} è riaccesa, dal prossimo accesso. Se è spenta in Elementi login, resta spenta.` : `${La} è spenta, dal prossimo accesso. Quello che è aperto adesso resta aperto.`;
 }
