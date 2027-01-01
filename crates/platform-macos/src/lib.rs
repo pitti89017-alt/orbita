@@ -16,6 +16,8 @@ mod disco;
 #[cfg(target_os = "macos")]
 mod identita;
 #[cfg(target_os = "macos")]
+mod origine;
+#[cfg(target_os = "macos")]
 mod in_uso;
 pub mod installate;
 pub mod simulatori;
@@ -34,6 +36,8 @@ pub use dettagli::{cartelle_delle_app, dettagli};
 pub use disco::disco_di_sistema;
 #[cfg(target_os = "macos")]
 pub use identita::{aggiunto, guarda, sincronizzato, temporanei};
+#[cfg(target_os = "macos")]
+pub use origine::sito;
 #[cfg(target_os = "macos")]
 pub use in_uso::in_uso;
 #[cfg(target_os = "macos")]

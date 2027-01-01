@@ -47,6 +47,8 @@ pub fn categoria(nome: &str) -> Categoria {
 pub struct Scaricato {
     pub via: PathBuf,
     pub categoria: Categoria,
+    /// Il sito da cui viene, quando il sistema lo sa.
+    pub sito: Option<String>,
     /// Spazio occupato sul disco.
     pub peso: u64,
     /// Qualcosa non si è potuto leggere: pesa almeno così.
@@ -118,13 +120,28 @@ pub fn elenco(cartella: &Path, posti: &Posti, lettore: &dyn Lettore, controllo: 
                 Err(e) => Some(Divieto::NonSiLegge(e.kind())),
             })
         };
-        voci.push(Scaricato { via, categoria, peso, parziale, arrivato, fermo });
+        // Di un file rimasto nel cloud non si apre niente, nemmeno il segno di dove viene.
+        let sito = if v.solo_cloud { None } else { sito(&via) };
+        voci.push(Scaricato { via, categoria, sito, peso, parziale, arrivato, fermo });
     }
     if !controllo.si_continua() {
         return Ok(None);
     }
     voci.sort_by(|a, b| (Reverse(a.peso), &a.via).cmp(&(Reverse(b.peso), &b.via)));
     Ok(Some(Elenco { voci, incompleto }))
+}
+
+/// Il sito da cui è stato scaricato.
+fn sito(via: &Path) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    return orbita_platform_macos::sito(via);
+    #[cfg(windows)]
+    return orbita_platform_windows::sito(via);
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        let _ = via;
+        None
+    }
 }
 
 /// Quando è comparso lì: un file può portare una data più vecchia, quella che aveva da un'altra parte.
