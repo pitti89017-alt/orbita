@@ -2,7 +2,7 @@
 
 App per capire cosa occupa spazio sul computer e fare pulizia senza rischi. Mac con Apple Silicon e Windows 10 e 11. Il nome è provvisorio.
 
-Ora siamo alla **tappa 4**, fatta prima della 3 (Download e doppioni): la 0.7.0 ha portato le app, la 0.8.0 quello che parte all’avvio. Orbita legge il disco, mostra dove va lo spazio e dice cosa si potrebbe togliere: chi l'ha creato, quanto pesa, cosa succede se lo togli e un consiglio con il motivo. A scegliere resta chi usa il computer.
+Ora siamo alla **tappa 3**, Download e doppioni, dopo la 4 (la 0.7.0 ha portato le app, la 0.8.0 quello che parte all’avvio): la 0.9.0 porta la pagina **Download**, i doppioni arrivano dopo. Orbita legge il disco, mostra dove va lo spazio e dice cosa si potrebbe togliere: chi l'ha creato, quanto pesa, cosa succede se lo togli e un consiglio con il motivo. A scegliere resta chi usa il computer.
 
 Dalla seconda analisi in poi, nella pagina **Disco**, «Cosa è cambiato» dice quali cartelle sono cresciute o calate di almeno 200 MB dall’analisi di almeno un giorno prima (se non c’è ancora, dalla più vecchia) e come è andato lo spazio libero.
 
@@ -26,6 +26,14 @@ Le immagini e la cache di **Docker**, i simulatori e i sistemi simulati di **Xco
 - Lo spazio che dice di aver liberato è misurato. Sul Mac Docker lo restituisce dopo qualche minuto.
 
 Cosa si può e cosa no, con le fonti, è in [docs/piani/2026-12-30-strumenti-dei-sistemi.md](docs/piani/2026-12-30-strumenti-dei-sistemi.md).
+
+## I download
+
+Nella pagina **Download** c’è quello che sta al primo livello della cartella Download, dal più pesante, con tipo, data di arrivo e, quando il sistema lo sa, il sito da cui viene (del sito e basta: non l’indirizzo intero). Si filtra per tipo e per «più vecchi di 30 giorni». Se un installer ha il nome di un’app che hai già, c’è scritto; è un indizio dal nome, non una certezza.
+
+Orbita non spunta niente da sola: sono file tuoi. Quello che scegli passa dagli stessi passaggi di sopra (anteprima, conferma, Cestino, Registro). Le cartelle sincronizzate e i file solo nel cloud si vedono ma non si spuntano, e non vengono scaricati. Orbita non dice se un file è mai stato aperto: non lo può sapere con certezza.
+
+Non c’è ancora il riordino in sottocartelle.
 
 ## Le app
 

@@ -54,39 +54,39 @@
 
 **File:** `crates/core/src/download.rs`, `crates/platform-windows/src/identita.rs` (la cartella). File e cartelle del primo livello: nome, tipo dall’estensione (installer, archivi, documenti, immagini, video, audio, altro), peso occupato (di una cartella, tutto quello che ha dentro), data.
 
-- [ ] Test `elenca_file_e_cartelle_del_primo_livello`, su una cartella finta.
-- [ ] Test `il_tipo_si_capisce_dall_estensione`.
-- [ ] Test `i_collegamenti_non_si_seguono`.
+- [x] Test `elenca_file_e_cartelle_del_primo_livello`, su una cartella finta.
+- [x] Test `il_tipo_si_capisce_dall_estensione`.
+- [x] Test `i_collegamenti_non_si_seguono`.
 
 ### Lavoro 2. Da dove viene
 
 **File:** `crates/platform-macos/src/origine.rs`, `crates/platform-windows/src/origine.rs`. `pub fn sito(via: &Path) -> Option<String>`. Mac: l’attributo `com.apple.metadata:kMDItemWhereFroms`, con le funzioni di sistema. Windows: `file:Zone.Identifier`, riga `HostUrl`.
 
-- [ ] Test `di_un_indirizzo_si_mostra_solo_il_sito` (senza utente, percorso o parametri).
-- [ ] Test `un_origine_che_non_si_capisce_non_si_mostra`.
-- [ ] Sui Mac e Windows di GitHub: scrivere l’attributo su un file di prova e rileggerlo.
+- [x] Test `di_un_indirizzo_si_mostra_solo_il_sito` (senza utente, percorso o parametri).
+- [x] Test `un_origine_che_non_si_capisce_non_si_mostra`.
+- [x] Sui Mac e Windows di GitHub: scrivere l’attributo su un file di prova e rileggerlo.
 
 ### Lavoro 3. Installer di un’app che hai già
 
 **File:** `crates/core/src/download.rs`. Si confronta il nome del file (`.dmg`, `.pkg`, `.exe`, `.msi`) con le app installate. È **un indizio** («sembra l’installer di Slack, che hai»): non spunta niente.
 
-- [ ] Test `riconosce_l_installer_dal_nome`.
-- [ ] Test `un_nome_generico_non_indovina` (`setup.exe`, `installer.dmg`).
+- [x] Test `riconosce_l_installer_dal_nome`.
+- [x] Test `un_nome_generico_non_indovina` (`setup.exe`, `installer.dmg`).
 
 ### Lavoro 4. Togliere
 
 Si riusano anteprima, conferma, Cestino e Registro di «Elimina dal disco». **File:** `crates/core/src/pulizia/piano.rs`, `app/src/download.rs`. Come per le app, la finestra manda il numero dell’elenco e della riga, mai percorsi: così valgono anche i file piccoli, che l’analisi del disco somma insieme.
 
-- [ ] Test `da_download_si_toglie_solo_quello_che_era_in_elenco`.
-- [ ] Test `quello_che_e_cambiato_dall_elenco_si_salta`.
+- [x] Test `da_download_si_toglie_solo_quello_che_era_in_elenco`.
+- [x] Test `quello_che_e_cambiato_dall_elenco_si_salta`.
 
 ### Lavoro 5. La pagina Download
 
 **File:** `ui/src/download/`, `ui/src/App.tsx`, `ui/src/motore.ts`. Elenco dal più pesante, con filtri per tipo e «più vecchi di 30 giorni», spunte, «Anteprima».
 
-- [ ] Test dell’elenco, dei filtri, della pagina vuota e di un errore.
-- [ ] Con 50.000 voci finte: scorre senza blocchi.
-- [ ] Schermate chiare e scure a 720×560 e 1120×760.
+- [x] Test dell’elenco, dei filtri, della pagina vuota e di un errore.
+- [x] Con 50.000 voci finte: scorre senza blocchi.
+- [x] Schermate chiare e scure a 720×560 e 1120×760.
 
 ### Lavoro 6. Consegna 0.9.0
 
