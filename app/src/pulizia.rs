@@ -88,6 +88,9 @@ pub struct VoceAnteprima {
     /// Quello che resta occupato lo stesso.
     pub trattenuti: u64,
     pub salto: Option<Perche>,
+    /// Un doppione di cui resta solo una copia in una cartella uguale su più computer.
+    #[serde(rename = "soloSincronizzata", skip_serializing_if = "std::ops::Not::not")]
+    pub solo_sincronizzata: bool,
 }
 
 /// Perché una voce resta dov'è: il nome breve del motore, e l'app da chiudere se è per quello. Il testo lo sceglie la finestra.
@@ -122,7 +125,8 @@ pub fn elenco(v: &Vista, installata: &dyn Fn(&str) -> Option<bool>) -> Pulizia {
 
 impl From<&VocePiano> for VoceAnteprima {
     fn from(v: &VocePiano) -> VoceAnteprima {
-        VoceAnteprima { id: v.nodo.0, peso: v.peso, libera: v.libera, trattenuti: v.trattenuti, salto: v.salto.as_ref().map(Perche::from) }
+        let solo_sincronizzata = v.salto.is_none() && v.resta.as_ref().is_some_and(|r| r.sincronizzata);
+        VoceAnteprima { id: v.nodo.0, peso: v.peso, libera: v.libera, trattenuti: v.trattenuti, salto: v.salto.as_ref().map(Perche::from), solo_sincronizzata }
     }
 }
 

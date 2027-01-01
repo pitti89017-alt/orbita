@@ -393,7 +393,7 @@ fn quello_che_e_protetto_resta_identico_anche_con_regole_sbagliate() {
             // Un piano che sembra buono in tutto: l'identità è quella vera. La radice del disco su Mac non la dice.
             let id = if via.parent().is_some() { chi_c_e(via).unwrap().unwrap() } else { IdFile { volume: 0, file: 0 } };
             let identita = Identita { id, tipo: if m.is_dir() { Tipo::Cartella } else { Tipo::File }, logica: if m.is_dir() { 0 } else { m.len() }, modificata };
-            VocePiano { nodo: IdNodo(0), via: via.clone(), regola, identita: Some(identita), peso: 1, libera: 1, trattenuti: 0, salto: None }
+            VocePiano { nodo: IdNodo(0), via: via.clone(), regola, identita: Some(identita), peso: 1, libera: 1, trattenuti: 0, salto: None, resta: None }
         });
         let piano = Piano { numero: 1, quando: 0, voci: voci.collect(), app: None };
         let intoccabili = pericolosi();

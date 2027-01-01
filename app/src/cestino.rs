@@ -123,7 +123,7 @@ impl Cestinaio {
                     Esito::Saltato(s) => Some(s.into()),
                     Esito::NonSo => Some(Perche { perche: "non-so".into(), app: None }),
                 };
-                VoceAnteprima { id: v.nodo.0, peso: v.peso, libera: v.libera, trattenuti: v.trattenuti, salto }
+                VoceAnteprima { id: v.nodo.0, peso: v.peso, libera: v.libera, trattenuti: v.trattenuti, salto, solo_sincronizzata: false }
             });
             Ok(Some(Fatte { operazione: fatto.operazione, voci: voci.collect() }))
         })?

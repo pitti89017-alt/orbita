@@ -2,11 +2,11 @@
 
 mod comune;
 
-use comune::{Banco, MB, vista};
+use comune::{Banco, MB, adesso, ora, prova::Prova, vista};
 use orbita_core::{
     Controllo,
-    doppioni::{Avanzamento, Candidato, DelSistema, Fonte, Gruppo, candidati, confronta, confronta_con},
-    pulizia::Sistema,
+    doppioni::{Avanzamento, Candidato, Copia, DelSistema, Fonte, Gruppo, Niente, anteprima, candidati, confronta, confronta_con},
+    pulizia::{Esito, Identita, Piano, Salto, Sistema, rimetti},
 };
 use orbita_platform::Guardata;
 use std::{
@@ -311,4 +311,162 @@ fn due_cloni_apfs_si_riconoscono() {
     assert!(condivide("a.bin").is_some());
     assert_eq!(condivide("a.bin"), condivide("clone.bin"));
     assert_ne!(condivide("a.bin"), condivide("copia.bin"));
+}
+
+/// Un computer di prova con le copie già trovate, il suo Cestino e il suo registro.
+fn trovate(file: &[(&str, u64)]) -> (Prova, Vec<Gruppo>) {
+    let b = Banco::nuovo(Sistema::Macos);
+    for (p, byte) in file {
+        b.file(p, *byte);
+    }
+    let gruppi = uguali(&b);
+    (Prova::nuova(b), gruppi)
+}
+
+/// I numeri delle copie con questi percorsi, come li manderebbe la finestra: in fila, un gruppo dopo l'altro.
+fn numeri(g: &[Gruppo], quali: &[&str]) -> Vec<usize> {
+    let tutte: Vec<&Copia> = g.iter().flat_map(|g| &g.copie).collect();
+    quali.iter().map(|q| tutte.iter().position(|c| c.via.ends_with(q)).unwrap_or_else(|| panic!("{q} non è tra le copie"))).collect()
+}
+
+fn piano(p: &Prova, g: &[Gruppo], quali: &[&str]) -> Piano {
+    anteprima(g, &numeri(g, quali), &p.s.protetti, &ora(&[]), &Controllo::default()).unwrap()
+}
+
+fn esiti(r: &orbita_core::pulizia::Riepilogo) -> Vec<Esito> {
+    r.voci.iter().map(|v| v.esito.clone()).collect()
+}
+
+const SALTATA: Esito = Esito::Saltato(Salto::CopiaCambiata);
+
+const TRE: [(&str, u64); 3] = [("Downloads/a.bin", MB), ("Documents/b.bin", MB), ("Desktop/c.bin", MB)];
+
+#[test]
+fn se_si_scelgono_tutte_le_copie_non_si_prepara_niente() {
+    let (p, g) = trovate(&[("Downloads/a.bin", MB), ("Documents/b.bin", MB), ("Downloads/film.mov", 2 * MB), ("Documents/film.mov", 2 * MB)]);
+    for quali in [vec!["Downloads/a.bin", "Documents/b.bin"], vec!["Downloads/film.mov", "Downloads/a.bin", "Documents/b.bin"]] {
+        let esito = anteprima(&g, &numeri(&g, &quali), &p.s.protetti, &ora(&[]), &Controllo::default());
+        assert_eq!(esito.unwrap_err(), Niente::TutteLeCopie, "{quali:?}");
+    }
+    assert_eq!(anteprima(&g, &[99], &p.s.protetti, &ora(&[]), &Controllo::default()).unwrap_err(), Niente::NumeroInventato);
+}
+
+#[test]
+fn spostata_una_copia_si_puo_rimettere_a_posto() {
+    let (mut p, g) = trovate(&TRE);
+    let (tolta, prima) = (p.s.b.via("Downloads/a.bin"), fs::read(p.s.b.via("Downloads/a.bin")).unwrap());
+    let scelta = piano(&p, &g, &["Downloads/a.bin"]);
+    let r = p.esegui(scelta);
+    assert_eq!(esiti(&r), [Esito::NelCestino]);
+    assert!(!tolta.exists() && p.s.b.via("Documents/b.bin").exists() && p.s.b.via("Desktop/c.bin").exists());
+    rimetti(r.operazione.unwrap(), &p.cestino, &mut p.registro, &Controllo::default(), adesso(), &|_| ()).unwrap();
+    assert_eq!(fs::read(&tolta).unwrap(), prima);
+}
+
+#[test]
+fn se_la_copia_che_resta_sparisce_non_si_sposta_niente() {
+    let (mut p, g) = trovate(&TRE);
+    let scelta = piano(&p, &g, &["Downloads/a.bin", "Documents/b.bin"]);
+    fs::remove_file(p.s.b.via("Desktop/c.bin")).unwrap();
+    let r = p.esegui(scelta);
+    assert_eq!(esiti(&r), [SALTATA, SALTATA]);
+    assert!(p.s.b.via("Downloads/a.bin").exists() && p.s.b.via("Documents/b.bin").exists() && p.cestino.dentro().is_empty());
+}
+
+#[test]
+fn se_la_copia_che_resta_e_gia_sparita_l_anteprima_lo_dice() {
+    let (p, g) = trovate(&TRE);
+    fs::remove_file(p.s.b.via("Desktop/c.bin")).unwrap();
+    let scelta = piano(&p, &g, &["Downloads/a.bin", "Documents/b.bin"]);
+    assert_eq!(scelta.voci.iter().map(|v| v.salto.clone()).collect::<Vec<_>>(), [Some(Salto::CopiaCambiata), Some(Salto::CopiaCambiata)]);
+}
+
+/// Cambia un byte e rimette la data di prima: dalla grandezza e dalla data non si capisce.
+fn cambia_di_nascosto(via: &Path) {
+    let prima = fs::metadata(via).unwrap().modified().unwrap();
+    cambia_un_byte(via, 100);
+    fs::File::options().write(true).open(via).unwrap().set_modified(prima).unwrap();
+}
+
+#[test]
+fn se_la_copia_che_resta_cambia_con_lo_stesso_peso_non_si_sposta_niente() {
+    let (mut p, g) = trovate(&[("Downloads/a.bin", MB), ("Documents/b.bin", MB)]);
+    let scelta = piano(&p, &g, &["Downloads/a.bin"]);
+    cambia_di_nascosto(&p.s.b.via("Documents/b.bin"));
+    let r = p.esegui(scelta);
+    assert_eq!(esiti(&r), [SALTATA]);
+    assert!(p.s.b.via("Downloads/a.bin").exists() && p.cestino.dentro().is_empty());
+}
+
+#[test]
+fn se_il_file_da_togliere_e_cambiato_si_salta() {
+    let (mut p, g) = trovate(&TRE);
+    let scelta = piano(&p, &g, &["Downloads/a.bin", "Documents/b.bin"]);
+    // Uno cresce, l'altro cambia senza che si veda da fuori.
+    p.s.b.file("Downloads/a.bin", MB + 1);
+    cambia_di_nascosto(&p.s.b.via("Documents/b.bin"));
+    let r = p.esegui(scelta);
+    let di = |nome: &str| r.voci.iter().find(|v| v.via.ends_with(nome)).unwrap().esito.clone();
+    assert_eq!((di("Downloads/a.bin"), di("Documents/b.bin")), (Esito::Saltato(Salto::Cambiato), SALTATA));
+    assert!(p.cestino.dentro().is_empty());
+}
+
+/// Le due copie scritte a mano, come se il confronto si fosse sbagliato: il motore deve reggere lo stesso.
+fn a_mano(vie: [PathBuf; 2]) -> Vec<Gruppo> {
+    let copie = vie.map(|via| {
+        let v = DelSistema.guarda(&via).unwrap().or_else(|| DelSistema.guarda(&fs::canonicalize(&via).unwrap()).unwrap()).unwrap().voce;
+        Copia { identita: Identita { id: v.id.unwrap(), tipo: v.tipo, logica: v.logica, modificata: v.modificata }, via, sincronizzato: false, clone: None }
+    });
+    vec![Gruppo { peso: MB, copie: copie.into() }]
+}
+
+#[test]
+fn la_stessa_cartella_vista_da_due_strade_non_fa_due_copie() {
+    let b = Banco::nuovo(Sistema::Macos);
+    let vero = b.file("Downloads/a.bin", MB);
+    fs::create_dir_all(b.via("Documents")).unwrap();
+    fs::hard_link(&vero, b.via("Documents/altro nome.bin")).unwrap();
+    #[cfg_attr(not(unix), allow(unused_mut))]
+    let mut strade = vec![b.via("Documents/altro nome.bin")];
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(b.via("Downloads"), b.via("Documents/scorciatoia")).unwrap();
+        strade.push(b.via("Documents/scorciatoia/a.bin"));
+    }
+    let mut p = Prova::nuova(b);
+    for strada in strade {
+        let g = a_mano([vero.clone(), strada]);
+        for scelta in [0, 1] {
+            let piano = anteprima(&g, &[scelta], &p.s.protetti, &ora(&[]), &Controllo::default()).unwrap();
+            assert!(piano.voci[0].salto.is_some(), "{scelta}: {:?}", g[0].copie[1].via);
+            p.esegui(piano);
+            assert!(vero.exists() && p.cestino.dentro().is_empty());
+        }
+    }
+}
+
+#[test]
+fn se_resta_solo_una_copia_nel_cloud_l_anteprima_lo_dice() {
+    let (p, g) = trovate(&[("Downloads/a.bin", MB), ("Documents/OneDrive/b.bin", MB), ("Desktop/c.bin", MB)]);
+    let resta = |quali: &[&str]| {
+        let v = piano(&p, &g, quali).voci.remove(0);
+        let r = v.resta.unwrap();
+        (r.via.file_name().unwrap().to_string_lossy().into_owned(), r.sincronizzata)
+    };
+    assert_eq!(resta(&["Downloads/a.bin", "Desktop/c.bin"]), ("b.bin".into(), true));
+    // Con una copia anche su questo computer è quella che fa da garante.
+    assert_eq!(resta(&["Downloads/a.bin"]), ("c.bin".into(), false));
+    // E quella nel cloud non si toglie da qui.
+    assert!(piano(&p, &g, &["Documents/OneDrive/b.bin"]).voci[0].salto.is_some());
+}
+
+#[test]
+fn se_la_copia_che_resta_sparisce_proprio_mentre_si_sposta_l_altra_torna_a_posto() {
+    let (mut p, g) = trovate(&[("Downloads/a.bin", MB), ("Documents/b.bin", MB)]);
+    let scelta = piano(&p, &g, &["Downloads/a.bin"]);
+    let garante = p.s.b.via("Documents/b.bin");
+    p.cestino.prima = Box::new(move |_| fs::remove_file(&garante).unwrap());
+    let r = p.esegui(scelta);
+    assert_eq!(esiti(&r), [SALTATA]);
+    assert!(p.s.b.via("Downloads/a.bin").exists() && p.cestino.dentro().is_empty());
 }

@@ -7,6 +7,7 @@ mod analisi;
 mod archivio;
 mod avvio;
 mod cestino;
+mod doppioni;
 mod download;
 mod consumi;
 mod installate;
@@ -17,6 +18,7 @@ use aggiornamenti::{Aggiornatore, Visto};
 use analisi::{Analista, AnalisiVista, Avanzamento, Cambiamenti, Situazione, con_avanzamento};
 use cestino::{Cestinaio, Fatte, RegistroVisto, Tornate};
 use consumi::Consumi;
+use doppioni::{ElencoDoppioni, Letti, Trovati};
 use download::{ElencoDownload, Scaricati};
 use avvio::{Avvio, ElencoAvvio};
 use installate::{ElencoApp, Installate, Pesata, Rimasta, Scheda};
@@ -421,7 +423,11 @@ async fn download_elenco(app: AppHandle) -> Result<Option<ElencoDownload>, Strin
     in_disparte(move || {
         let posti = Posti::del_sistema().map_err(|e| e.to_string())?;
         let ho = installate(&posti.personale);
-        app.state::<Scaricati>().elenco(&turno, orbita_core::download::cartella(&posti), &posti, &ho, lettore_del_sistema())
+        let elenco = app.state::<Scaricati>().elenco(&turno, orbita_core::download::cartella(&posti), &posti, &ho, lettore_del_sistema())?;
+        Ok(elenco.map(|mut e| {
+            e.segna_copie(&app.state::<Trovati>().con_una_copia());
+            e
+        }))
     })
     .await
 }
@@ -439,6 +445,43 @@ async fn download_anteprima(app: AppHandle, elenco: u64, scelti: Vec<u32>) -> Re
     una_alla_volta(&app, move |controllo| {
         let posti = Posti::del_sistema().map_err(|e| e.to_string())?;
         let piano = a.state::<Scaricati>().anteprima(elenco, &scelti, &Protetti::del_sistema(&posti), &Adesso::del_sistema(), controllo)?;
+        Ok(piano.map(|p| {
+            let voci: Vec<_> = p.voci.iter().map(Into::into).collect();
+            let tuoi = p.voci.iter().filter(|v| v.salto.is_none()).count();
+            Anteprima { piano: a.state::<Cestinaio>().metti(p), pronto: cestino_del_sistema().pronto().is_ok(), tuoi, voci }
+        }))
+    })
+    .await
+}
+
+/// Cerca i doppioni tra i file dell'ultima analisi, rileggendoli. Vuoto se non c'è un'analisi.
+#[tauri::command]
+async fn doppioni_cerca(app: AppHandle, canale: Channel<Letti>) -> Result<Option<ElencoDoppioni>, String> {
+    let a = app.clone();
+    una_alla_volta(&app, move |controllo| {
+        let posti = Posti::del_sistema().map_err(|e| e.to_string())?;
+        let Some(vista) = a.state::<Analista>().vista() else { return Ok(None) };
+        let avanza = orbita_core::doppioni::Avanzamento::default();
+        let manda = || canale.send(Letti { letti: avanza.letti.load(Relaxed), da_leggere: avanza.da_leggere.load(Relaxed) }).is_ok();
+        let cartelle = orbita_core::doppioni::cartelle(&posti);
+        Ok(Some(con_avanzamento(manda, || a.state::<Trovati>().cerca(&vista, &posti, &cartelle, controllo, &avanza))))
+    })
+    .await
+}
+
+/// L'ultima ricerca di doppioni, se ce n'è una: la pagina la ritrova senza rileggere.
+#[tauri::command]
+fn doppioni_elenco(trovati: State<Trovati>) -> Option<ElencoDoppioni> {
+    trovati.ultimo()
+}
+
+/// L'anteprima delle copie scelte: si conferma con `esegui`, come le altre.
+#[tauri::command]
+async fn doppioni_anteprima(app: AppHandle, elenco: u64, scelti: Vec<u32>) -> Result<Option<Anteprima>, String> {
+    let a = app.clone();
+    una_alla_volta(&app, move |controllo| {
+        let posti = Posti::del_sistema().map_err(|e| e.to_string())?;
+        let piano = a.state::<Trovati>().anteprima(elenco, &scelti, &Protetti::del_sistema(&posti), &Adesso::del_sistema(), controllo)?;
         Ok(piano.map(|p| {
             let voci: Vec<_> = p.voci.iter().map(Into::into).collect();
             let tuoi = p.voci.iter().filter(|v| v.salto.is_none()).count();
@@ -683,6 +726,7 @@ fn main() {
             grandi, eliminabile, anteprima, esegui, rimetti, elimina, registro, apri_cestino,
             app_elenco, app_pesa, app_scheda, app_anteprima, app_mostra, app_rimozione, app_controlla,
             download_elenco, download_basta, download_anteprima,
+            doppioni_cerca, doppioni_elenco, doppioni_anteprima,
             avvio_elenco, avvio_cambia, avvio_riaccendi, avvio_impostazioni,
             strumenti, usa_strumento, storia_strumenti, apri_backup,
             aggiornamenti, aggiorna_da_sola, cerca_aggiornamenti, aggiorna_adesso
@@ -695,6 +739,7 @@ fn main() {
             app.manage(Cestinaio::nuovo(dati.join("registro.db")));
             app.manage(Installate::default());
             app.manage(Scaricati::default());
+            app.manage(Trovati::default());
             app.manage(Avvio::default());
             app.manage(Strumenti::nuovi(dati.join("strumenti.db"), attrezzi()));
             app.manage(Aggiornatore::nuovo(&dati, app.package_info().version.clone(), con_la_chiave));

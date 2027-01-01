@@ -4,9 +4,9 @@
 use super::Candidato;
 use crate::{
     Controllo, FILE_DA_SOLO,
-    pulizia::{Identita, guarda},
+    pulizia::{CopiaCheResta, Identita, guarda},
 };
-use orbita_platform::{Guardata, Tipo};
+use orbita_platform::{Guardata, IdFile, Tipo};
 use sha2::{Digest, Sha256};
 use std::{
     cmp::Reverse,
@@ -162,4 +162,44 @@ fn impronta(fonte: &dyn Fonte, c: &Copia, tutto: bool, controllo: &Controllo, pe
     }
     // Se intanto è cambiato, o al suo posto ce n'è un altro, quello che si è letto non dice niente.
     (com_e(fonte, &c.via)?.0 == c.identita).then(|| h.finalize().into())
+}
+
+/// È ancora quella che si è confrontata?
+pub(crate) fn al_suo_posto(via: &Path, prima: Identita) -> bool {
+    com_e(&DelSistema, via).is_some_and(|(adesso, _)| adesso == prima)
+}
+
+/// Un attimo prima di spostare `tolta`: la copia che resta è un altro file, è ancora lei, e riletti tutti e due sono
+/// identici byte per byte.
+pub(crate) fn resta_uguale(via: &Path, tolta: IdFile, resta: &CopiaCheResta, controllo: &Controllo) -> bool {
+    resta.identita.id != tolta && al_suo_posto(&resta.via, resta.identita) && identici(via, &resta.via, controllo)
+}
+
+fn identici(a: &Path, b: &Path, controllo: &Controllo) -> bool {
+    let (Ok(a), Ok(b)) = (DelSistema.apri(a), DelSistema.apri(b)) else { return false };
+    let (mut x, mut y) = (Vec::with_capacity(PEZZO), Vec::with_capacity(PEZZO));
+    loop {
+        if !controllo.si_continua() {
+            return false;
+        }
+        x.clear();
+        y.clear();
+        if (&a).take(PEZZO as u64).read_to_end(&mut x).is_err() || (&b).take(PEZZO as u64).read_to_end(&mut y).is_err() || x != y {
+            return false;
+        }
+        if x.is_empty() {
+            return true;
+        }
+    }
+}
+
+/// Le copie che, guardate adesso, sono ancora al loro posto insieme ad almeno un'altra del loro gruppo.
+pub fn ancora_copie(gruppi: &[Gruppo]) -> HashSet<PathBuf> {
+    gruppi
+        .iter()
+        .flat_map(|g| {
+            let ci_sono: Vec<_> = g.copie.iter().filter(|c| al_suo_posto(&c.via, c.identita)).map(|c| c.via.clone()).collect();
+            if ci_sono.len() > 1 { ci_sono } else { Vec::new() }
+        })
+        .collect()
 }
