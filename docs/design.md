@@ -29,6 +29,17 @@ Scelta il 30 dicembre 2026 fra tre versioni provate dal vivo.
 
 La mappa mostra subito l'ultima analisi senza la voce eliminata, e intanto Orbita rilegge il disco: in alto c'è scritto «Rileggo il disco…». Quando i pesi nuovi arrivano prendono il posto di quelli calcolati, nella stessa cartella e con la stessa voce scelta. Se si elimina altro prima che la lettura finisca, la lettura si ferma e poi riparte.
 
+## La pagina Download
+
+Stessa forma di File grandi: elenco, scheda a fianco (sotto la riga quando la finestra è stretta), in fondo quanto si è scelto e il tasto.
+
+- Una riga dice la cosa più utile: perché non si può togliere, altrimenti di che app è l’installer, altrimenti da che sito viene, altrimenti che tipo è.
+- I filtri per tipo sono solo quelli che servono: compaiono se c’è almeno una voce di quel tipo. «Più vecchi di 30 giorni» è un interruttore a parte, e si somma al tipo e alla ricerca.
+- La colonna è «Data», la più recente che si conosce: può essere l’arrivo o l’ultima modifica, perciò non si chiama «Arrivato». Senza data c’è un trattino, e quella voce non conta come vecchia.
+- Le caselle sono tutte spente all’inizio. Quelle di ciò che non si può togliere sono sbiadite e non si spuntano, ma le frecce ci passano e il motivo si sente.
+- L’elenco si rilegge ogni volta che si apre la pagina, dopo aver tolto qualcosa, quando l’anteprima trova la cartella cambiata e con «Rileggi»: la cartella cambia da fuori. Lasciando la pagina la lettura si ferma.
+- La ricerca guarda il nome, il sito e l’app dell’installer, non il percorso.
+
 ## La pagina App
 
 Stessa forma di Pulizia e File grandi: elenco, scheda a fianco, in fondo quanto si è scelto e il tasto.

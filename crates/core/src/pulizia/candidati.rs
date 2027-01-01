@@ -62,10 +62,10 @@ pub fn candidati(a: &Albero, disco: &Disco, posti: &Posti, regole: &[Regola], ad
     candidati
 }
 
-pub(super) const NON_SI_SA: i64 = i64::MAX;
+pub(crate) const NON_SI_SA: i64 = i64::MAX;
 
 /// Per ogni nodo, l'ultima modifica di tutto quello che contiene. Dove l'analisi non ha potuto guardare non si sa.
-pub(super) fn recenti(a: &Albero) -> Vec<i64> {
+pub(crate) fn recenti(a: &Albero) -> Vec<i64> {
     let mut r: Vec<i64> = a
         .tutti()
         .iter()

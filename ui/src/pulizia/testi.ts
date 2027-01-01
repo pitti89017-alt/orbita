@@ -142,7 +142,7 @@ export const chiedoElimina = (voci: { peso: number }[]) => ({
 
 const MOTIVI: Record<Exclude<Salto['perche'], 'app-aperta'>, string> = {
   'app-rimasta': 'Resta perché resta l’app.',
-  cambiato: 'È cambiato dopo l’analisi, o è stato usato da poco.',
+  cambiato: 'È cambiato nel frattempo, o è stato usato da poco.',
   sparito: 'Non c’è più.',
   sincronizzato: 'È sincronizzato: sparirebbe anche dagli altri computer.',
   vietato: 'È tra le cose che Orbita non tocca.',

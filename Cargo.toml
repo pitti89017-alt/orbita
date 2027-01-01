@@ -19,7 +19,7 @@ windows-sys = "0.101"
 windows = { version = "0.62.2", default-features = false, features = ["std", "Win32_System_Com", "Win32_UI_Shell"] }
 # Già dentro objc2-foundation. Qui per chiamare il solo metodo che apre gli «Elementi login».
 objc2 = { version = "0.6.5", default-features = false, features = ["std"] }
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSDictionary", "NSEnumerator", "NSError", "NSData", "NSFileManager", "NSPathUtilities", "NSString", "NSURL", "NSValue"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSDictionary", "NSEnumerator", "NSError", "NSData", "NSDate", "NSFileManager", "NSPathUtilities", "NSPropertyList", "NSString", "NSURL", "NSValue"] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSBitmapImageRep", "NSImage", "NSImageRep", "NSRunningApplication", "NSWorkspace"] }
 sysinfo = "0.40"
 serde = { version = "1", features = ["derive"] }

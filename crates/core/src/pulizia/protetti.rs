@@ -146,7 +146,7 @@ enum Zona {
 }
 
 /// Quello che si può dire di un percorso senza guardare il disco.
-pub(super) struct Nomi {
+pub(crate) struct Nomi {
     /// Già pronti per il confronto: vedi [`piega`].
     basi: Vec<(Base, Vec<String>)>,
 }
@@ -301,7 +301,7 @@ impl Protetti {
 }
 
 impl Nomi {
-    pub(super) fn nuovi(posti: &Posti) -> Nomi {
+    pub(crate) fn nuovi(posti: &Posti) -> Nomi {
         Nomi { basi: Base::TUTTE.into_iter().filter_map(|b| Some((b, pezzi(posti.base(b)?)?))).collect() }
     }
 
@@ -320,9 +320,18 @@ impl Nomi {
         }
     }
 
+    /// Come sopra, per quello che si sceglie intero: anche un documento fatto a cartella va bene.
+    pub(crate) fn a_mano(&self, via: &Path) -> Result<(), Divieto> {
+        match pezzi(via).filter(|_| scritto_bene(via)).map(|p| self.zona(&p)) {
+            Some(Zona::Libera { nascosta: false } | Zona::Documento) => Ok(()),
+            Some(Zona::Chiusa(divieto)) => Err(divieto),
+            _ => Err(Divieto::NonPermesso),
+        }
+    }
+
     /// Sta in una cartella uguale su più computer? Il nome si guarda in [`Nomi::zona`]; qui i segni sul disco.
     /// `viste` serve a chi chiede per tanti file di seguito, per non riaprire le stesse cartelle.
-    pub(super) fn sincronizzata(&self, via: &Path, viste: &mut HashMap<PathBuf, bool>) -> io::Result<bool> {
+    pub(crate) fn sincronizzata(&self, via: &Path, viste: &mut HashMap<PathBuf, bool>) -> io::Result<bool> {
         if sincronizzato(via)? {
             return Ok(true);
         }

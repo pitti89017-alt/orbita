@@ -4,6 +4,8 @@ import { PaginaApp } from './app/PaginaApp';
 import { useInstallate } from './app/stato';
 import { useAnalisi } from './disco/analisi';
 import { Disco } from './disco/Disco';
+import { Download } from './download/Download';
+import { useDownload } from './download/stato';
 import { Grandi } from './grandi/Grandi';
 import { useGrandi } from './grandi/stato';
 import { Icona, type NomeIcona } from './icone';
@@ -18,7 +20,7 @@ import { useStoria, useStrumenti } from './strumenti/stato';
 
 // Le prove servono di rado: si caricano solo quando si aprono.
 const Prove = lazy(() => import('./prove/Prove'));
-type Pagina = 'disco' | 'pulizia' | 'grandi' | 'app' | 'registro' | 'prove';
+type Pagina = 'disco' | 'pulizia' | 'grandi' | 'download' | 'app' | 'registro' | 'prove';
 
 export function App() {
   const [pagina, setPagina] = useState<Pagina>('disco');
@@ -28,6 +30,7 @@ export function App() {
   const analisi = s?.analisi ?? null;
   const pulizia = usePulizia(analisi);
   const grandi = useGrandi(analisi, pagina === 'grandi');
+  const download = useDownload(pagina === 'download');
   const strumenti = useStrumenti(analisi, pagina === 'pulizia');
   const registro = useRegistro(analisi);
   const installate = useInstallate(pagina === 'app', analisi?.quando);
@@ -97,6 +100,7 @@ export function App() {
         <Sezione nome="Disco" icona="disco" piena="discoPieno" qui={pagina === 'disco'} vai={() => setPagina('disco')} />
         <Sezione nome="Pulizia" icona="pulizia" piena="puliziaPiena" qui={pagina === 'pulizia'} vai={() => setPagina('pulizia')} accanto={!inCorso && pulizia.conviene ? peso(pulizia.conviene) : ''} cosa="da togliere" luce />
         <Sezione nome="File grandi" icona="grandi" piena="grandiPieno" qui={pagina === 'grandi'} vai={() => setPagina('grandi')} />
+        <Sezione nome="Download" icona="download" piena="downloadPieno" qui={pagina === 'download'} vai={() => setPagina('download')} />
         <Sezione nome="App" icona="app" piena="appPiena" qui={pagina === 'app'} vai={() => setPagina('app')} />
         <Sezione nome="Registro" icona="registro" piena="registroPieno" qui={pagina === 'registro'} vai={() => setPagina('registro')} accanto={registro.nelCestino ? peso(registro.nelCestino) : ''} cosa="nel Cestino" />
         <Sezione nome="Prove tecniche" icona="prove" piena="provePieno" qui={pagina === 'prove'} vai={() => setPagina('prove')} ferma={inCorso} />
@@ -118,6 +122,7 @@ export function App() {
           : pagina === 'pulizia' ? <Pulizia stato={altrove} pulizia={pulizia} strumenti={strumenti} prova={prova} superata={registro.superata} alDisco={porta('disco')} dopo={dopo} />
           : pagina === 'grandi' ? <Grandi stato={altrove} grandi={grandi} prova={prova} superata={registro.superata} alDisco={porta('disco')} dopo={dopo} />
           // Senza un'analisi non se ne fa partire una: basta rileggere il registro.
+          : pagina === 'download' ? <Download download={download} sistema={s?.sistema} prova={prova} dopo={analisi ? dopoApp : () => void rileggi()} lascia={lasciaPerApp} />
           : pagina === 'app' ? <PaginaApp installate={installate} prova={prova} dopo={analisi ? dopoApp : () => void rileggi()} lascia={lasciaPerApp} cambiato={() => void rileggi()} />
           : pagina === 'registro' ? <Registro registro={registro} attrezzi={attrezzi} corsa={inCorso} prova={prova} dopo={dopo} />
           : <Suspense><Prove prima={prima} /></Suspense>}

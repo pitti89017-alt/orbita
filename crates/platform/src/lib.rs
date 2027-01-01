@@ -9,9 +9,11 @@ mod disco;
 pub mod docker;
 mod identita;
 mod installata;
+mod origine;
 pub mod strumento;
 
 pub use avvio::{Origine, VoceAvvio};
+pub use origine::{sito_di, sito_di_elenco, sito_di_zona};
 #[cfg(unix)]
 pub use cestino::elimina_da_qui;
 pub use cestino::{Cestino, Rifiuto};

@@ -347,6 +347,38 @@ function lavora<T>(comando: string, cosa: Record<string, number>, avanza: (fatte
   canale.onmessage = avanza;
   return invoke<T>(comando, { ...cosa, canale });
 }
+export type TipoDownload = 'cartella' | 'installer' | 'archivio' | 'documento' | 'immagine' | 'video' | 'audio' | 'altro';
+export type VoceDownload = {
+  id: number;
+  nome: string;
+  via: string;
+  tipo: TipoDownload;
+  peso: number;
+  /** Non si è potuto pesare tutto. */
+  parziale: boolean;
+  /** Secondi dal 1970, zero se non si sa. */
+  arrivato: number;
+  sito: string | null;
+  /** L'app installata di cui sembra l'installer. */
+  installerDi: string | null;
+  /** Perché da qui non si toglie. */
+  fermo: Salto | null;
+};
+export type ElencoDownload = {
+  /** Da rimandare con l'anteprima: i numeri delle voci valgono solo per questo elenco. */
+  elenco: number;
+  cartella: string;
+  /** Il sistema non lascia leggere la cartella. */
+  negato: boolean;
+  incompleto: boolean;
+  voci: VoceDownload[];
+};
+/** Cosa c'è in Download, dal più pesante. `null` se intanto è stata chiesta un'altra lettura. */
+export const download = () => invoke<ElencoDownload | null>('download_elenco');
+/** La pagina è stata lasciata: il motore smette di leggere. */
+export const downloadBasta = () => invoke<void>('download_basta').catch(() => {});
+/** Come `anteprima`: si conferma con `esegui`. */
+export const downloadAnteprima = (elenco: number, scelti: number[]) => invoke<Anteprima | null>('download_anteprima', { elenco, scelti });
 /** Porta nel Cestino quello che c'era in questa anteprima, e nient'altro. */
 export const esegui = (piano: number, avanza: (fatte: number) => void) => lavora<Fatte>('esegui', { piano }, avanza);
 export const rimetti = (operazione: number, avanza: (fatte: number) => void) => lavora<Tornate>('rimetti', { operazione }, avanza);
