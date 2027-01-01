@@ -4,6 +4,8 @@ import { PaginaApp } from './app/PaginaApp';
 import { useInstallate } from './app/stato';
 import { useAnalisi } from './disco/analisi';
 import { Disco } from './disco/Disco';
+import { Doppioni } from './doppioni/Doppioni';
+import { useDoppioni } from './doppioni/stato';
 import { Download } from './download/Download';
 import { useDownload } from './download/stato';
 import { Grandi } from './grandi/Grandi';
@@ -20,7 +22,7 @@ import { useStoria, useStrumenti } from './strumenti/stato';
 
 // Le prove servono di rado: si caricano solo quando si aprono.
 const Prove = lazy(() => import('./prove/Prove'));
-type Pagina = 'disco' | 'pulizia' | 'grandi' | 'download' | 'app' | 'registro' | 'prove';
+type Pagina = 'disco' | 'pulizia' | 'grandi' | 'download' | 'doppioni' | 'app' | 'registro' | 'prove';
 
 export function App() {
   const [pagina, setPagina] = useState<Pagina>('disco');
@@ -31,6 +33,7 @@ export function App() {
   const pulizia = usePulizia(analisi);
   const grandi = useGrandi(analisi, pagina === 'grandi');
   const download = useDownload(pagina === 'download');
+  const doppioni = useDoppioni(pagina === 'doppioni');
   const strumenti = useStrumenti(analisi, pagina === 'pulizia');
   const registro = useRegistro(analisi);
   const installate = useInstallate(pagina === 'app', analisi?.quando);
@@ -67,11 +70,13 @@ export function App() {
   const lasciaPerApp = useCallback(async () => {
     if (await lascia() === 'fermata') arretrato.current = true;
   }, [lascia]);
+  // Mentre si cercano i doppioni il motore è loro: la rilettura aspetta che finiscano.
+  const cercaDoppioni = !!doppioni.corsa;
   useEffect(() => {
-    if (pagina === 'app' || !arretrato.current) return;
+    if (pagina === 'app' || cercaDoppioni || !arretrato.current) return;
     arretrato.current = false;
     void rinfresca();
-  }, [pagina, rinfresca]);
+  }, [pagina, cercaDoppioni, rinfresca]);
   // Dopo un'eliminazione dalla mappa il disco si rilegge mentre la si guarda. Le altre pagine aspettano i numeri nuovi, come per ogni analisi.
   const inCorso = !!stato.corsa || stato.rilegge;
   const altrove = useMemo(() => (stato.rilegge ? { ...stato, corsa: { avanza: null, pausa: false } } : stato), [stato]);
@@ -101,6 +106,7 @@ export function App() {
         <Sezione nome="Pulizia" icona="pulizia" piena="puliziaPiena" qui={pagina === 'pulizia'} vai={() => setPagina('pulizia')} accanto={!inCorso && pulizia.conviene ? peso(pulizia.conviene) : ''} cosa="da togliere" luce />
         <Sezione nome="File grandi" icona="grandi" piena="grandiPieno" qui={pagina === 'grandi'} vai={() => setPagina('grandi')} />
         <Sezione nome="Download" icona="download" piena="downloadPieno" qui={pagina === 'download'} vai={() => setPagina('download')} />
+        <Sezione nome="Doppioni" icona="doppioni" piena="doppioniPieno" qui={pagina === 'doppioni'} vai={() => setPagina('doppioni')} />
         <Sezione nome="App" icona="app" piena="appPiena" qui={pagina === 'app'} vai={() => setPagina('app')} />
         <Sezione nome="Registro" icona="registro" piena="registroPieno" qui={pagina === 'registro'} vai={() => setPagina('registro')} accanto={registro.nelCestino ? peso(registro.nelCestino) : ''} cosa="nel Cestino" />
         <Sezione nome="Prove tecniche" icona="prove" piena="provePieno" qui={pagina === 'prove'} vai={() => setPagina('prove')} ferma={inCorso} />
@@ -123,6 +129,7 @@ export function App() {
           : pagina === 'grandi' ? <Grandi stato={altrove} grandi={grandi} prova={prova} superata={registro.superata} alDisco={porta('disco')} dopo={dopo} />
           // Senza un'analisi non se ne fa partire una: basta rileggere il registro.
           : pagina === 'download' ? <Download download={download} sistema={s?.sistema} prova={prova} dopo={analisi ? dopoApp : () => void rileggi()} lascia={lasciaPerApp} />
+          : pagina === 'doppioni' ? <Doppioni stato={altrove} doppioni={doppioni} sistema={s?.sistema} prova={prova} superata={registro.superata} alDisco={porta('disco')} dopo={analisi ? dopoApp : () => void rileggi()} lascia={lasciaPerApp} />
           : pagina === 'app' ? <PaginaApp installate={installate} prova={prova} dopo={analisi ? dopoApp : () => void rileggi()} lascia={lasciaPerApp} cambiato={() => void rileggi()} />
           : pagina === 'registro' ? <Registro registro={registro} attrezzi={attrezzi} corsa={inCorso} prova={prova} dopo={dopo} />
           : <Suspense><Prove prima={prima} /></Suspense>}

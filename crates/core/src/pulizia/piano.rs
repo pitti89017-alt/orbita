@@ -52,6 +52,10 @@ pub enum Salto {
     SenzaCestino,
     /// Ci si è fermati prima di arrivarci.
     Interrotto,
+    /// Un doppione di cui non si trova più, o non è più identica, la copia che doveva restare.
+    CopiaCambiata,
+    /// Si erano scelte tutte le copie di un file: questa resta.
+    UltimaCopia,
 }
 
 impl Salto {
@@ -74,6 +78,8 @@ impl Salto {
             Salto::SenzaRegistro => "senza-registro",
             Salto::SenzaCestino => "senza-cestino",
             Salto::Interrotto => "interrotto",
+            Salto::CopiaCambiata => "copia-cambiata",
+            Salto::UltimaCopia => "ultima-copia",
         };
         (chiave, None)
     }
@@ -95,6 +101,16 @@ pub struct VocePiano {
     /// Lo spazio che resta occupato: lo usano anche copie, istantanee o altri nomi dello stesso file.
     pub trattenuti: u64,
     pub salto: Option<Salto>,
+    /// Togliendo un doppione: la copia identica che resta. Senza di lei non si sposta.
+    pub resta: Option<Arc<CopiaCheResta>>,
+}
+
+#[derive(Debug, Clone)]
+pub struct CopiaCheResta {
+    pub via: PathBuf,
+    pub identita: Identita,
+    /// Sta in una cartella uguale su più computer, e non ce n'è un'altra solo su questo.
+    pub sincronizzata: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -184,7 +200,7 @@ pub fn prepara(vista: &Vista, scelti: &[IdNodo], protetti: &Protetti, adesso: &A
             }
             Err(salto) => (None, n.totali.occupata, 0, Some(salto)),
         };
-        voci.push(VocePiano { nodo: *nodo, via, regola, identita, peso, libera, trattenuti: if identita.is_some() { peso - libera } else { 0 }, salto });
+        voci.push(VocePiano { nodo: *nodo, via, regola, identita, peso, libera, trattenuti: if identita.is_some() { peso - libera } else { 0 }, salto, resta: None });
     }
     Ok(Piano { numero: 0, quando: adesso.quando, voci, app: None })
 }

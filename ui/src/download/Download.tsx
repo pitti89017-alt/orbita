@@ -147,6 +147,7 @@ const Scheda = ({ voce: v, dentro }: { voce: Voce; dentro?: boolean }) => {
     ['Cos’è', v.installerDi ? `Sembra un installer di ${v.installerDi}. L’app c’è già, forse in un’altra versione.` : COSE[v.tipo]],
     ['Ultima data', v.arrivato ? data(v.arrivato) : 'Non si sa'],
     ['Da dove viene', v.sito ?? 'Il sistema non lo dice'],
+    ...(v.haUnaCopia ? [['Copie', 'C’è un altro file identico: li trovi insieme in Doppioni.'] as Riga] : []),
     ...(v.fermo ? [['Perché resta', perche(v.fermo)] as Riga] : [['Se lo togli', 'Non si ricrea: se non ne hai una copia altrove, quando lo elimini per sempre lo perdi.'] as Riga, RECUPERA]),
     ['Dove si trova', v.via],
   ];

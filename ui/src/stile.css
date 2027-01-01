@@ -293,6 +293,24 @@
   & [aria-pressed='true'] { color: var(--testo); background: var(--bot); box-shadow: var(--bot-filo); }
 }
 
+/* Una scelta tra tante voci, come le cartelle: il menu è quello del sistema, la forma è quella degli altri controlli. */
+@utility menu {
+  appearance: none;
+  height: 34px;
+  min-width: 0;
+  max-width: 280px;
+  padding: 0 32px 0 13px;
+  border-radius: 999px;
+  background:
+    linear-gradient(45deg, transparent 50%, var(--tenue) 50%) calc(100% - 17px) 15px / 5px 5px no-repeat,
+    linear-gradient(135deg, var(--tenue) 50%, transparent 50%) calc(100% - 12px) 15px / 5px 5px no-repeat,
+    var(--campo);
+  box-shadow: inset 0 0 0 1px var(--riga);
+  color: var(--testo);
+  text-overflow: ellipsis;
+  & option { background: var(--foglio); color: var(--testo); }
+}
+
 @utility sottile {
   appearance: none;
   width: 100%;

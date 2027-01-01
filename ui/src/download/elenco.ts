@@ -31,9 +31,10 @@ export function filtra(voci: Voce[], filtro: Filtro, vecchi: boolean, testo: str
 export function sotto(v: Voce): string {
   if (v.fermo) return perche(v.fermo);
   if (v.installerDi) return `Installer di ${v.installerDi}, che hai già`;
+  if (v.haUnaCopia) return 'Ha una copia identica';
   if (v.sito) return `da ${v.sito}`;
   return v.parziale ? `${NOMI[v.tipo]}, pesata solo in parte` : NOMI[v.tipo];
 }
 
 /** L’anteprima ha trovato la cartella diversa da com’è in elenco: l’elenco va riletto. */
-export const superato = (a: Anteprima | null) => !!a?.voci.some(v => v.salto?.perche === 'cambiato' || v.salto?.perche === 'sparito');
+export const superato = (a: Anteprima | null) => !!a?.voci.some(v => v.salto?.perche === 'cambiato' || v.salto?.perche === 'sparito' || v.salto?.perche === 'copia-cambiata');

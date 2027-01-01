@@ -24,7 +24,7 @@ pub use cestino::{CestinoDiSistema, apri_cartella, apri_cestino};
 #[cfg(windows)]
 pub use disco::{cartelle_note, disco_di_sistema};
 #[cfg(windows)]
-pub use identita::{cartella_download, cartelle_utente, guarda, sincronizzato};
+pub use identita::{cartella_download, cartelle_dei_file, cartelle_utente, guarda, sincronizzato};
 #[cfg(windows)]
 pub use origine::sito;
 #[cfg(windows)]

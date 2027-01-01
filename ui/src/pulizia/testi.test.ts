@@ -107,6 +107,13 @@ test('la conferma chiede, e dice che si può tornare indietro', () => {
   expect([niente.titolo, niente.spazio, niente.resto]).toEqual(['Adesso non si può spostare niente', '', '2 elementi restano dove sono']);
 });
 
+test('un doppione che resta solo in una copia sincronizzata va detto chiaro', () => {
+  const sole = (n: number, prova = false) => riassunto([...Array.from({ length: n }, (_, i) => a(i, { soloSincronizzata: true })), a(9)], { prova }).sole;
+  expect(riassunto([a(1)], { prova: false }).sole).toBe('');
+  expect(sole(1)).toBe('Di un file resta solo la copia sincronizzata: se la cancelli da un altro dispositivo, sparisce anche qui.');
+  expect(sole(2, true)).toBe('Di 2 file resta solo la copia sincronizzata: se la cancelli da un altro dispositivo, sparisce anche qui.');
+});
+
 test('se sono file dell’utente lo si dice prima, anche in prova', () => {
   const dice = (tuoi: number, n: number, prova = false) => riassunto(Array.from({ length: n }, (_, i) => a(i)), { prova, tuoi }).tuoi;
   expect(dice(0, 2)).toBe('');
@@ -116,7 +123,7 @@ test('se sono file dell’utente lo si dice prima, anche in prova', () => {
   expect(dice(2, 5, true)).toMatch(/^2 sono file tuoi\. .+ li perdi /);
 });
 
-const SALTI: Record<Exclude<Salto['perche'], 'app-aperta'>, 1> = { 'app-rimasta': 1, cambiato: 1, sparito: 1, sincronizzato: 1, vietato: 1, 'contiene-protetti': 1, 'altro-disco': 1, 'in-uso': 1, 'senza-permesso': 1, occupato: 1, 'non-ci-sta': 1, 'non-riuscito': 1, 'senza-registro': 1, 'senza-cestino': 1, interrotto: 1, 'non-so': 1 };
+const SALTI: Record<Exclude<Salto['perche'], 'app-aperta'>, 1> = { 'app-rimasta': 1, cambiato: 1, sparito: 1, sincronizzato: 1, vietato: 1, 'contiene-protetti': 1, 'altro-disco': 1, 'in-uso': 1, 'senza-permesso': 1, occupato: 1, 'non-ci-sta': 1, 'non-riuscito': 1, 'senza-registro': 1, 'senza-cestino': 1, 'copia-cambiata': 1, 'ultima-copia': 1, interrotto: 1, 'non-so': 1 };
 const RESTA: Record<Resta, 1> = { 'posto-occupato': 1, 'senza-cartella': 1, svuotato: 1, occupato: 1, 'senza-permesso': 1, 'altro-disco': 1, 'non-riuscito': 1, 'senza-registro': 1, interrotto: 1 };
 
 test('ogni_salto_ha_la_sua_frase', () => {

@@ -9,7 +9,7 @@ import type { Guardata } from './testi';
 
 /** Da dove si comincia: da quello che si è scelto in un elenco, o da un'operazione del registro. */
 export type Avvio =
-  | { fa: 'sposta'; /** L'anteprima di quello che si è scelto. */ chiedi: (ids: number[]) => Promise<motore.Anteprima | null>; scelte: Cosa[]; /** Si guarda soltanto. */ prova: boolean; /** Una voce sola, dal tasto «Elimina» del disco. */ guardata?: Guardata }
+  | { fa: 'sposta'; /** L'anteprima di quello che si è scelto. */ chiedi: (ids: number[]) => Promise<motore.Anteprima | null>; scelte: Cosa[]; /** Si guarda soltanto. */ prova: boolean; /** Una voce sola, dal tasto «Elimina» del disco. */ guardata?: Guardata; /** Una cosa in più da dire nella conferma. */ nota?: string }
   | { fa: 'rimetti' | 'elimina'; operazione: number; voci: Cosa[] };
 
 type Passo =
@@ -127,7 +127,7 @@ export function Foglio({ avvio, permesso, chiudi }: Props) {
         if (!prova && !anteprima.pronto) return [<SenzaCestino mac={!!permesso} />, <>{chiude('Chiudi')}{permesso && <button type="button" className="bottone-primo" onClick={permesso}>Come dare il permesso</button>}</>];
         const niente = anteprima.voci.every(v => v.salto);
         return [
-          <Conferma anteprima={anteprima} nomi={nomi} prova={prova} guardata={guardata} />,
+          <Conferma anteprima={anteprima} nomi={nomi} prova={prova} guardata={guardata} nota={avvio.fa === 'sposta' ? avvio.nota : undefined} />,
           prova ? <><p className="flex-1 basis-[200px] text-tenue">Modalità prova: Orbita non tocca nulla.{guardata && ' Si spegne in Pulizia.'}</p>{chiude('Chiudi')}</>
             : niente ? chiude('Chiudi')
             : <>{chiude('Annulla')}<button type="button" className="bottone-primo" onClick={conCalma(() => void sposta(anteprima))}>{guardata ? 'Elimina' : 'Sposta nel Cestino'}</button></>,

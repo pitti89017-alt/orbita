@@ -90,7 +90,7 @@ Si riusano anteprima, conferma, Cestino e Registro di «Elimina dal disco». **F
 
 ### Lavoro 6. Consegna 0.9.0
 
-- [ ] Versione, `README.md`, `docs/design.md`; tutti i controlli; revisione del ramo; pull request. **Si unisce solo con il tuo ok.**
+- [x] Versione, `README.md`, `docs/design.md`; tutti i controlli; revisione del ramo; pull request. **Si unisce solo con il tuo ok.**
 
 ## Consegna B: Doppioni (0.10.0)
 
@@ -98,38 +98,38 @@ Si riusano anteprima, conferma, Cestino e Registro di «Elimina dal disco». **F
 
 **File:** `crates/core/src/doppioni/candidati.rs`. Parte dai file dell’ultima analisi (quelli da 1 MB in su hanno già il loro nome): senza un’analisi, la pagina chiede di farla. `pub fn candidati(v: &Vista, posti: &Posti) -> Vec<Candidato>`.
 
-- [ ] Test `dentro_un_progetto_non_si_cerca` (cartella con `.git`, `package.json`, `Cargo.toml`, `.sln`).
-- [ ] Test `raccolte_e_programmi_non_si_aprono`.
-- [ ] Test `sotto_un_megabyte_non_si_guarda`.
+- [x] Test `dentro_un_progetto_non_si_cerca` (cartella con `.git`, `package.json`, `Cargo.toml`, `.sln`).
+- [x] Test `raccolte_e_programmi_non_si_aprono`.
+- [x] Test `sotto_un_megabyte_non_si_guarda`.
 
 ### Lavoro 8. Il confronto
 
 **File:** `crates/core/src/doppioni/confronto.rs`. A passi, come dice la specifica: peso, poi impronta di inizio e fine, poi impronta di tutto il file (SHA-256). Si può mettere in pausa e annullare.
 
-- [ ] Test `stesso_peso_ma_ultimo_byte_diverso_non_sono_uguali`.
-- [ ] Test `due_nomi_dello_stesso_file_non_sono_doppioni` (hard link).
-- [ ] Test `un_file_solo_nel_cloud_non_si_legge`.
-- [ ] Test `annullato_a_meta_non_da_gruppi_non_controllati`.
+- [x] Test `stesso_peso_ma_ultimo_byte_diverso_non_sono_uguali`.
+- [x] Test `due_nomi_dello_stesso_file_non_sono_doppioni` (hard link).
+- [x] Test `un_file_solo_nel_cloud_non_si_legge`.
+- [x] Test `annullato_a_meta_non_da_gruppi_non_controllati`.
 - [ ] Sul Mac: due cloni APFS si vedono, con scritto che toglierne uno non libera spazio.
 
 ### Lavoro 9. Togliere senza perdere l’ultima copia
 
 **File:** `crates/core/src/pulizia/piano.rs`, `esecuzione.rs`, `app/src/doppioni.rs`. Ogni voce da togliere porta con sé **la copia che resta**. Prima di spostare si rileggono tutte e due: devono essere due file diversi e identici byte per byte.
 
-- [ ] Test `se_si_scelgono_tutte_le_copie_non_si_prepara_niente`.
-- [ ] Test `se_la_copia_che_resta_sparisce_non_si_sposta_niente`.
-- [ ] Test `se_la_copia_che_resta_cambia_con_lo_stesso_peso_non_si_sposta_niente`.
-- [ ] Test `la_stessa_cartella_vista_da_due_strade_non_fa_due_copie`.
-- [ ] Test `se_il_file_da_togliere_e_cambiato_si_salta`.
-- [ ] Test `spostata_una_copia_si_puo_rimettere_a_posto`.
-- [ ] Test `se_resta_solo_una_copia_nel_cloud_l_anteprima_lo_dice`.
+- [x] Test `se_si_scelgono_tutte_le_copie_non_si_prepara_niente`.
+- [x] Test `se_la_copia_che_resta_sparisce_non_si_sposta_niente`.
+- [x] Test `se_la_copia_che_resta_cambia_con_lo_stesso_peso_non_si_sposta_niente`.
+- [x] Test `la_stessa_cartella_vista_da_due_strade_non_fa_due_copie`.
+- [x] Test `se_il_file_da_togliere_e_cambiato_si_salta`.
+- [x] Test `spostata_una_copia_si_puo_rimettere_a_posto`.
+- [x] Test `se_resta_solo_una_copia_nel_cloud_l_anteprima_lo_dice`.
 
 ### Lavoro 10. La pagina Doppioni
 
 **File:** `ui/src/doppioni/`. Gruppi dal più pesante; in ognuno le copie con cartella e data; le regole del punto 4; l’avviso del punto 7; nella pagina Download, il segno «ha una copia».
 
-- [ ] Test: niente è spuntato all’inizio; non si può spuntare l’ultima copia di un gruppo.
-- [ ] Schermate chiare e scure a 720×560 e 1120×760.
+- [x] Test: niente è spuntato all’inizio; non si può spuntare l’ultima copia di un gruppo.
+- [x] Schermate chiare e scure a 720×560 e 1120×760.
 
 ### Lavoro 11. Consegna 0.10.0
 

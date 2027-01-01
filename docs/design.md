@@ -40,6 +40,19 @@ Stessa forma di File grandi: elenco, scheda a fianco (sotto la riga quando la fi
 - L’elenco si rilegge ogni volta che si apre la pagina, dopo aver tolto qualcosa, quando l’anteprima trova la cartella cambiata e con «Rileggi»: la cartella cambia da fuori. Lasciando la pagina la lettura si ferma.
 - La ricerca guarda il nome, il sito e l’app dell’installer, non il percorso.
 
+## La pagina Doppioni
+
+Stessa forma di Download, con i file a gruppi: ogni gruppo ha il suo titolo (nome, quante copie, quanto pesa una), alto come una riga.
+
+- La ricerca parte solo quando la si chiede, perché legge il contenuto dei file. Mostra i byte controllati, quelli veri; si mette in pausa e si annulla; continua se si cambia pagina.
+- Le caselle sono spente all’inizio. L’ultima di un gruppo e quelle sincronizzate sono sbiadite e non si spuntano: il motivo sta sotto il nome, corto, e si sente.
+- Sopra l’elenco si sceglie quale copia tenere, poi «Scegli le copie in più». Dove la regola non trova una copia da tenere non spunta niente, e lo dice.
+- Sotto il nome c’è la cartella, senza la parte fino al nome di chi usa il computer. Il percorso intero e le altre copie stanno nella scheda.
+- Il numero in cima è quanto si libera al massimo tenendo una copia per gruppo: i cloni del Mac occupano lo spazio una volta sola e non si contano due volte.
+- Nella conferma non c’è l’avviso «è un file tuo», perché un’altra copia c’è. C’è quello per quando resta solo la copia sincronizzata.
+- Sopra l’elenco, le stesse avvertenze delle altre pagine (permesso di macOS, analisi di prima) più due sue: le cartelle dove non si può guardare e quante cose non si sono lasciate leggere. Senza doppioni, la frase non promette più di quello che si è guardato.
+- Se cercare di nuovo non riesce, l’elenco di prima resta e l’errore gli sta sopra.
+
 ## La pagina App
 
 Stessa forma di Pulizia e File grandi: elenco, scheda a fianco, in fondo quanto si è scelto e il tasto.

@@ -5,6 +5,7 @@ pub mod app;
 mod archivio;
 pub mod avvio;
 mod conto;
+pub mod doppioni;
 pub mod download;
 mod indice;
 pub mod pulizia;

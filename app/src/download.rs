@@ -9,8 +9,9 @@ use orbita_core::{
 use orbita_platform::{Installata, Lettore};
 use serde::Serialize;
 use std::{
+    collections::HashSet,
     io,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 
@@ -44,6 +45,14 @@ pub struct VoceDownload {
     /// L'app installata di cui sembra l'installer.
     pub installer_di: Option<String>,
     pub fermo: Option<Perche>,
+    /// C'è un file identico da un'altra parte, secondo l'ultima ricerca di doppioni.
+    pub ha_una_copia: bool,
+}
+
+impl ElencoDownload {
+    pub fn segna_copie(&mut self, con: &HashSet<PathBuf>) {
+        self.voci.iter_mut().for_each(|v| v.ha_una_copia = con.contains(Path::new(&v.via)));
+    }
 }
 
 #[derive(Default)]
@@ -130,6 +139,7 @@ fn riga(id: usize, s: &Scaricato, app: &[Installata]) -> VoceDownload {
             })
         }),
         nome,
+        ha_una_copia: false,
     }
 }
 
@@ -152,7 +162,6 @@ mod prove {
     use crate::pulizia::comune::{Banco, MB, adesso};
     use orbita_core::pulizia::Sistema;
     use orbita_platform::LettoreNormale;
-    use std::path::Path;
 
     fn banco() -> Banco {
         let b = Banco::nuovo(Sistema::Macos);
@@ -194,6 +203,14 @@ mod prove {
         let c = Controllo::default();
         c.annulla();
         assert!(s.anteprima(dopo, &[1], &protetti, &ora, &c).unwrap().is_none());
+    }
+
+    #[test]
+    fn si_segna_chi_ha_una_copia_da_un_altra_parte() {
+        let b = banco();
+        let mut e = leggi(&Scaricati::default(), &b);
+        e.segna_copie(&[b.via("Downloads/foto.zip"), b.via("Documents/altro")].into());
+        assert_eq!(e.voci.iter().map(|v| v.ha_una_copia).collect::<Vec<_>>(), [false, true, false]);
     }
 
     #[test]

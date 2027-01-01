@@ -8,7 +8,7 @@ use super::{
     piano::{Legati, controlla, permesso},
     registro::Nuova,
 };
-use crate::{Controllo, IdNodo, app::DaTogliere};
+use crate::{Controllo, IdNodo, app::DaTogliere, doppioni::{al_suo_posto, resta_uguale}};
 use orbita_platform::{Cestino, DataCartella, IdFile, Rifiuto, Tipo};
 use std::{path::PathBuf, sync::Arc};
 
@@ -125,11 +125,16 @@ impl Giro<'_> {
         let app = self.app.clone();
         let (app, di_un_app) = (app.as_deref(), app.is_some());
         let guardata = controlla(&v.via, v.regola, app, &|i| v.e_lei(i, di_un_app), self.protetti, &adesso, self.controllo);
+        // Di un doppione si rileggono il file e la copia che resta: per due file grandi ci vuole un po'.
+        let uguale = guardata.is_ok() && v.resta.as_deref().is_none_or(|r| resta_uguale(&v.via, id, r, self.controllo));
         if !self.controllo.si_continua() {
             self.basta = Some(Salto::Interrotto);
             return Err(Esito::Saltato(Salto::Interrotto));
         }
         let (_, pesi) = guardata.map_err(Esito::Saltato)?;
+        if !uguale {
+            return Err(Esito::Saltato(Salto::CopiaCambiata));
+        }
         // L'app può essere tornata dopo l'anteprima, e le sue cose le servono di nuovo.
         if app.is_some_and(|d| d.tolta() && d.app().symlink_metadata().is_ok()) {
             self.basta = Some(Salto::AppRimasta);
@@ -143,11 +148,15 @@ impl Giro<'_> {
             Ok(dove) => dove,
             Err(no) => self.dov_e(v, id, no)?,
         };
-        if !matches!(self.cestino.chi(&dove), Ok(Some(chi)) if chi == id) {
-            // In quell'attimo il suo posto l'ha preso un altro. Qualcuno sta lavorando proprio lì: ci si ferma.
-            self.basta = Some(Salto::Interrotto);
+        let lei = matches!(self.cestino.chi(&dove), Ok(Some(chi)) if chi == id);
+        // Di un doppione si guarda anche che la copia che resta ci sia ancora, adesso che l'altra è partita.
+        if !lei || v.resta.as_deref().is_some_and(|r| !al_suo_posto(&r.via, r.identita)) {
+            // Se al suo posto c'è finito un altro, qualcuno sta lavorando proprio lì: ci si ferma.
+            if !lei {
+                self.basta = Some(Salto::Interrotto);
+            }
             return Err(match self.cestino.rimetti(&dove, &v.via) {
-                Ok(()) => Esito::Saltato(Salto::Cambiato),
+                Ok(()) => Esito::Saltato(if lei { Salto::CopiaCambiata } else { Salto::Cambiato }),
                 Err(_) => {
                     // Se non si può scrivere, il registro resta a «sto per spostarla»: lo chiarisce la prossima apertura.
                     let _ = self.registro.segna(voce, Stato::NonSo, Some(&dove), adesso.quando);

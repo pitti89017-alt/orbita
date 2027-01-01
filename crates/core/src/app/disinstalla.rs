@@ -40,5 +40,5 @@ fn voce(numero: usize, via: &Path, esito: Result<(crate::pulizia::Identita, (u64
         Ok((identita, pesi)) => (Some(identita), pesi, None),
         Err(salto) => (None, (0, 0), Some(salto)),
     };
-    VocePiano { nodo: IdNodo(numero as u32), via: via.into(), regola: None, identita, peso, libera, trattenuti: peso - libera, salto }
+    VocePiano { nodo: IdNodo(numero as u32), via: via.into(), regola: None, identita, peso, libera, trattenuti: peso - libera, salto, resta: None }
 }

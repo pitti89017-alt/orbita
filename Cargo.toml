@@ -15,6 +15,8 @@ orbita-core = { path = "crates/core" }
 orbita-bench = { path = "crates/bench" }
 libc = "0.2.192"
 windows-sys = "0.101"
+# Già presente con Tauri. Qui per l’impronta SHA-256 che riconosce i doppioni.
+sha2 = { version = "0.11", default-features = false }
 # Già presente con Tauri. Qui solo per il Cestino: la shell di Windows si usa con le interfacce COM, che `windows-sys` non ha.
 windows = { version = "0.62.2", default-features = false, features = ["std", "Win32_System_Com", "Win32_UI_Shell"] }
 # Già dentro objc2-foundation. Qui per chiamare il solo metodo che apre gli «Elementi login».

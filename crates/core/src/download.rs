@@ -202,7 +202,7 @@ pub fn anteprima(voci: &[Scaricato], scelti: &[usize], protetti: &Protetti, ades
             Err(salto) => (None, (s.peso, 0), Some(salto)),
         };
         let trattenuti = if identita.is_some() { peso - libera } else { 0 };
-        piano.push(VocePiano { nodo: IdNodo(numero as u32), via: s.via.clone(), regola: None, identita, peso, libera, trattenuti, salto });
+        piano.push(VocePiano { nodo: IdNodo(numero as u32), via: s.via.clone(), regola: None, identita, peso, libera, trattenuti, salto, resta: None });
     }
     Ok(Piano { numero: 0, quando: adesso.quando, voci: piano, app: None })
 }
