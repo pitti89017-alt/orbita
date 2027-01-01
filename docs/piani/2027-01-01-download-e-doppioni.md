@@ -75,7 +75,7 @@
 
 ### Lavoro 4. Togliere
 
-Si riusano anteprima, conferma, Cestino e Registro di «Elimina dal disco». **File:** `crates/core/src/pulizia/piano.rs`, `app/src/download.rs`. La finestra manda numeri, mai percorsi.
+Si riusano anteprima, conferma, Cestino e Registro di «Elimina dal disco». **File:** `crates/core/src/pulizia/piano.rs`, `app/src/download.rs`. Come per le app, la finestra manda il numero dell’elenco e della riga, mai percorsi: così valgono anche i file piccoli, che l’analisi del disco somma insieme.
 
 - [ ] Test `da_download_si_toglie_solo_quello_che_era_in_elenco`.
 - [ ] Test `quello_che_e_cambiato_dall_elenco_si_salta`.
@@ -96,7 +96,7 @@ Si riusano anteprima, conferma, Cestino e Registro di «Elimina dal disco». **F
 
 ### Lavoro 7. Dove cercare
 
-**File:** `crates/core/src/doppioni/candidati.rs`. Parte dai file dell’ultima analisi (quelli da 1 MB in su hanno già il loro nome). `pub fn candidati(v: &Vista, posti: &Posti) -> Vec<Candidato>`.
+**File:** `crates/core/src/doppioni/candidati.rs`. Parte dai file dell’ultima analisi (quelli da 1 MB in su hanno già il loro nome): senza un’analisi, la pagina chiede di farla. `pub fn candidati(v: &Vista, posti: &Posti) -> Vec<Candidato>`.
 
 - [ ] Test `dentro_un_progetto_non_si_cerca` (cartella con `.git`, `package.json`, `Cargo.toml`, `.sln`).
 - [ ] Test `raccolte_e_programmi_non_si_aprono`.
@@ -122,6 +122,7 @@ Si riusano anteprima, conferma, Cestino e Registro di «Elimina dal disco». **F
 - [ ] Test `la_stessa_cartella_vista_da_due_strade_non_fa_due_copie`.
 - [ ] Test `se_il_file_da_togliere_e_cambiato_si_salta`.
 - [ ] Test `spostata_una_copia_si_puo_rimettere_a_posto`.
+- [ ] Test `se_resta_solo_una_copia_nel_cloud_l_anteprima_lo_dice`.
 
 ### Lavoro 10. La pagina Doppioni
 
