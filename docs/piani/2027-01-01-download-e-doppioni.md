@@ -90,7 +90,7 @@ Si riusano anteprima, conferma, Cestino e Registro di «Elimina dal disco». **F
 
 ### Lavoro 6. Consegna 0.9.0
 
-- [ ] Versione, `README.md`, `docs/design.md`; tutti i controlli; revisione del ramo; pull request. **Si unisce solo con il tuo ok.**
+- [x] Versione, `README.md`, `docs/design.md`; tutti i controlli; revisione del ramo; pull request. **Si unisce solo con il tuo ok.**
 
 ## Consegna B: Doppioni (0.10.0)
 
@@ -98,9 +98,9 @@ Si riusano anteprima, conferma, Cestino e Registro di «Elimina dal disco». **F
 
 **File:** `crates/core/src/doppioni/candidati.rs`. Parte dai file dell’ultima analisi (quelli da 1 MB in su hanno già il loro nome): senza un’analisi, la pagina chiede di farla. `pub fn candidati(v: &Vista, posti: &Posti) -> Vec<Candidato>`.
 
-- [ ] Test `dentro_un_progetto_non_si_cerca` (cartella con `.git`, `package.json`, `Cargo.toml`, `.sln`).
-- [ ] Test `raccolte_e_programmi_non_si_aprono`.
-- [ ] Test `sotto_un_megabyte_non_si_guarda`.
+- [x] Test `dentro_un_progetto_non_si_cerca` (cartella con `.git`, `package.json`, `Cargo.toml`, `.sln`).
+- [x] Test `raccolte_e_programmi_non_si_aprono`.
+- [x] Test `sotto_un_megabyte_non_si_guarda`.
 
 ### Lavoro 8. Il confronto
 
