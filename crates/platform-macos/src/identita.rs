@@ -1,7 +1,7 @@
 //! Guardare un file senza seguire nessun collegamento, in nessun punto del percorso.
 
 use crate::blocco::{self, una};
-use objc2_foundation::{NSNumber, NSString, NSURL, NSURLIsUbiquitousItemKey};
+use objc2_foundation::{NSDate, NSNumber, NSString, NSURL, NSURLAddedToDirectoryDateKey, NSURLIsUbiquitousItemKey};
 use orbita_platform::{Guardata, Tipo};
 use std::{
     ffi::{CString, OsString},
@@ -80,4 +80,13 @@ pub fn temporanei() -> Option<PathBuf> {
     let lunga = unsafe { libc::confstr(libc::_CS_DARWIN_USER_TEMP_DIR, via.as_mut_ptr().cast(), via.len()) };
     // La lunghezza comprende lo zero. Zero vuol dire errore, e di più che non ci stava.
     (2..=via.len()).contains(&lunga).then(|| OsString::from_vec(via[..lunga - 1].to_vec()).into())
+}
+
+/// Quando è stato messo nella cartella in cui sta, in secondi dal 1970. È la «data di aggiunta» del Finder.
+pub fn aggiunto(via: &Path) -> Option<i64> {
+    let url = NSURL::fileURLWithPath(&NSString::from_str(via.to_str()?));
+    let mut valore = None;
+    // SAFETY: il nome della chiave è una costante del sistema, e la risposta per quella chiave è una data.
+    unsafe { url.getResourceValue_forKey_error(&mut valore, NSURLAddedToDirectoryDateKey) }.ok()?;
+    Some(valore?.downcast::<NSDate>().ok()?.timeIntervalSince1970() as i64)
 }

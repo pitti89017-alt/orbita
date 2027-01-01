@@ -24,7 +24,7 @@ use windows_sys::Win32::{
         FILE_ATTRIBUTE_TAG_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_ID_INFO, FILE_INFO_BY_HANDLE_CLASS, FILE_NAME_NORMALIZED, FILE_READ_ATTRIBUTES, FILE_STANDARD_INFO,
         FileAttributeTagInfo, FileIdInfo, FileStandardInfo, GetFileInformationByHandleEx, GetFinalPathNameByHandleW, VOLUME_NAME_DOS,
     },
-    UI::Shell::{FOLDERID_LocalAppData, FOLDERID_Profile},
+    UI::Shell::{FOLDERID_Downloads, FOLDERID_LocalAppData, FOLDERID_Profile},
 };
 
 /// `None` se per arrivarci si passa da un collegamento, o se il percorso è scritto con i nomi corti di Windows.
@@ -136,4 +136,9 @@ fn stesso(a: &Path, b: &Path) -> bool {
 /// La cartella personale e quella dei dati delle app che restano su questo computer.
 pub fn cartelle_utente() -> Option<(PathBuf, PathBuf)> {
     nota(&FOLDERID_Profile).zip(nota(&FOLDERID_LocalAppData))
+}
+
+/// La cartella Download, dove la tiene chi usa il computer.
+pub fn cartella_download() -> Option<PathBuf> {
+    nota(&FOLDERID_Downloads)
 }

@@ -33,7 +33,7 @@ pub use dettagli::{cartelle_delle_app, dettagli};
 #[cfg(target_os = "macos")]
 pub use disco::disco_di_sistema;
 #[cfg(target_os = "macos")]
-pub use identita::{guarda, sincronizzato, temporanei};
+pub use identita::{aggiunto, guarda, sincronizzato, temporanei};
 #[cfg(target_os = "macos")]
 pub use in_uso::in_uso;
 #[cfg(target_os = "macos")]
