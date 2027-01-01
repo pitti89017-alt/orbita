@@ -122,9 +122,9 @@ export type Pulizia = {
 /** Perché una voce resta dov'è. */
 export type Salto =
   | { perche: 'app-aperta'; app: string }
-  | { perche: 'app-rimasta' | 'cambiato' | 'sparito' | 'sincronizzato' | 'vietato' | 'contiene-protetti' | 'altro-disco' | 'in-uso' | 'senza-permesso' | 'occupato' | 'non-ci-sta' | 'non-riuscito' | 'senza-registro' | 'senza-cestino' | 'interrotto' | 'non-so' };
+  | { perche: 'app-rimasta' | 'cambiato' | 'sparito' | 'sincronizzato' | 'vietato' | 'contiene-protetti' | 'altro-disco' | 'in-uso' | 'senza-permesso' | 'occupato' | 'non-ci-sta' | 'non-riuscito' | 'senza-registro' | 'senza-cestino' | 'copia-cambiata' | 'interrotto' | 'non-so' };
 /** Cosa succederebbe a una voce togliendola adesso, o com'è andata. */
-export type VoceAnteprima = { id: number; peso: number; libera: number; trattenuti: number; salto: Salto | null };
+export type VoceAnteprima = { id: number; peso: number; libera: number; trattenuti: number; salto: Salto | null; /** Un doppione di cui resta solo una copia sincronizzata. */ soloSincronizzata?: boolean };
 export type Anteprima = {
   /** Il numero da rimandare per eseguirla. Vale per dieci minuti e una volta sola. */
   piano: number;
@@ -363,6 +363,8 @@ export type VoceDownload = {
   installerDi: string | null;
   /** Perché da qui non si toglie. */
   fermo: Salto | null;
+  /** C'è un file identico da un'altra parte, secondo l'ultima ricerca di doppioni. */
+  haUnaCopia?: boolean;
 };
 export type ElencoDownload = {
   /** Da rimandare con l'anteprima: i numeri delle voci valgono solo per questo elenco. */
@@ -379,6 +381,37 @@ export const download = () => invoke<ElencoDownload | null>('download_elenco');
 export const downloadBasta = () => invoke<void>('download_basta').catch(() => {});
 /** Come `anteprima`: si conferma con `esegui`. */
 export const downloadAnteprima = (elenco: number, scelti: number[]) => invoke<Anteprima | null>('download_anteprima', { elenco, scelti });
+export type CopiaDoppione = {
+  id: number;
+  nome: string;
+  via: string;
+  cartella: string;
+  /** Secondi dal 1970. */
+  modificata: number;
+  inDownload: boolean;
+  sincronizzata: boolean;
+  /** Occupa spazio una volta sola insieme a un'altra copia del gruppo. */
+  condivide: boolean;
+};
+export type ElencoDoppioni = {
+  /** Da rimandare con l'anteprima: i numeri delle copie valgono solo per questa ricerca. */
+  elenco: number;
+  /** La ricerca è stata fermata prima della fine. */
+  annullata: boolean;
+  /** Dal gruppo che libera di più; in ognuno le copie dalla più vecchia. */
+  gruppi: { peso: number; copie: CopiaDoppione[] }[];
+};
+export type Letti = { letti: number; daLeggere: number };
+/** `null` se non c'è un'analisi da cui prendere i file. Si ferma con `pausa` e `annulla`. */
+export function doppioniCerca(avanza: (a: Letti) => void) {
+  const canale = new Channel<Letti>();
+  canale.onmessage = avanza;
+  return invoke<ElencoDoppioni | null>('doppioni_cerca', { canale });
+}
+/** L'ultima ricerca senza quello che non c'è più, o `null` se non si è mai cercato. */
+export const doppioniElenco = () => invoke<ElencoDoppioni | null>('doppioni_elenco');
+/** Come `anteprima`: si conferma con `esegui`. */
+export const doppioniAnteprima = (elenco: number, scelti: number[]) => invoke<Anteprima | null>('doppioni_anteprima', { elenco, scelti });
 /** Porta nel Cestino quello che c'era in questa anteprima, e nient'altro. */
 export const esegui = (piano: number, avanza: (fatte: number) => void) => lavora<Fatte>('esegui', { piano }, avanza);
 export const rimetti = (operazione: number, avanza: (fatte: number) => void) => lavora<Tornate>('rimetti', { operazione }, avanza);

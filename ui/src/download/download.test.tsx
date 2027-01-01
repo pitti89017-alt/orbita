@@ -118,3 +118,12 @@ test('una lettura che si lascia ferma il motore; senza risposta si richiede', as
   await new Promise(r => setTimeout(r));
   expect(visto).toEqual(['ferma']);
 });
+
+test('di un download con una copia identica altrove si vede il segno', () => {
+  const [film, zoom, , lavoro, canzone] = unite([...VOCI.slice(0, 3), VOCI[3]!, VOCI[4]!].map(v => ({ ...v, haUnaCopia: true })));
+  expect([sotto(film!), sotto(canzone!)]).toEqual(['Ha una copia identica', 'Ha una copia identica']);
+  // Quello che conta di più resta davanti.
+  expect(sotto(zoom!)).toBe('Installer di Zoom, che hai già');
+  expect(sotto(lavoro!)).toBe('È sincronizzato: sparirebbe anche dagli altri computer.');
+  expect(testo(pagina(stato(elenco([{ ...VOCI[0]!, haUnaCopia: true }]))))).toContain('Ha una copia identica');
+});

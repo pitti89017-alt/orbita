@@ -128,8 +128,8 @@ Si riusano anteprima, conferma, Cestino e Registro di «Elimina dal disco». **F
 
 **File:** `ui/src/doppioni/`. Gruppi dal più pesante; in ognuno le copie con cartella e data; le regole del punto 4; l’avviso del punto 7; nella pagina Download, il segno «ha una copia».
 
-- [ ] Test: niente è spuntato all’inizio; non si può spuntare l’ultima copia di un gruppo.
-- [ ] Schermate chiare e scure a 720×560 e 1120×760.
+- [x] Test: niente è spuntato all’inizio; non si può spuntare l’ultima copia di un gruppo.
+- [x] Schermate chiare e scure a 720×560 e 1120×760.
 
 ### Lavoro 11. Consegna 0.10.0
 

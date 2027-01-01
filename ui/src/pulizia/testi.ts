@@ -71,6 +71,7 @@ export function riassunto(voci: VoceAnteprima[], { prova, tuoi = 0, guardata }: 
   const inizio = `Sono ${peso(somma(vanno))}`;
   const solo = 'Lo spazio si libera solo svuotando il Cestino';
   const pesa = somma(vanno) > 0;
+  const sole = vanno.filter(v => v.soloSincronizzata).length;
   const spazio = !pesa ? 'Non occupa spazio.'
     : somma(vanno) - libera < POCO ? `${inizio}. ${solo}.`
     : libera < POCO ? `${inizio}, ma svuotando il Cestino lo spazio non torna: ${COPIE}`
@@ -85,6 +86,7 @@ export function riassunto(voci: VoceAnteprima[], { prova, tuoi = 0, guardata }: 
       : !n ? 'Adesso non si può spostare niente' : uno ? 'Spostare un elemento nel Cestino?' : `Spostare ${elementi(n)} nel Cestino?`,
     spazio: !n ? '' : prova ? spazio : `${guardata ? 'Va nel Cestino. ' : ''}${spazio} ${pesa ? 'Fino ad allora' : 'Finché resta lì'} puoi ${guardata === 'cartella' ? 'rimetterla a posto' : uno ? 'rimetterlo a posto' : 'rimettere tutto a posto'}.`,
     tuoi: fileTuoi(tuoi, n, guardata),
+    sole: sole ? `Di ${sole === 1 ? 'un' : intero(sole)} file resta solo la copia sincronizzata: se la cancelli da un altro dispositivo, sparisce anche qui.` : '',
     resto: prova ? conta(restano.length, 'Un elemento resterebbe dov’è', 'resterebbero dove sono') : conta(restano.length, 'Un elemento resta dov’è', 'restano dove sono'),
   };
 }
@@ -155,6 +157,7 @@ const MOTIVI: Record<Exclude<Salto['perche'], 'app-aperta'>, string> = {
   'non-riuscito': 'Il sistema non è riuscito a spostarlo.',
   'senza-registro': 'Orbita non riesce a scrivere il suo registro, e senza non sposta niente.',
   'senza-cestino': 'Orbita non può guardare nel Cestino.',
+  'copia-cambiata': 'La copia che doveva restare è cambiata o non c’è più: questa non si sposta.',
   interrotto: 'Orbita si è fermata prima di arrivarci.',
   'non-so': 'Non è chiaro com’è finita: controlla se è al suo posto o nel Cestino.',
 };

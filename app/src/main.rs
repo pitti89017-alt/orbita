@@ -469,10 +469,10 @@ async fn doppioni_cerca(app: AppHandle, canale: Channel<Letti>) -> Result<Option
     .await
 }
 
-/// L'ultima ricerca di doppioni, se ce n'è una: la pagina la ritrova senza rileggere.
+/// L'ultima ricerca di doppioni, se ce n'è una: la pagina la ritrova senza rileggere il contenuto.
 #[tauri::command]
-fn doppioni_elenco(trovati: State<Trovati>) -> Option<ElencoDoppioni> {
-    trovati.ultimo()
+async fn doppioni_elenco(app: AppHandle) -> Result<Option<ElencoDoppioni>, String> {
+    in_disparte(move || Ok(app.state::<Trovati>().ultimo())).await
 }
 
 /// L'anteprima delle copie scelte: si conferma con `esegui`, come le altre.
@@ -484,8 +484,8 @@ async fn doppioni_anteprima(app: AppHandle, elenco: u64, scelti: Vec<u32>) -> Re
         let piano = a.state::<Trovati>().anteprima(elenco, &scelti, &Protetti::del_sistema(&posti), &Adesso::del_sistema(), controllo)?;
         Ok(piano.map(|p| {
             let voci: Vec<_> = p.voci.iter().map(Into::into).collect();
-            let tuoi = p.voci.iter().filter(|v| v.salto.is_none()).count();
-            Anteprima { piano: a.state::<Cestinaio>().metti(p), pronto: cestino_del_sistema().pronto().is_ok(), tuoi, voci }
+            // Di un doppione resta un'altra copia: non vale l'avviso sui file di cui non se ne ha.
+            Anteprima { piano: a.state::<Cestinaio>().metti(p), pronto: cestino_del_sistema().pronto().is_ok(), tuoi: 0, voci }
         }))
     })
     .await

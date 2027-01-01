@@ -56,8 +56,11 @@ pub struct CopiaVista {
 
 #[derive(Default)]
 struct Visto {
+    /// Zero finché non si è cercato.
+    elenco: u64,
+    annullata: bool,
+    download: Option<PathBuf>,
     gruppi: Arc<Vec<Gruppo>>,
-    ultimo: Option<ElencoDoppioni>,
 }
 
 /// L'ultima ricerca di doppioni. Le impronte non restano da nessuna parte.
@@ -68,24 +71,31 @@ pub struct Trovati {
 
 impl Trovati {
     pub fn cerca(&self, v: &Vista, posti: &Posti, cartelle: &[PathBuf], controllo: &Controllo, avanza: &Avanzamento) -> ElencoDoppioni {
-        let gruppi = confronta(candidati(v, posti, cartelle), controllo, avanza);
+        let gruppi = Arc::new(confronta(candidati(v, posti, cartelle), controllo, avanza));
         let download = orbita_core::download::cartella(posti);
+        let annullata = controllo.annullato();
         let mut visto = apri(&self.visto);
-        let elenco = visto.ultimo.as_ref().map_or(0, |u| u.elenco) + 1;
-        let mostrato = ElencoDoppioni { elenco, annullata: controllo.annullato(), gruppi: righe(&gruppi, download.as_deref()) };
-        *visto = Visto { gruppi: Arc::new(gruppi), ultimo: Some(mostrato.clone()) };
-        mostrato
+        let elenco = visto.elenco + 1;
+        *visto = Visto { elenco, annullata, download: download.clone(), gruppi: gruppi.clone() };
+        let tutte = gruppi.iter().flat_map(|g| &g.copie).map(|c| c.via.clone()).collect();
+        ElencoDoppioni { elenco, annullata, gruppi: righe(&gruppi, download.as_deref(), &tutte) }
     }
 
+    /// L'ultima ricerca, senza quello che nel frattempo è stato tolto. Si guardano solo i dati dei file, non il contenuto.
     pub fn ultimo(&self) -> Option<ElencoDoppioni> {
-        apri(&self.visto).ultimo.clone()
+        // Il lucchetto non si tiene mentre si guarda il disco.
+        let (elenco, annullata, download, gruppi) = {
+            let v = apri(&self.visto);
+            (v.elenco, v.annullata, v.download.clone(), v.gruppi.clone())
+        };
+        (elenco > 0).then(|| ElencoDoppioni { elenco, annullata, gruppi: righe(&gruppi, download.as_deref(), &ancora_copie(&gruppi)) })
     }
 
     /// Cosa succederebbe togliendo le copie `scelti` di quella ricerca. `None` se è stata annullata.
     pub fn anteprima(&self, elenco: u64, scelti: &[u32], protetti: &Protetti, adesso: &Adesso, controllo: &Controllo) -> Result<Option<Piano>, String> {
         let gruppi = {
             let visto = apri(&self.visto);
-            if visto.ultimo.as_ref().is_none_or(|u| u.elenco != elenco) {
+            if visto.elenco != elenco || elenco == 0 {
                 return Err(VECCHIO.into());
             }
             visto.gruppi.clone()
@@ -107,13 +117,14 @@ impl Trovati {
     }
 }
 
-fn righe(gruppi: &[Gruppo], download: Option<&Path>) -> Vec<GruppoVisto> {
+/// I gruppi con le copie che sono in `ci`, numerate come in fila su tutti i gruppi. Un gruppo senza copie sparisce.
+fn righe(gruppi: &[Gruppo], download: Option<&Path>, ci: &HashSet<PathBuf>) -> Vec<GruppoVisto> {
     let mut id = 0;
     gruppi
         .iter()
         .map(|g| {
             let mut cloni: HashMap<u64, usize> = HashMap::new();
-            g.copie.iter().filter_map(|c| c.clone).for_each(|c| *cloni.entry(c).or_default() += 1);
+            g.copie.iter().filter(|c| ci.contains(&c.via)).filter_map(|c| c.clone).for_each(|c| *cloni.entry(c).or_default() += 1);
             let copie = g.copie.iter().map(|c| {
                 let testo = |p: &Path| p.to_string_lossy().into_owned();
                 let vista = CopiaVista {
@@ -124,13 +135,14 @@ fn righe(gruppi: &[Gruppo], download: Option<&Path>) -> Vec<GruppoVisto> {
                     modificata: c.identita.modificata,
                     in_download: download.is_some_and(|d| c.via.starts_with(d)),
                     sincronizzata: c.sincronizzato,
-                    condivide: c.clone.is_some_and(|c| cloni[&c] > 1),
+                    condivide: c.clone.is_some_and(|c| cloni.get(&c).is_some_and(|n| *n > 1)),
                 };
                 id += 1;
-                vista
+                ci.contains(&c.via).then_some(vista)
             });
-            GruppoVisto { peso: g.peso, copie: copie.collect() }
+            GruppoVisto { peso: g.peso, copie: copie.flatten().collect() }
         })
+        .filter(|g| !g.copie.is_empty())
         .collect()
 }
 
@@ -215,6 +227,23 @@ mod prove {
         let fermata = Controllo::default();
         fermata.annulla();
         assert!(t.anteprima(e.elenco, &[0], &protetti, &ora(), &fermata).unwrap().is_none());
+    }
+
+    #[test]
+    fn l_elenco_riaperto_non_mostra_le_copie_che_non_ci_sono_piu() {
+        let b = banco();
+        b.file("Documents/terzo.mov", 2 * MB);
+        let t = Trovati::default();
+        let prima = cerca(&t, &b);
+        let copie = |e: &ElencoDoppioni| e.gruppi.iter().flat_map(|g| &g.copie).map(|c| (c.nome.clone(), c.id)).collect::<Vec<_>>();
+        let tolta = numero(&prima, "Documents/film.mov") as usize;
+        std::fs::rename(b.via("Documents/film.mov"), b.via("Documents/via.tmp")).unwrap();
+        std::fs::remove_file(b.via("Documents/OneDrive/a.bin")).unwrap();
+        let dopo = t.ultimo().unwrap();
+        // Le altre tengono il loro numero; un gruppo rimasto con una copia sola sparisce.
+        assert_eq!(copie(&dopo), copie(&prima).into_iter().filter(|(_, id)| *id != tolta && *id < 3).collect::<Vec<_>>());
+        std::fs::rename(b.via("Documents/via.tmp"), b.via("Documents/film.mov")).unwrap();
+        assert_eq!(t.ultimo().unwrap().gruppi.iter().map(|g| g.copie.len()).collect::<Vec<_>>(), [3]);
     }
 
     #[test]
