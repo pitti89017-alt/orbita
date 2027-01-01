@@ -18,7 +18,7 @@ const copia = (id: number, dove: string, piu: Partial<CopiaDoppione> = {}): Copi
 };
 // Tre gruppi: il primo ha una copia fuori da Download, il secondo è tutto in Download, il terzo ha una copia sincronizzata.
 const ELENCO: ElencoDoppioni = {
-  elenco: 1, annullata: false,
+  elenco: 1, annullata: false, nonViste: [], nonLetti: 0,
   gruppi: [
     { peso: 3 * GB, copie: [copia(0, 'Downloads/film.mov'), copia(1, 'Movies/film.mov'), copia(2, 'Downloads/vecchi/film.mov')] },
     { peso: 2 * GB, copie: [copia(3, 'Downloads/a.zip'), copia(4, 'Downloads/a (1).zip')] },
@@ -99,8 +99,35 @@ test('mentre cerca mostra quanto ha controllato, e si può mettere in pausa o an
 });
 
 test('niente doppioni, ricerca fermata ed errore hanno le loro parole', () => {
-  expect(testo(pagina(stato({ letto: { elenco: 1, annullata: false, gruppi: [] } })))).toContain('Nessun doppione.');
-  expect(testo(pagina(stato({ letto: { elenco: 1, annullata: true, gruppi: [] } })))).toContain('La ricerca è stata fermata');
+  expect(testo(pagina(stato({ letto: { elenco: 1, annullata: false, nonViste: [], nonLetti: 0, gruppi: [] } })))).toContain('Nessun doppione.');
+  expect(testo(pagina(stato({ letto: { elenco: 1, annullata: true, nonViste: [], nonLetti: 0, gruppi: [] } })))).toContain('La ricerca è stata fermata');
   expect(testo(pagina(stato({ letto: { ...unite(ELENCO), annullata: true } })))).toContain('La ricerca è stata fermata');
   expect(testo(pagina(stato({ letto: null, errore: 'Non si legge.' })))).toMatch(/La ricerca non è riuscita.*Non si legge\./);
+});
+
+test('quando non ha potuto guardare dappertutto lo dice, anche senza doppioni', () => {
+  const con = (piu: Partial<ElencoDoppioni>) => testo(pagina(stato({ letto: unite({ ...ELENCO, ...piu }) })));
+  const html = con({ nonViste: ['D:\\Documenti'], nonLetti: 3 });
+  expect(html).toContain('Qui Orbita non può guardare: D:\\Documenti.');
+  expect(html).toContain('3 cartelle o file non si sono lasciati leggere: qui può mancare qualcosa.');
+  const vuota = con({ gruppi: [], nonLetti: 1 });
+  expect(vuota).toContain('Una cartella o un file non si è lasciato leggere: qui può mancare qualcosa.');
+  expect(vuota).toContain('In quello che Orbita ha potuto guardare non ce ne sono due identici.');
+  expect(con({ gruppi: [] })).toContain('Tra i file da 1 MB in su non ce ne sono due identici.');
+});
+
+test('senza il permesso di macOS o con un’analisi di prima avvisa, come le altre pagine', () => {
+  const con = (protettePersonali: number, superata = false) => {
+    const s = { situazione: { sistema: 'macos', analisi: { quando: Date.now() / 1000, letteMale: { protettePersonali } } }, corsa: null } as unknown as StatoAnalisi;
+    return testo(renderToStaticMarkup(<Doppioni stato={s} doppioni={stato()} sistema="macos" prova={{ accesa: false, cambia: niente }} superata={superata} alDisco={niente} dopo={niente} />));
+  };
+  expect(con(2)).toContain('macOS non ha lasciato leggere alcune cartelle protette');
+  expect(con(0, true)).toContain('Dopo questa analisi Orbita ha spostato qualcosa');
+  expect(con(0)).not.toContain('macOS non ha lasciato');
+});
+
+test('se cercare di nuovo non riesce, quello che si era trovato resta', () => {
+  const html = testo(pagina(stato({ errore: 'Orbita sta già facendo un’altra cosa.' })));
+  expect(html).toContain('La ricerca non è riuscita. Orbita sta già facendo un’altra cosa.');
+  expect(html).toContain('3 copie da 3,0 GB');
 });

@@ -70,11 +70,13 @@ export function App() {
   const lasciaPerApp = useCallback(async () => {
     if (await lascia() === 'fermata') arretrato.current = true;
   }, [lascia]);
+  // Mentre si cercano i doppioni il motore è loro: la rilettura aspetta che finiscano.
+  const cercaDoppioni = !!doppioni.corsa;
   useEffect(() => {
-    if (pagina === 'app' || !arretrato.current) return;
+    if (pagina === 'app' || cercaDoppioni || !arretrato.current) return;
     arretrato.current = false;
     void rinfresca();
-  }, [pagina, rinfresca]);
+  }, [pagina, cercaDoppioni, rinfresca]);
   // Dopo un'eliminazione dalla mappa il disco si rilegge mentre la si guarda. Le altre pagine aspettano i numeri nuovi, come per ogni analisi.
   const inCorso = !!stato.corsa || stato.rilegge;
   const altrove = useMemo(() => (stato.rilegge ? { ...stato, corsa: { avanza: null, pausa: false } } : stato), [stato]);
@@ -127,7 +129,7 @@ export function App() {
           : pagina === 'grandi' ? <Grandi stato={altrove} grandi={grandi} prova={prova} superata={registro.superata} alDisco={porta('disco')} dopo={dopo} />
           // Senza un'analisi non se ne fa partire una: basta rileggere il registro.
           : pagina === 'download' ? <Download download={download} sistema={s?.sistema} prova={prova} dopo={analisi ? dopoApp : () => void rileggi()} lascia={lasciaPerApp} />
-          : pagina === 'doppioni' ? <Doppioni stato={altrove} doppioni={doppioni} sistema={s?.sistema} prova={prova} alDisco={porta('disco')} dopo={analisi ? dopoApp : () => void rileggi()} lascia={lasciaPerApp} />
+          : pagina === 'doppioni' ? <Doppioni stato={altrove} doppioni={doppioni} sistema={s?.sistema} prova={prova} superata={registro.superata} alDisco={porta('disco')} dopo={analisi ? dopoApp : () => void rileggi()} lascia={lasciaPerApp} />
           : pagina === 'app' ? <PaginaApp installate={installate} prova={prova} dopo={analisi ? dopoApp : () => void rileggi()} lascia={lasciaPerApp} cambiato={() => void rileggi()} />
           : pagina === 'registro' ? <Registro registro={registro} attrezzi={attrezzi} corsa={inCorso} prova={prova} dopo={dopo} />
           : <Suspense><Prove prima={prima} /></Suspense>}

@@ -122,7 +122,7 @@ export type Pulizia = {
 /** Perché una voce resta dov'è. */
 export type Salto =
   | { perche: 'app-aperta'; app: string }
-  | { perche: 'app-rimasta' | 'cambiato' | 'sparito' | 'sincronizzato' | 'vietato' | 'contiene-protetti' | 'altro-disco' | 'in-uso' | 'senza-permesso' | 'occupato' | 'non-ci-sta' | 'non-riuscito' | 'senza-registro' | 'senza-cestino' | 'copia-cambiata' | 'interrotto' | 'non-so' };
+  | { perche: 'app-rimasta' | 'cambiato' | 'sparito' | 'sincronizzato' | 'vietato' | 'contiene-protetti' | 'altro-disco' | 'in-uso' | 'senza-permesso' | 'occupato' | 'non-ci-sta' | 'non-riuscito' | 'senza-registro' | 'senza-cestino' | 'copia-cambiata' | 'ultima-copia' | 'interrotto' | 'non-so' };
 /** Cosa succederebbe a una voce togliendola adesso, o com'è andata. */
 export type VoceAnteprima = { id: number; peso: number; libera: number; trattenuti: number; salto: Salto | null; /** Un doppione di cui resta solo una copia sincronizzata. */ soloSincronizzata?: boolean };
 export type Anteprima = {
@@ -398,6 +398,10 @@ export type ElencoDoppioni = {
   elenco: number;
   /** La ricerca è stata fermata prima della fine. */
   annullata: boolean;
+  /** Cartelle dove non si è potuto guardare. */
+  nonViste: string[];
+  /** Quante cartelle e file non si sono lasciati leggere. */
+  nonLetti: number;
   /** Dal gruppo che libera di più; in ognuno le copie dalla più vecchia. */
   gruppi: { peso: number; copie: CopiaDoppione[] }[];
 };

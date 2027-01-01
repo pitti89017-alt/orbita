@@ -4,10 +4,11 @@ import type { CopiaDoppione, ElencoDoppioni } from '../motore';
 
 export type Copia = CopiaDoppione & { /** Lo stesso per tutto il gruppo. */ peso: number };
 export type Gruppo = { peso: number; copie: Copia[] };
-export type Elenco = { elenco: number; annullata: boolean; gruppi: Gruppo[] };
+export type Elenco = Omit<ElencoDoppioni, 'gruppi'> & { gruppi: Gruppo[] };
 
 export const unite = (l: ElencoDoppioni): Elenco => ({
   ...l,
+  nonViste: l.nonViste.map(nomeVisibile),
   gruppi: l.gruppi.map(g => ({ peso: g.peso, copie: g.copie.map(c => ({ ...c, peso: g.peso, nome: nomeVisibile(c.nome), via: nomeVisibile(c.via), cartella: nomeVisibile(c.cartella) })) })),
 });
 

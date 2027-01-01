@@ -23,9 +23,15 @@ pub struct Candidato {
 /// Dove c'è uno di questi c'è un progetto: la storia si fa solo apposta, e vale anche nelle sei cartelle in cima.
 const STORIE: &[&str] = &[".git", ".hg", ".svn"];
 /// Più in fondo bastano anche questi.
-const DI_UN_PROGETTO: &[&str] = &["package.json", "cargo.toml", "go.mod", "pom.xml", "build.gradle", "build.gradle.kts", "pyproject.toml", "composer.json", "gemfile", "package.swift", "cmakelists.txt", "makefile", "node_modules", "projectsettings"];
+const DI_UN_PROGETTO: &[&str] = &[
+    "package.json", "deno.json", "index.html", "cargo.toml", "go.mod", "pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "build.sbt",
+    "pyproject.toml", "setup.py", "setup.cfg", "requirements.txt", "pipfile", "pyvenv.cfg", "composer.json", "gemfile", "mix.exs", "pubspec.yaml", "package.swift",
+    "cmakelists.txt", "makefile", "node_modules", "projectsettings", "project.godot",
+];
+/// Cartelle che si rifanno da sole e tengono librerie a migliaia: dentro non si guarda.
+const AMBIENTI: &[&str] = &["node_modules", "venv", "site-packages"];
 /// Progetti e cataloghi che puntano ai file che hanno accanto, e le librerie dei programmi (`dll`).
-const TIPI_ACCANTO: &[&str] = &["sln", "csproj", "vcxproj", "xcodeproj", "xcworkspace", "uproject", "prproj", "aep", "lrcat", "itl", "musiclibrary", "tvlibrary", "dll"];
+const TIPI_ACCANTO: &[&str] = &["sln", "csproj", "vcxproj", "xcodeproj", "xcworkspace", "uproject", "prproj", "aep", "drp", "als", "flp", "indd", "blend", "lrcat", "itl", "musiclibrary", "tvlibrary", "dll", "so", "dylib"];
 /// Cartelle che sono un documento solo e che i percorsi protetti non conoscono.
 const PACCHETTI: &[&str] = &["scriv"];
 
@@ -41,25 +47,44 @@ pub fn cartelle(posti: &Posti) -> Vec<PathBuf> {
     vie.into_iter().filter_map(|v| percorso_vero(&v).ok()).collect()
 }
 
+/// Delle cartelle in cui si cerca, quelle dove non si può guardare: fuori dalla cartella personale, dove non si toglie
+/// niente, o fuori dal disco analizzato.
+pub fn non_viste(v: &Vista, posti: &Posti, cartelle: &[PathBuf]) -> Vec<PathBuf> {
+    let (albero, disco) = (&v.analisi().albero, &v.analisi().disco);
+    let personale = percorso_vero(&posti.personale).unwrap_or_else(|_| posti.personale.clone());
+    cartelle.iter().filter(|c| !c.starts_with(&personale) || albero.trova_vera(disco, c).is_none()).cloned().collect()
+}
+
 /// Dai file dell'ultima analisi: senza un'analisi non si cerca.
 pub fn candidati(v: &Vista, posti: &Posti, cartelle: &[PathBuf]) -> Vec<Candidato> {
+    candidati_e_chiuse(v, posti, cartelle).0
+}
+
+/// Con i candidati, quante cartelle non si sono lasciate leggere.
+pub fn candidati_e_chiuse(v: &Vista, posti: &Posti, cartelle: &[PathBuf]) -> (Vec<Candidato>, u64) {
     let (albero, disco) = (&v.analisi().albero, &v.analisi().disco);
     let nomi = Nomi::nuovi(posti);
     let mut da_vedere: Vec<_> = cartelle.iter().filter_map(|c| albero.trova_vera(disco, c)).map(|id| (id, true)).collect();
     // Una cartella dentro un'altra, o arrivata da due strade, si guarda una volta sola.
-    let (mut viste, mut sincronizzate, mut trovati) = (HashSet::new(), HashMap::new(), Vec::new());
+    let (mut viste, mut sincronizzate, mut trovati, mut chiuse) = (HashSet::new(), HashMap::new(), Vec::new(), 0);
     while let Some((id, in_cima)) = da_vedere.pop() {
-        let Some(n) = albero.nodo(id).filter(|n| n.totali.logica >= FILE_DA_SOLO && n.lettura != Lettura::SoloCloud) else { continue };
-        if !viste.insert(id) {
+        let Some(n) = albero.nodo(id).filter(|n| n.lettura != Lettura::SoloCloud) else { continue };
+        // Di una cartella chiusa l'analisi non sa il peso.
+        let illeggibile = matches!(n.lettura, Lettura::Chiusa | Lettura::Protetta);
+        if n.totali.logica < FILE_DA_SOLO && !illeggibile || !viste.insert(id) {
             continue;
         }
         let Some(via) = albero.via(id).map(|v| disco.da_fuori(&v)) else { continue };
         let nome = n.nome.to_string_lossy().to_lowercase();
         match n.genere {
             Genere::Cartella => {
-                let chiusa = !in_cima && (nome.starts_with('.') || nome == "node_modules" || di_tipo(&nome, PACCHETTI));
-                if !chiusa && !da_lasciare(&via, in_cima) {
-                    da_vedere.extend(albero.figli(id).map(|f| (f, false)));
+                if !in_cima && (nome.starts_with('.') || AMBIENTI.contains(&nome.as_str()) || di_tipo(&nome, PACCHETTI)) {
+                    continue;
+                }
+                match (!illeggibile).then(|| da_lasciare(&via, in_cima)).flatten() {
+                    Some(false) => da_vedere.extend(albero.figli(id).map(|f| (f, false))),
+                    Some(true) => {}
+                    None => chiuse += 1,
                 }
             }
             Genere::File => {
@@ -75,18 +100,19 @@ pub fn candidati(v: &Vista, posti: &Posti, cartelle: &[PathBuf]) -> Vec<Candidat
             Genere::AltriFile => {}
         }
     }
-    trovati
+    (trovati, chiuse)
 }
 
 /// Quello che c'è nella cartella dice di non cercarci. I file piccoli nell'analisi non hanno nome: si guarda il disco,
-/// e se non si lascia guardare non si cerca.
-fn da_lasciare(cartella: &Path, in_cima: bool) -> bool {
-    let Ok(voci) = fs::read_dir(cartella) else { return true };
-    voci.into_iter().any(|v| {
-        let Ok(v) = v else { return true };
-        let nome = v.file_name().to_string_lossy().to_lowercase();
-        STORIE.contains(&nome.as_str()) || !in_cima && (DI_UN_PROGETTO.contains(&nome.as_str()) || di_tipo(&nome, TIPI_ACCANTO))
-    })
+/// e se non si lascia guardare non si cerca: `None`.
+fn da_lasciare(cartella: &Path, in_cima: bool) -> Option<bool> {
+    for v in fs::read_dir(cartella).ok()? {
+        let nome = v.ok()?.file_name().to_string_lossy().to_lowercase();
+        if STORIE.contains(&nome.as_str()) || !in_cima && (DI_UN_PROGETTO.contains(&nome.as_str()) || di_tipo(&nome, TIPI_ACCANTO)) {
+            return Some(true);
+        }
+    }
+    Some(false)
 }
 
 fn di_tipo(nome: &str, tipi: &[&str]) -> bool {

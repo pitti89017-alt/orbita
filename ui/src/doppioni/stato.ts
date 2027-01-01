@@ -21,7 +21,11 @@ export function useDoppioni(aperta: boolean) {
   }, []);
   /** Senza rileggere il contenuto dei file: toglie dall'elenco quello che non c'è più. */
   const aggiorna = useCallback(() => {
-    motore.doppioniElenco().then(arriva, e => setErrore(String(e)));
+    motore.doppioniElenco().then(l => {
+      // Un errore di prima non copre più quello che c'è.
+      setErrore(null);
+      arriva(l);
+    }, e => setErrore(String(e)));
   }, [arriva]);
   // La ricerca continua anche se intanto si guarda un'altra pagina.
   useEffect(() => {

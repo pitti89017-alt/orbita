@@ -2,13 +2,13 @@
 
 mod comune;
 
-use comune::{Banco, MB, adesso, ora, prova::Prova, vista};
+use comune::{Banco, MB, adesso, ora, prova::Prova, vista, vista_con};
 use orbita_core::{
     Controllo,
-    doppioni::{Avanzamento, Candidato, Copia, DelSistema, Fonte, Gruppo, Niente, anteprima, candidati, confronta, confronta_con},
+    doppioni::{Avanzamento, Candidato, Copia, DelSistema, Fonte, Gruppo, Niente, anteprima, candidati, candidati_e_chiuse, confronta, confronta_con, non_viste, proteggi},
     pulizia::{Esito, Identita, Piano, Salto, Sistema, rimetti},
 };
-use orbita_platform::Guardata;
+use orbita_platform::{Guardata, Lettore, LettoreNormale, Voce};
 use std::{
     fs,
     io,
@@ -469,4 +469,164 @@ fn se_la_copia_che_resta_sparisce_proprio_mentre_si_sposta_l_altra_torna_a_posto
     let r = p.esegui(scelta);
     assert_eq!(esiti(&r), [SALTATA]);
     assert!(p.s.b.via("Downloads/a.bin").exists() && p.cestino.dentro().is_empty());
+}
+
+/// Quello che sceglierebbe la pagina Download, che dei gruppi non sa niente.
+fn da_download(p: &Prova, quali: &[&str]) -> Piano {
+    let b = &p.s.b;
+    let voci = orbita_core::download::elenco(&b.via("Downloads"), &b.posti, &LettoreNormale, &Controllo::default()).unwrap().unwrap().voci;
+    let scelti: Vec<usize> = quali.iter().map(|q| voci.iter().position(|v| v.via.ends_with(q)).unwrap()).collect();
+    orbita_core::download::anteprima(&voci, &scelti, &p.s.protetti, &ora(&[]), &Controllo::default()).unwrap()
+}
+
+fn salti(b: &Banco, piano: &Piano) -> Vec<(String, Option<Salto>)> {
+    let mut salti: Vec<_> = piano.voci.iter().map(|v| (v.via.file_name().unwrap().to_string_lossy().into_owned(), v.salto.clone())).collect();
+    salti.sort_by(|a, z| a.0.cmp(&z.0));
+    assert!(piano.voci.iter().all(|v| v.via.starts_with(&b.posti.personale)));
+    salti
+}
+
+#[test]
+fn da_un_altra_pagina_non_si_tolgono_tutte_le_copie() {
+    let (mut p, g) = trovate(&[("Downloads/a.zip", MB), ("Downloads/a (1).zip", MB)]);
+    let mut scelta = da_download(&p, &["a.zip", "a (1).zip"]);
+    proteggi(&mut scelta, &g);
+    // Resta quella dal nome senza i segni della copia.
+    assert_eq!(salti(&p.s.b, &scelta), [("a (1).zip".to_string(), None), ("a.zip".to_string(), Some(Salto::UltimaCopia))]);
+    assert_eq!(scelta.voci.iter().filter(|v| v.salto.is_some()).map(|v| (v.identita.is_some(), v.libera)).collect::<Vec<_>>(), [(false, 0)]);
+    let r = p.esegui(scelta);
+    assert_eq!(r.voci.iter().filter(|v| v.esito == Esito::NelCestino).count(), 1);
+    assert!(p.s.b.via("Downloads/a.zip").exists() && !p.s.b.via("Downloads/a (1).zip").exists());
+}
+
+#[test]
+fn da_un_altra_pagina_la_copia_che_resta_si_ricontrolla() {
+    let (mut p, g) = trovate(&[("Downloads/a.zip", MB), ("Documents/a.zip", MB)]);
+    let mut scelta = da_download(&p, &["a.zip"]);
+    proteggi(&mut scelta, &g);
+    cambia_di_nascosto(&p.s.b.via("Documents/a.zip"));
+    assert_eq!(esiti(&p.esegui(scelta)), [SALTATA]);
+    assert!(p.s.b.via("Downloads/a.zip").exists());
+}
+
+#[test]
+fn una_copia_dentro_una_cartella_che_si_toglie_non_fa_da_copia_che_resta() {
+    let (mut p, g) = trovate(&[("Downloads/a.zip", MB), ("Downloads/vecchi/a.zip", MB)]);
+    let mut scelta = da_download(&p, &["a.zip", "vecchi"]);
+    proteggi(&mut scelta, &g);
+    assert_eq!(salti(&p.s.b, &scelta), [("a.zip".to_string(), Some(Salto::UltimaCopia)), ("vecchi".to_string(), None)]);
+    p.esegui(scelta);
+    assert!(p.s.b.via("Downloads/a.zip").exists());
+}
+
+#[test]
+fn chi_non_ha_doppioni_da_un_altra_pagina_si_toglie_come_prima() {
+    let (p, g) = trovate(&[("Downloads/solo.zip", MB), ("Downloads/b.zip", 2 * MB), ("Documents/b.zip", 2 * MB)]);
+    let mut scelta = da_download(&p, &["solo.zip"]);
+    proteggi(&mut scelta, &g);
+    assert!(scelta.voci.iter().all(|v| v.salto.is_none() && v.resta.is_none()));
+}
+
+#[test]
+fn neanche_dentro_gli_altri_progetti_e_i_loro_ambienti_si_cerca() {
+    let b = Banco::nuovo(Sistema::Macos);
+    let segni = ["pyvenv.cfg", "requirements.txt", "setup.py", "setup.cfg", "Pipfile", "pubspec.yaml", "build.sbt", "settings.gradle", "project.godot", "deno.json", "mix.exs", "index.html", "brano.als", "base.flp", "libro.indd", "film.drp", "scena.blend", "modulo.so", "libtorch.dylib"];
+    for (n, segno) in segni.iter().enumerate() {
+        b.file(&format!("Documents/p{n}/{segno}"), 5);
+        b.file(&format!("Documents/p{n}/dati.bin"), MB);
+    }
+    b.file("Documents/lavoro/venv/lib/a.bin", MB);
+    b.file("Documents/roba/site-packages/b.bin", MB);
+    b.file("Documents/tesi.bin", MB);
+    // In cima bastano solo le storie dei progetti: uno scaricato non spegne Download.
+    b.file("Downloads/requirements.txt", 5);
+    b.file("Downloads/c.bin", MB);
+    assert_eq!(nomi(&b, &trovati(&b)), si_toglie(&["Documents/tesi.bin", "Downloads/c.bin"]));
+}
+
+#[test]
+fn a_pari_data_resta_il_nome_senza_i_segni_della_copia() {
+    let b = Banco::nuovo(Sistema::Macos);
+    // La copia nasce per prima, apposta: a decidere dev'essere il nome.
+    let coppie = [
+        ("film copia.mov", "film.mov"),
+        ("tesi (1).pdf", "tesi.pdf"),
+        ("conto - Copia.xlsx", "conto.xlsx"),
+        ("nota - Copy (2).txt", "nota.txt"),
+        ("Copia di relazione.doc", "relazione.doc"),
+        ("foto copy 2.png", "foto.png"),
+    ];
+    for (n, (copia, originale)) in coppie.iter().enumerate() {
+        for nome in [copia, originale] {
+            let via = b.file(&format!("Documents/{nome}"), (n as u64 + 1) * MB);
+            fs::File::options().write(true).open(via).unwrap().set_modified(UNIX_EPOCH).unwrap();
+        }
+    }
+    for g in uguali(&b) {
+        let primo = g.copie[0].via.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(coppie.iter().any(|(_, originale)| *originale == primo), "resta {primo}");
+    }
+    assert_eq!(uguali(&b).len(), coppie.len());
+}
+
+#[test]
+fn a_pari_data_e_nome_resta_il_file_nato_prima() {
+    let b = Banco::nuovo(Sistema::Macos);
+    let prima = b.file("Documents/z/foto.jpg", MB);
+    std::thread::sleep(std::time::Duration::from_millis(30));
+    let dopo = b.file("Documents/a/foto.jpg", MB);
+    for via in [&prima, &dopo] {
+        fs::File::options().write(true).open(via).unwrap().set_modified(UNIX_EPOCH).unwrap();
+    }
+    let nato = |v: &Path| fs::metadata(v).and_then(|m| m.created()).ok();
+    // Non tutti i dischi dicono quando è nato un file.
+    if nato(&prima).is_some() && nato(&prima) < nato(&dopo) {
+        assert!(uguali(&b)[0].copie[0].via.ends_with("z/foto.jpg"));
+    }
+}
+
+/// Una cartella che non si lascia leggere.
+struct Chiude(&'static str);
+
+impl Lettore for Chiude {
+    fn nome(&self) -> &'static str {
+        "chiude"
+    }
+    fn leggi(&self, via: &Path, su: &mut dyn FnMut(Voce)) -> io::Result<()> {
+        if via.ends_with(self.0) { Err(io::ErrorKind::PermissionDenied.into()) } else { LettoreNormale.leggi(via, su) }
+    }
+}
+
+#[test]
+fn si_dice_cosa_non_si_e_potuto_guardare() {
+    let b = Banco::nuovo(Sistema::Macos);
+    b.file("Documents/chiusa/a.bin", MB);
+    b.file("Documents/b.bin", MB);
+    b.file("Downloads/b.bin", MB);
+    b.file("Downloads/rotto.bin", MB);
+    let v = vista_con(&b, 0, &Chiude("chiusa"));
+    let (file, chiuse) = candidati_e_chiuse(&v, &b.posti, &cartelle(&b));
+    assert_eq!((file.len(), chiuse), (3, 1));
+
+    // Un file che non si apre si conta, e non fa da copia a nessuno.
+    let finta = Finta::nuova("", |_| ());
+    let avanza = Avanzamento::default();
+    struct NonApre<'a>(Finta<'a>);
+    impl Fonte for NonApre<'_> {
+        fn guarda(&self, via: &Path) -> io::Result<Option<Guardata>> {
+            self.0.guarda(via)
+        }
+        fn apri(&self, via: &Path) -> io::Result<fs::File> {
+            if via.ends_with("rotto.bin") { Err(io::ErrorKind::PermissionDenied.into()) } else { self.0.apri(via) }
+        }
+    }
+    let g = confronta_con(file, &NonApre(finta), &Controllo::default(), &avanza);
+    assert_eq!((gruppi(&b, &g), avanza.non_letti.load(Relaxed)), (vec![vec!["Documents/b.bin".to_string(), "Downloads/b.bin".to_string()]], 1));
+
+    // Fuori dalla cartella personale, o fuori dall'analisi, non si guarda: si dice quale.
+    let fuori = b.radice.join("Altro");
+    fs::create_dir_all(&fuori).unwrap();
+    let non_analizzata = b.radice.join("..").join("non-c-e-nell-analisi");
+    let dove = [b.via("Documents"), fuori.clone(), non_analizzata.clone()];
+    assert_eq!(non_viste(&vista(&b, 0), &b.posti, &dove), [fuori, non_analizzata]);
 }

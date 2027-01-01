@@ -1,7 +1,10 @@
 //! L'anteprima: di due copie uguali se ne prepara una solo se un'altra resta, ed è ancora lei.
 //! La finestra manda numeri, mai percorsi.
 
-use super::{Copia, Gruppo, confronto::al_suo_posto};
+use super::{
+    Copia, Gruppo,
+    confronto::{al_suo_posto, ancora_copie},
+};
 use crate::{
     Controllo, IdNodo,
     pulizia::{Adesso, CopiaCheResta, Identita, Legati, Piano, Protetti, Salto, VocePiano, controlla},
@@ -65,6 +68,43 @@ pub fn anteprima(gruppi: &[Gruppo], scelti: &[usize], protetti: &Protetti, adess
     }
     voci.sort_by_key(|v| v.nodo.0);
     Ok(Piano { numero: 0, quando: adesso.quando, voci, app: None })
+}
+
+/// Le altre pagine tolgono file senza sapere dei doppioni. Se nel piano ci sono copie di un gruppo, una resta comunque:
+/// quelle che si tolgono la portano con sé, da ricontrollare, e se si erano scelte tutte se ne salta una.
+pub fn proteggi(piano: &mut Piano, gruppi: &[Gruppo]) {
+    let ancora = ancora_copie(gruppi);
+    for g in gruppi {
+        let presenti: Vec<&Copia> = g.copie.iter().filter(|c| ancora.contains(&c.via)).collect();
+        // Le voci del piano che sono proprio una copia: la copia se ne va con il suo nome.
+        // Nell'ordine del gruppo: la prima è quella che conviene tenere.
+        let sue: Vec<(usize, &Copia)> = presenti.iter().filter_map(|c| piano.voci.iter().position(|v| v.salto.is_none() && v.via == c.via).map(|i| (i, *c))).collect();
+        if sue.is_empty() {
+            continue;
+        }
+        // Se ne va anche chi sta dentro una cartella che si toglie.
+        let mut restano: Vec<&Copia> = presenti.iter().copied().filter(|c| !piano.voci.iter().any(|v| v.salto.is_none() && c.via.starts_with(&v.via))).collect();
+        restano.sort_by_key(|c| c.sincronizzato);
+        let mut tenuta = None;
+        let resta = match restano.first() {
+            Some(c) => *c,
+            None => {
+                let mut scelte = sue.clone();
+                scelte.sort_by_key(|(_, c)| c.sincronizzato);
+                let (i, c) = scelte[0];
+                let v = &mut piano.voci[i];
+                (v.identita, v.libera, v.trattenuti, v.salto) = (None, 0, 0, Some(Salto::UltimaCopia));
+                tenuta = Some(i);
+                c
+            }
+        };
+        let resta = che_resta(resta);
+        for (i, _) in sue {
+            if tenuta != Some(i) {
+                piano.voci[i].resta = Some(resta.clone());
+            }
+        }
+    }
 }
 
 fn che_resta(c: &Copia) -> Arc<CopiaCheResta> {

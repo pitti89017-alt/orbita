@@ -12,14 +12,14 @@ import { somma } from '../pulizia/elenco';
 import { ALTA, Colonne, Fila, frecce, type Posto, type PropsRiga } from '../pulizia/Fila';
 import { type Avvio, Foglio } from '../pulizia/Foglio';
 import { Lunga } from '../pulizia/Lunga';
-import { Azioni, manca, Testata, Vuota } from '../pulizia/Pagina';
+import { Avvisi, Azioni, manca, Testata, Vuota } from '../pulizia/Pagina';
 import type { Prova } from '../pulizia/prova';
 import { perche, RECUPERA } from '../pulizia/testi';
 import { useStretto } from '../stretto';
 import { applica, breve, cartelle, type Copia, type Ferma, ferme, type Gruppo, liberabile, type Regola } from './elenco';
 import type { StatoDoppioni } from './stato';
 
-type Props = { stato: StatoAnalisi; doppioni: StatoDoppioni; sistema: string | undefined; prova: Prova; alDisco: () => void; /** Qualcosa è andato nel Cestino. */ dopo: () => void; /** Ferma la rilettura del disco: per l'anteprima serve il motore. */ lascia?: () => Promise<unknown> };
+type Props = { stato: StatoAnalisi; doppioni: StatoDoppioni; sistema: string | undefined; prova: Prova; /** Dopo l'analisi Orbita ha spostato qualcosa. */ superata?: boolean; alDisco: () => void; /** Qualcosa è andato nel Cestino. */ dopo: () => void; /** Ferma la rilettura del disco: per l'anteprima serve il motore. */ lascia?: () => Promise<unknown> };
 /** Una riga dell'elenco: il capo di un gruppo, o una delle sue copie. */
 type Voce = { gruppo: Gruppo; copia?: Copia };
 
@@ -29,7 +29,7 @@ const REGOLE: [Regola['tieni'], string][] = [['vecchia', 'La più vecchia'], ['d
 const PERCHE: Record<Ferma, string> = { sincronizzata: 'Sincronizzata: resta dov’è.', ultima: 'Ne deve restare una.' };
 
 /** I file identici, dal gruppo che libera di più. Orbita non spunta niente da sola. */
-export function Doppioni({ stato, doppioni, sistema, prova, alDisco, dopo, lascia }: Props) {
+export function Doppioni({ stato, doppioni, sistema, prova, superata = false, alDisco, dopo, lascia }: Props) {
   const { letto, corsa, errore, scelti, scegli, scegliTutte, deseleziona, cerca, aggiorna, pausa, annulla } = doppioni;
   const [tieni, setTieni] = useState<Regola['tieni']>('vecchia');
   const [cartella, setCartella] = useState('');
@@ -52,6 +52,11 @@ export function Doppioni({ stato, doppioni, sistema, prova, alDisco, dopo, lasci
   const posto = righe.findIndex(r => r.copia && r.copia.id === aperta);
   const vista = righe[posto];
   const apri = useCallback((id: number) => setAperta(a => (a === id ? null : id)), []);
+  // La rilettura del disco tiene il motore: prima si lascia, altrimenti cercare risponde che è occupato.
+  const cercaOra = async () => {
+    await lascia?.();
+    cerca();
+  };
   useEffect(() => {
     setAperta(null);
     setIntatti(0);
@@ -82,21 +87,29 @@ export function Doppioni({ stato, doppioni, sistema, prova, alDisco, dopo, lasci
       </>
     );
   }
-  if (!letto || errore || !gruppi.length) {
-    const senza = !letto && !errore && manca({ stato, titolo: 'Doppioni', serve: 'i file identici', errore: null, riprova: cerca, alDisco });
+  const avvisi = letto && (
+    <>
+      <Avvisi stato={stato} superata={superata} permesso={() => setFoglio('permesso')} />
+      {letto.nonViste.length > 0 && <Striscia testo={`Qui Orbita non può guardare: ${letto.nonViste.join(', ')}.`} />}
+      {letto.nonLetti > 0 && <Striscia testo={`${letto.nonLetti === 1 ? 'Una cartella o un file non si è lasciato leggere' : `${letto.nonLetti} cartelle o file non si sono lasciati leggere`}: qui può mancare qualcosa.`} />}
+    </>
+  );
+  if (!letto || !gruppi.length) {
+    const senza = !letto && !errore && manca({ stato, titolo: 'Doppioni', serve: 'i file identici', errore: null, riprova: cercaOra, alDisco });
     if (senza) return senza;
     return (
       <>
         <Testata titolo="Doppioni" />
-        {errore ? <Vuota titolo="La ricerca non è riuscita." testo={errore}><button type="button" className="bottone" onClick={cerca}>Riprova</button></Vuota>
+        {avvisi}
+        {errore ? <Vuota titolo="La ricerca non è riuscita." testo={errore}><button type="button" className="bottone" onClick={cercaOra}>Riprova</button></Vuota>
           : letto === undefined ? <Vuota titolo="Riprendo l’ultima ricerca." testo="" />
           : letto === null ? (
             <Vuota titolo="Cerca i doppioni." testo={`Orbita confronta byte per byte i file da 1 MB in su in Download, Documenti, Scrivania, Immagini, Musica e ${mac ? 'Filmati' : 'Video'}. Non tocca niente.`}>
-              <button type="button" className="bottone-primo" onClick={cerca}>Cerca i doppioni</button>
+              <button type="button" className="bottone-primo" onClick={cercaOra}>Cerca i doppioni</button>
             </Vuota>
           ) : (
-            <Vuota titolo="Nessun doppione." testo={letto.annullata ? 'La ricerca è stata fermata prima di finire: nella parte controllata non ce ne sono.' : 'Tra i file da 1 MB in su non ce ne sono due identici.'}>
-              <button type="button" className="bottone" onClick={cerca}>Cerca di nuovo</button>
+            <Vuota titolo="Nessun doppione." testo={letto.annullata ? 'La ricerca è stata fermata prima di finire: nella parte controllata non ce ne sono.' : letto.nonViste.length || letto.nonLetti ? 'In quello che Orbita ha potuto guardare non ce ne sono due identici.' : 'Tra i file da 1 MB in su non ce ne sono due identici.'}>
+              <button type="button" className="bottone" onClick={cercaOra}>Cerca di nuovo</button>
             </Vuota>
           )}
         {foglietto}
@@ -129,7 +142,7 @@ export function Doppioni({ stato, doppioni, sistema, prova, alDisco, dopo, lasci
   return (
     <>
       <Testata titolo="Doppioni" sotto={inPiu ? `${peso(inPiu)} di copie in più, in ${inGruppi}.` : `${inGruppi} di file identici.`}>
-        <button type="button" className="bottone" onClick={cerca}><Icona nome="aggiorna" />Cerca di nuovo</button>
+        <button type="button" className="bottone" onClick={cercaOra}><Icona nome="aggiorna" />Cerca di nuovo</button>
       </Testata>
       <div className="flex flex-none flex-wrap items-center gap-x-3 gap-y-2 px-6 pb-2">
         <span id={etichetta} className="text-tenue">Tieni la copia</span>
@@ -143,6 +156,8 @@ export function Doppioni({ stato, doppioni, sistema, prova, alDisco, dopo, lasci
         )}
         <button type="button" className="bottone" onClick={usaRegola}>Scegli le copie in più</button>
       </div>
+      {errore && <Striscia testo={`La ricerca non è riuscita. ${errore}`} />}
+      {avvisi}
       {letto.annullata && <Striscia testo="La ricerca è stata fermata: qui ci sono solo i gruppi controllati fino in fondo." />}
       <p role="status" className={intatti ? 'flex-none px-6 pb-2 text-[13px] text-tenue' : 'sr-only'}>
         {intatti ? `${quanti(intatti, 'gruppo resta com’era', 'gruppi restano com’erano')}: lì questa regola non trova niente da scegliere.` : ''}

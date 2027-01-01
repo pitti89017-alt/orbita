@@ -4,7 +4,7 @@ mod anteprima;
 mod candidati;
 mod confronto;
 
-pub use anteprima::{Niente, anteprima};
-pub use candidati::{Candidato, candidati, cartelle};
+pub use anteprima::{Niente, anteprima, proteggi};
+pub use candidati::{Candidato, candidati, candidati_e_chiuse, cartelle, non_viste};
 pub use confronto::{Avanzamento, Copia, DelSistema, Fonte, Gruppo, ancora_copie, confronta, confronta_con};
 pub(crate) use confronto::{al_suo_posto, resta_uguale};

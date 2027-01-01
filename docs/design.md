@@ -50,6 +50,8 @@ Stessa forma di Download, con i file a gruppi: ogni gruppo ha il suo titolo (nom
 - Sotto il nome c’è la cartella, senza la parte fino al nome di chi usa il computer. Il percorso intero e le altre copie stanno nella scheda.
 - Il numero in cima è quanto si libera al massimo tenendo una copia per gruppo: i cloni del Mac occupano lo spazio una volta sola e non si contano due volte.
 - Nella conferma non c’è l’avviso «è un file tuo», perché un’altra copia c’è. C’è quello per quando resta solo la copia sincronizzata.
+- Sopra l’elenco, le stesse avvertenze delle altre pagine (permesso di macOS, analisi di prima) più due sue: le cartelle dove non si può guardare e quante cose non si sono lasciate leggere. Senza doppioni, la frase non promette più di quello che si è guardato.
+- Se cercare di nuovo non riesce, l’elenco di prima resta e l’errore gli sta sopra.
 
 ## La pagina App
 

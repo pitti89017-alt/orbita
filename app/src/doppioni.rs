@@ -3,25 +3,30 @@
 use crate::apri;
 use orbita_core::{
     Controllo, Vista,
-    doppioni::{Avanzamento, Gruppo, Niente, anteprima, candidati, confronta, ancora_copie},
+    doppioni::{Avanzamento, Gruppo, Niente, ancora_copie, anteprima, candidati_e_chiuse, confronta, non_viste, proteggi},
     pulizia::{Adesso, Piano, Posti, Protetti},
 };
 use serde::Serialize;
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, atomic::Ordering::Relaxed},
 };
 
 /// Risultati di prima, o un numero che la finestra non ha avuto.
 const VECCHIO: &str = "I doppioni mostrati sono di prima: cercali di nuovo.";
 
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ElencoDoppioni {
     /// Il numero da rimandare con l'anteprima.
     pub elenco: u64,
     /// La ricerca è stata fermata: ci sono solo i gruppi controllati fino in fondo.
     pub annullata: bool,
+    /// Cartelle in cui si cerca ma dove non si è potuto guardare.
+    pub non_viste: Vec<String>,
+    /// Cartelle e file che non si sono lasciati leggere.
+    pub non_letti: u64,
     pub gruppi: Vec<GruppoVisto>,
 }
 
@@ -59,6 +64,8 @@ struct Visto {
     /// Zero finché non si è cercato.
     elenco: u64,
     annullata: bool,
+    non_viste: Vec<String>,
+    non_letti: u64,
     download: Option<PathBuf>,
     gruppi: Arc<Vec<Gruppo>>,
 }
@@ -70,25 +77,28 @@ pub struct Trovati {
 }
 
 impl Trovati {
-    pub fn cerca(&self, v: &Vista, posti: &Posti, cartelle: &[PathBuf], controllo: &Controllo, avanza: &Avanzamento) -> ElencoDoppioni {
-        let gruppi = Arc::new(confronta(candidati(v, posti, cartelle), controllo, avanza));
-        let download = orbita_core::download::cartella(posti);
+    /// `download`: la cartella Download com'è per il sistema, per dire quali copie stanno lì.
+    pub fn cerca(&self, v: &Vista, posti: &Posti, cartelle: &[PathBuf], download: Option<PathBuf>, controllo: &Controllo, avanza: &Avanzamento) -> ElencoDoppioni {
+        let (file, chiuse) = candidati_e_chiuse(v, posti, cartelle);
+        let gruppi = Arc::new(confronta(file, controllo, avanza));
+        let non_letti = chiuse + avanza.non_letti.load(Relaxed);
+        let non_viste: Vec<String> = non_viste(v, posti, cartelle).iter().map(|c| c.to_string_lossy().into_owned()).collect();
         let annullata = controllo.annullato();
         let mut visto = apri(&self.visto);
         let elenco = visto.elenco + 1;
-        *visto = Visto { elenco, annullata, download: download.clone(), gruppi: gruppi.clone() };
+        *visto = Visto { elenco, annullata, non_viste: non_viste.clone(), non_letti, download: download.clone(), gruppi: gruppi.clone() };
         let tutte = gruppi.iter().flat_map(|g| &g.copie).map(|c| c.via.clone()).collect();
-        ElencoDoppioni { elenco, annullata, gruppi: righe(&gruppi, download.as_deref(), &tutte) }
+        ElencoDoppioni { elenco, annullata, non_viste, non_letti, gruppi: righe(&gruppi, download.as_deref(), &tutte) }
     }
 
     /// L'ultima ricerca, senza quello che nel frattempo è stato tolto. Si guardano solo i dati dei file, non il contenuto.
     pub fn ultimo(&self) -> Option<ElencoDoppioni> {
         // Il lucchetto non si tiene mentre si guarda il disco.
-        let (elenco, annullata, download, gruppi) = {
+        let (elenco, annullata, non_viste, non_letti, download, gruppi) = {
             let v = apri(&self.visto);
-            (v.elenco, v.annullata, v.download.clone(), v.gruppi.clone())
+            (v.elenco, v.annullata, v.non_viste.clone(), v.non_letti, v.download.clone(), v.gruppi.clone())
         };
-        (elenco > 0).then(|| ElencoDoppioni { elenco, annullata, gruppi: righe(&gruppi, download.as_deref(), &ancora_copie(&gruppi)) })
+        (elenco > 0).then(|| ElencoDoppioni { elenco, annullata, non_viste, non_letti, gruppi: righe(&gruppi, download.as_deref(), &ancora_copie(&gruppi)) })
     }
 
     /// Cosa succederebbe togliendo le copie `scelti` di quella ricerca. `None` se è stata annullata.
@@ -107,6 +117,13 @@ impl Trovati {
             Err(Niente::NumeroInventato) => Err(VECCHIO.into()),
             Err(Niente::TutteLeCopie) => Err("Di ogni file deve restare almeno una copia.".into()),
         }
+    }
+
+    /// Per la pagina Download, che dei gruppi non sa niente: di una copia conosciuta ne resta sempre una.
+    pub fn proteggi(&self, piano: &mut Piano) {
+        // Il lucchetto non si tiene mentre si guarda il disco.
+        let gruppi = apri(&self.visto).gruppi.clone();
+        proteggi(piano, &gruppi);
     }
 
     /// I file che, guardati adesso, hanno ancora una copia identica: per il segno nella pagina Download.
@@ -166,7 +183,7 @@ mod prove {
 
     fn cerca(t: &Trovati, b: &Banco) -> ElencoDoppioni {
         let cartelle = [b.via("Downloads"), b.via("Documents")];
-        t.cerca(&vista(b, 0), &b.posti, &cartelle, &Controllo::default(), &Avanzamento::default())
+        t.cerca(&vista(b, 0), &b.posti, &cartelle, Some(b.via("Downloads")), &Controllo::default(), &Avanzamento::default())
     }
 
     fn ora() -> Adesso<'static> {
@@ -256,5 +273,32 @@ mod prove {
         std::fs::remove_file(b.via("Documents/film.mov")).unwrap();
         let con = t.con_una_copia();
         assert!(!con.contains(&b.via("Downloads/film.mov")) && con.contains(&b.via("Downloads/a.bin")));
+    }
+
+    #[test]
+    fn la_pagina_download_non_toglie_tutte_le_copie() {
+        let b = banco();
+        b.file("Downloads/gita.zip", 3 * MB);
+        b.file("Downloads/gita (1).zip", 3 * MB);
+        let t = Trovati::default();
+        cerca(&t, &b);
+        let s = crate::download::Scaricati::default();
+        let elenco = s.elenco(&s.turno(), Some(b.via("Downloads")), &b.posti, &[], &orbita_platform::LettoreNormale).unwrap().unwrap();
+        let scelti: Vec<u32> = elenco.voci.iter().filter(|v| v.nome.starts_with("gita")).map(|v| v.id as u32).collect();
+        let mut piano = s.anteprima(elenco.elenco, &scelti, &Protetti::con(&b.posti, &[]), &ora(), &Controllo::default()).unwrap().unwrap();
+        t.proteggi(&mut piano);
+        let salti: Vec<_> = piano.voci.iter().filter_map(|v| v.salto.as_ref().map(|s| (v.via.file_name().unwrap().to_str().unwrap(), s.chiave().0))).collect();
+        assert_eq!(salti, [("gita.zip", "ultima-copia")]);
+    }
+
+    #[test]
+    fn la_finestra_sa_cosa_non_si_e_guardato() {
+        let b = banco();
+        let fuori = b.radice.join("Dati");
+        std::fs::create_dir_all(&fuori).unwrap();
+        let t = Trovati::default();
+        let e = t.cerca(&vista(&b, 0), &b.posti, &[b.via("Downloads"), b.via("Documents"), fuori.clone()], None, &Controllo::default(), &Avanzamento::default());
+        assert_eq!((e.non_viste.clone(), e.non_letti), (vec![fuori.to_string_lossy().into_owned()], 0));
+        assert_eq!(t.ultimo().unwrap().non_viste, e.non_viste);
     }
 }

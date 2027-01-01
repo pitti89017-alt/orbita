@@ -43,6 +43,8 @@ pub struct Gruppo {
 pub struct Avanzamento {
     pub da_leggere: AtomicU64,
     pub letti: AtomicU64,
+    /// I file che non si sono lasciati leggere.
+    pub non_letti: AtomicU64,
 }
 
 /// Come si guarda e si apre un file. I test mettono il loro.
@@ -88,18 +90,26 @@ pub fn confronta_con(candidati: Vec<Candidato>, fonte: &dyn Fonte, controllo: &C
     for (peso, copie) in pesi.into_iter().rev() {
         let tutte = peso * copie.len() as u64;
         let mut uguali = Vec::new();
-        for vicine in per_impronta(copie, |c| impronta(fonte, c, false, controllo, &mut pezzo, &|_| ())) {
+        // Chi non si lascia leggere si conta: fermarsi a metà non conta.
+        let contato = |i: Option<[u8; 32]>| {
+            if i.is_none() && !controllo.annullato() {
+                avanza.non_letti.fetch_add(1, Relaxed);
+            }
+            i
+        };
+        for vicine in per_impronta(copie, |c| contato(impronta(fonte, c, false, controllo, &mut pezzo, &|_| ()))) {
             uguali.extend(per_impronta(vicine, |c| {
-                impronta(fonte, c, true, controllo, &mut pezzo, &|n| {
+                contato(impronta(fonte, c, true, controllo, &mut pezzo, &|n| {
                     avanza.letti.fetch_add(n, Relaxed);
-                })
+                }))
             }));
         }
         if controllo.annullato() {
             break;
         }
         for mut copie in uguali {
-            copie.sort_by(|a, b| (a.identita.modificata, &a.via).cmp(&(b.identita.modificata, &b.via)));
+            // La prima è quella da tenere: la più vecchia, e a pari data quella che non sembra una copia.
+            copie.sort_by_cached_key(|c| (c.identita.modificata, sembra_una_copia(&c.via), fs::metadata(&c.via).and_then(|m| m.created()).ok(), c.via.clone()));
             trovati.push(Gruppo { peso, copie });
         }
         // Anche quello scartato senza leggerlo tutto è fatto.
@@ -119,6 +129,18 @@ fn com_e(fonte: &dyn Fonte, via: &Path) -> Option<(Identita, Option<u64>)> {
     let v = fonte.guarda(via).ok()??.voce;
     let si = v.tipo == Tipo::File && !v.solo_cloud && v.logica >= FILE_DA_SOLO;
     si.then_some((Identita { id: v.id?, tipo: v.tipo, logica: v.logica, modificata: v.modificata }, v.clone))
+}
+
+/// Il nome che i programmi danno a una copia: «film copia», «tesi (1)», «conto - Copia», «Copia di relazione».
+fn sembra_una_copia(via: &Path) -> bool {
+    let nome = via.file_stem().unwrap_or_default().to_string_lossy().to_lowercase();
+    let numero = |n: &str| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
+    // Il numero in fondo, se c'è: tra parentesi, oppure dopo uno spazio.
+    let (senza, tra_parentesi) = match nome.strip_suffix(')').and_then(|n| n.rsplit_once('(')) {
+        Some((prima, n)) if numero(n) => (prima.trim_end(), true),
+        _ => (nome.rsplit_once(' ').filter(|(_, n)| numero(n)).map_or(nome.as_str(), |(prima, _)| prima), false),
+    };
+    tra_parentesi || senza.ends_with(" copia") || senza.ends_with(" copy") || nome.starts_with("copia di ") || nome.starts_with("copy of ")
 }
 
 /// Solo i gruppi di almeno due con la stessa impronta. Chi non si lascia leggere esce.

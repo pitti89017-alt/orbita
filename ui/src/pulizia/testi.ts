@@ -158,6 +158,7 @@ const MOTIVI: Record<Exclude<Salto['perche'], 'app-aperta'>, string> = {
   'senza-registro': 'Orbita non riesce a scrivere il suo registro, e senza non sposta niente.',
   'senza-cestino': 'Orbita non può guardare nel Cestino.',
   'copia-cambiata': 'La copia che doveva restare è cambiata o non c’è più: questa non si sposta.',
+  'ultima-copia': 'Hai scelto tutte le copie di questo file: questa resta.',
   interrotto: 'Orbita si è fermata prima di arrivarci.',
   'non-so': 'Non è chiaro com’è finita: controlla se è al suo posto o nel Cestino.',
 };

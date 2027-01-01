@@ -54,6 +54,8 @@ pub enum Salto {
     Interrotto,
     /// Un doppione di cui non si trova più, o non è più identica, la copia che doveva restare.
     CopiaCambiata,
+    /// Si erano scelte tutte le copie di un file: questa resta.
+    UltimaCopia,
 }
 
 impl Salto {
@@ -77,6 +79,7 @@ impl Salto {
             Salto::SenzaCestino => "senza-cestino",
             Salto::Interrotto => "interrotto",
             Salto::CopiaCambiata => "copia-cambiata",
+            Salto::UltimaCopia => "ultima-copia",
         };
         (chiave, None)
     }

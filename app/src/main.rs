@@ -445,7 +445,9 @@ async fn download_anteprima(app: AppHandle, elenco: u64, scelti: Vec<u32>) -> Re
     una_alla_volta(&app, move |controllo| {
         let posti = Posti::del_sistema().map_err(|e| e.to_string())?;
         let piano = a.state::<Scaricati>().anteprima(elenco, &scelti, &Protetti::del_sistema(&posti), &Adesso::del_sistema(), controllo)?;
-        Ok(piano.map(|p| {
+        Ok(piano.map(|mut p| {
+            // Di un file con doppioni ne resta sempre una copia, anche togliendola da qui.
+            a.state::<Trovati>().proteggi(&mut p);
             let voci: Vec<_> = p.voci.iter().map(Into::into).collect();
             let tuoi = p.voci.iter().filter(|v| v.salto.is_none()).count();
             Anteprima { piano: a.state::<Cestinaio>().metti(p), pronto: cestino_del_sistema().pronto().is_ok(), tuoi, voci }
@@ -464,7 +466,7 @@ async fn doppioni_cerca(app: AppHandle, canale: Channel<Letti>) -> Result<Option
         let avanza = orbita_core::doppioni::Avanzamento::default();
         let manda = || canale.send(Letti { letti: avanza.letti.load(Relaxed), da_leggere: avanza.da_leggere.load(Relaxed) }).is_ok();
         let cartelle = orbita_core::doppioni::cartelle(&posti);
-        Ok(Some(con_avanzamento(manda, || a.state::<Trovati>().cerca(&vista, &posti, &cartelle, controllo, &avanza))))
+        Ok(Some(con_avanzamento(manda, || a.state::<Trovati>().cerca(&vista, &posti, &cartelle, orbita_core::download::cartella(&posti), controllo, &avanza))))
     })
     .await
 }
