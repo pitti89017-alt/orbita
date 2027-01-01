@@ -32,6 +32,8 @@
     "allow-app-mostra",
     "allow-app-rimozione",
     "allow-app-controlla",
+    "allow-download-elenco",
+    "allow-download-anteprima",
     "allow-avvio-elenco",
     "allow-avvio-cambia",
     "allow-avvio-riaccendi",

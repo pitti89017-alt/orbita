@@ -30,6 +30,8 @@ fn main() {
         "app_mostra",
         "app_rimozione",
         "app_controlla",
+        "download_elenco",
+        "download_anteprima",
         "avvio_elenco",
         "avvio_cambia",
         "avvio_riaccendi",

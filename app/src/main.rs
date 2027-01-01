@@ -7,6 +7,7 @@ mod analisi;
 mod archivio;
 mod avvio;
 mod cestino;
+mod download;
 mod consumi;
 mod installate;
 mod pulizia;
@@ -16,6 +17,7 @@ use aggiornamenti::{Aggiornatore, Visto};
 use analisi::{Analista, AnalisiVista, Avanzamento, Cambiamenti, Situazione, con_avanzamento};
 use cestino::{Cestinaio, Fatte, RegistroVisto, Tornate};
 use consumi::Consumi;
+use download::{ElencoDownload, Scaricati};
 use avvio::{Avvio, ElencoAvvio};
 use installate::{ElencoApp, Installate, Pesata, Rimasta, Scheda};
 use orbita_core::{
@@ -412,6 +414,33 @@ async fn app_controlla(app: AppHandle, elenco: u64, id: usize) -> Result<Rimasta
     .await
 }
 
+/// Cosa c'è nella cartella Download, letta adesso. Vuoto se intanto è stata chiesta un'altra lettura.
+#[tauri::command]
+async fn download_elenco(app: AppHandle) -> Result<Option<ElencoDownload>, String> {
+    in_disparte(move || {
+        let posti = Posti::del_sistema().map_err(|e| e.to_string())?;
+        let ho = installate(&posti.personale);
+        app.state::<Scaricati>().elenco(orbita_core::download::cartella(&posti), &posti, &ho, lettore_del_sistema())
+    })
+    .await
+}
+
+/// L'anteprima delle voci scelte in Download: si conferma con `esegui`, come le altre.
+#[tauri::command]
+async fn download_anteprima(app: AppHandle, elenco: u64, scelti: Vec<u32>) -> Result<Option<Anteprima>, String> {
+    let a = app.clone();
+    una_alla_volta(&app, move |controllo| {
+        let posti = Posti::del_sistema().map_err(|e| e.to_string())?;
+        let piano = a.state::<Scaricati>().anteprima(elenco, &scelti, &Protetti::del_sistema(&posti), &Adesso::del_sistema(), controllo)?;
+        Ok(piano.map(|p| {
+            let voci: Vec<_> = p.voci.iter().map(Into::into).collect();
+            let tuoi = p.voci.iter().filter(|v| v.salto.is_none()).count();
+            Anteprima { piano: a.state::<Cestinaio>().metti(p), pronto: cestino_del_sistema().pronto().is_ok(), tuoi, voci }
+        }))
+    })
+    .await
+}
+
 /// Quello che parte da solo, letto adesso.
 #[tauri::command]
 async fn avvio_elenco(app: AppHandle) -> Result<ElencoAvvio, String> {
@@ -646,6 +675,7 @@ fn main() {
             pronta, situazione, analizza_disco, ramo, via, cambiamenti, pausa, annulla, computer, consumi, scansiona, riposa, tieni, pulizia,
             grandi, eliminabile, anteprima, esegui, rimetti, elimina, registro, apri_cestino,
             app_elenco, app_pesa, app_scheda, app_anteprima, app_mostra, app_rimozione, app_controlla,
+            download_elenco, download_anteprima,
             avvio_elenco, avvio_cambia, avvio_riaccendi, avvio_impostazioni,
             strumenti, usa_strumento, storia_strumenti, apri_backup,
             aggiornamenti, aggiorna_da_sola, cerca_aggiornamenti, aggiorna_adesso
@@ -657,6 +687,7 @@ fn main() {
             app.manage(Analista::nuovo(dati.join("analisi.db")));
             app.manage(Cestinaio::nuovo(dati.join("registro.db")));
             app.manage(Installate::default());
+            app.manage(Scaricati::default());
             app.manage(Avvio::default());
             app.manage(Strumenti::nuovi(dati.join("strumenti.db"), attrezzi()));
             app.manage(Aggiornatore::nuovo(&dati, app.package_info().version.clone(), con_la_chiave));
