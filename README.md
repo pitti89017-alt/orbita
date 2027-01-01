@@ -2,7 +2,7 @@
 
 App per capire cosa occupa spazio sul computer e fare pulizia senza rischi. Mac con Apple Silicon e Windows 10 e 11. Il nome è provvisorio.
 
-Ora siamo alla **tappa 3**, Download e doppioni, dopo la 4 (la 0.7.0 ha portato le app, la 0.8.0 quello che parte all’avvio): la 0.9.0 porta la pagina **Download**, i doppioni arrivano dopo. Orbita legge il disco, mostra dove va lo spazio e dice cosa si potrebbe togliere: chi l'ha creato, quanto pesa, cosa succede se lo togli e un consiglio con il motivo. A scegliere resta chi usa il computer.
+Ora siamo alla **tappa 3**, Download e doppioni, dopo la 4 (la 0.7.0 ha portato le app, la 0.8.0 quello che parte all’avvio): la 0.9.0 ha portato la pagina **Download**, la 0.10.0 i **Doppioni**. Orbita legge il disco, mostra dove va lo spazio e dice cosa si potrebbe togliere: chi l'ha creato, quanto pesa, cosa succede se lo togli e un consiglio con il motivo. A scegliere resta chi usa il computer.
 
 Dalla seconda analisi in poi, nella pagina **Disco**, «Cosa è cambiato» dice quali cartelle sono cresciute o calate di almeno 200 MB dall’analisi di almeno un giorno prima (se non c’è ancora, dalla più vecchia) e come è andato lo spazio libero.
 
@@ -33,7 +33,21 @@ Nella pagina **Download** c’è quello che sta al primo livello della cartella 
 
 Orbita non spunta niente da sola: sono file tuoi. Quello che scegli passa dagli stessi passaggi di sopra (anteprima, conferma, Cestino, Registro). Le cartelle sincronizzate e i file solo nel cloud si vedono ma non si spuntano, e non vengono scaricati. Orbita non dice se un file è mai stato aperto: non lo può sapere con certezza.
 
+Un file con una copia identica altrove è segnato, dopo aver cercato i doppioni.
+
 Non c’è ancora il riordino in sottocartelle.
+
+## I doppioni
+
+Nella pagina **Doppioni** si cercano, quando lo si chiede, i file **identici byte per byte** in Download, Documenti, Scrivania, Immagini, Musica e Filmati (Video su Windows). Serve un’analisi del disco: i file da 1 MB in su vengono dall’ultima, e poi si rileggono. La ricerca si può mettere in pausa e annullare.
+
+- Non si guarda dentro i progetti di programmazione, le raccolte (Foto, Musica, Lightroom), i programmi e le cartelle nascoste. I file rimasti solo nel cloud non si leggono, così non vengono scaricati.
+- Niente è già spuntato. «Scegli le copie in più» usa la regola che si sceglie: tieni la più vecchia, quelle fuori da Download, o quelle in una cartella.
+- Di ogni file resta sempre almeno una copia: l’ultima non si può spuntare, e il motore rifiuta comunque di toglierle tutte. Un attimo prima di spostare rilegge il file e la copia che resta: se non sono più identici, non sposta.
+- Le copie sincronizzate si vedono ma non si tolgono. Se rimane solo una di quelle, l’anteprima lo dice: cancellandola da un altro dispositivo sparirebbe anche da qui.
+- Si passa dal Cestino, con il Registro e «Rimetti a posto».
+
+Dove non cerca o non toglie: se Documenti, Scrivania o Immagini sono sincronizzate (iCloud sul Mac, OneDrive su Windows), lì le copie si vedono ma restano. Su Windows, una di quelle cartelle spostata fuori dalla cartella personale non viene guardata. Non ci sono ancora le foto simili.
 
 ## Le app
 
