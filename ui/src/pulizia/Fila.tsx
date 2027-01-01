@@ -19,17 +19,17 @@ export type PropsRiga<V> = Posto & {
 
 type Voce = { id: number; nome: string; peso: number; modificata: number; chi?: string };
 /** Una riga che si può scegliere e aprire. `sotto`: la scritta piccola sotto il nome. */
-export function Fila({ voce: v, sotto, scelta, aperta, spunta, apri, children, ...posto }: PropsRiga<Voce> & { sotto: ReactNode }) {
+export function Fila({ voce: v, sotto, ferma, scelta, aperta, spunta, apri, children, ...posto }: PropsRiga<Voce> & { sotto: ReactNode; /** Non si può scegliere. */ ferma?: boolean }) {
   return (
     <li {...posto} className="riga">
-      <label className="casella"><input type="checkbox" checked={scelta} onChange={e => spunta(v.id, e.target.checked)} aria-label={`Seleziona ${v.nome}`} /></label>
+      <label className="casella"><input type="checkbox" checked={scelta} disabled={ferma} onChange={e => spunta(v.id, e.target.checked)} aria-label={`Seleziona ${v.nome}`} /></label>
       <button type="button" aria-expanded={aperta} onClick={() => apri(v.id)}>
         <span className="grid min-w-0 flex-1 leading-[1.36]">
           <bdi className="truncate">{v.nome}</bdi>
           <span className="truncate text-[13px] text-tenue">{sotto}</span>
         </span>
         {v.chi !== undefined && <bdi className="col-chi truncate">{v.chi}</bdi>}
-        <span className="col-quando truncate">{data(v.modificata)}</span>
+        <span className="col-quando truncate">{v.modificata ? data(v.modificata) : '—'}</span>
         <span className="col-peso">{peso(v.peso)}</span>
       </button>
       {children}
@@ -37,8 +37,8 @@ export function Fila({ voce: v, sotto, scelta, aperta, spunta, apri, children, .
   );
 }
 
-export const Colonne = ({ chi }: { chi?: boolean }) => (
-  <div className="colonne" aria-hidden="true"><span className="flex-1 pl-[44px]">Nome</span>{chi && <span className="col-chi">Creato da</span>}<span className="col-quando">Modificato</span><span className="col-peso">Dimensione</span></div>
+export const Colonne = ({ chi, quando = 'Modificato' }: { chi?: boolean; quando?: string }) => (
+  <div className="colonne" aria-hidden="true"><span className="flex-1 pl-[44px]">Nome</span>{chi && <span className="col-chi">Creato da</span>}<span className="col-quando">{quando}</span><span className="col-peso">Dimensione</span></div>
 );
 
 /** Su e giù passano alla riga vicina, restando sulla casella o sul nome. */
