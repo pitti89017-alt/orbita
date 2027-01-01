@@ -64,7 +64,7 @@
 
 - [x] Test `di_un_indirizzo_si_mostra_solo_il_sito` (senza utente, percorso o parametri).
 - [x] Test `un_origine_che_non_si_capisce_non_si_mostra`.
-- [ ] Sui Mac e Windows di GitHub: scrivere l’attributo su un file di prova e rileggerlo.
+- [x] Sui Mac e Windows di GitHub: scrivere l’attributo su un file di prova e rileggerlo.
 
 ### Lavoro 3. Installer di un’app che hai già
 
