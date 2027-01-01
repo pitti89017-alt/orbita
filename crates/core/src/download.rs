@@ -4,7 +4,7 @@ use crate::{
     Controllo, Progresso, analizza, lavoratori,
     pulizia::{Divieto, NON_SI_SA, Nomi, Posti, percorso_vero, recenti},
 };
-use orbita_platform::{Lettore, Tipo, Voce};
+use orbita_platform::{Installata, Lettore, Tipo, Voce};
 use std::{
     cmp::Reverse,
     collections::HashMap,
@@ -36,6 +36,12 @@ const ESTENSIONI: &[(Categoria, &[&str])] = &[
 
 /// Quello che i sistemi lasciano per conto loro, oltre ai nomi che cominciano col punto.
 const DI_SISTEMA: &[&str] = &["desktop.ini", "thumbs.db"];
+
+/// Parole che nel nome di un installer dicono per quale computer è, non di chi è.
+const CONTORNO: &[&str] = &[
+    "setup", "installer", "install", "mac", "macos", "osx", "darwin", "win", "win32", "win64", "windows", "x64", "x86", "arm64", "aarch64", "amd64", "bit", "universal", "intel", "silicon", "applesilicon",
+    "latest", "stable", "offline", "online", "web", "user", "system", "full",
+];
 
 pub fn categoria(nome: &str) -> Categoria {
     let Some(estensione) = Path::new(nome).extension().and_then(|e| e.to_str()).map(str::to_lowercase) else { return Categoria::Altro };
@@ -77,6 +83,35 @@ pub fn cartella(posti: &Posti) -> Option<PathBuf> {
     #[cfg(not(windows))]
     let via = posti.personale.join("Downloads");
     percorso_vero(&via).ok()
+}
+
+/// L'app installata di cui questo file sembra l'installer. È un indizio dal nome: nel dubbio, niente.
+pub fn installer_di<'a>(nome: &str, app: &'a [Installata]) -> Option<&'a str> {
+    if categoria(nome) != Categoria::Installer {
+        return None;
+    }
+    let cercata = chiave(Path::new(nome).file_stem()?.to_str()?)?;
+    app.iter().find(|a| chiave(&a.nome).as_ref() == Some(&cercata)).map(|a| a.nome.as_str())
+}
+
+/// Il nome di un programma senza versione, sistema e parole di contorno. `None` se non resta abbastanza.
+fn chiave(nome: &str) -> Option<String> {
+    // Windows scrive tra parentesi per chi è: «(x64 it)», «(User)».
+    let mut dentro = 0;
+    let fuori: String = nome
+        .chars()
+        .filter(|c| {
+            dentro += i32::from(*c == '(') - i32::from(*c == ')');
+            dentro <= 0 && *c != ')'
+        })
+        .collect();
+    let di_versione = |p: &str| p.strip_prefix('v').unwrap_or(p).chars().all(|c| c.is_ascii_digit());
+    let mut chiave: String = fuori.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty() && !di_versione(p) && !CONTORNO.contains(p)).collect();
+    // «ChromeSetup», scritto attaccato.
+    while let Some(prima) = ["setup", "installer"].iter().find_map(|f| chiave.strip_suffix(f)) {
+        chiave = prima.to_string();
+    }
+    (chiave.chars().count() >= 3).then_some(chiave)
 }
 
 /// Quello che c'è nel primo livello di `cartella`, senza i collegamenti. `None` se è stata annullata.

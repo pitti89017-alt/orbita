@@ -5,10 +5,10 @@ mod comune;
 use comune::{Banco, GIORNO, MB, adesso};
 use orbita_core::{
     Controllo,
-    download::{Categoria, Scaricato, categoria, elenco},
+    download::{Categoria, Scaricato, categoria, elenco, installer_di},
     pulizia::{Divieto, Sistema},
 };
-use orbita_platform::LettoreNormale;
+use orbita_platform::{Installata, LettoreNormale};
 use std::fs;
 
 fn banco() -> Banco {
@@ -125,4 +125,34 @@ fn si_puo_annullare() {
     let c = Controllo::default();
     c.annulla();
     assert!(elenco(&b.via("Downloads"), &b.posti, &LettoreNormale, &c).unwrap().is_none());
+}
+
+fn app(nomi: &[&str]) -> Vec<Installata> {
+    nomi.iter().map(|n| Installata { nome: n.to_string(), ..Default::default() }).collect()
+}
+
+#[test]
+fn riconosce_l_installer_dal_nome() {
+    let ho = app(&["Slack", "Google Chrome", "Visual Studio Code", "Microsoft Teams", "7-Zip 23.01 (x64)", "Mozilla Firefox (x64 it)", "1Password"]);
+    for (file, atteso) in [
+        ("Slack-4.39.95-macOS.dmg", "Slack"),
+        ("GoogleChrome.dmg", "Google Chrome"),
+        ("VisualStudioCodeSetup-x64-1.90.0.exe", "Visual Studio Code"),
+        ("Microsoft_Teams_osx.pkg", "Microsoft Teams"),
+        ("7z2301-x64.msi", ""),
+        ("7-Zip-x64.msi", "7-Zip 23.01 (x64)"),
+        ("Mozilla Firefox Setup 128.0.exe", "Mozilla Firefox (x64 it)"),
+        ("1Password Installer.exe", "1Password"),
+    ] {
+        assert_eq!(installer_di(file, &ho), (!atteso.is_empty()).then_some(atteso), "{file}");
+    }
+}
+
+#[test]
+fn un_nome_generico_non_indovina() {
+    // Le app di prova hanno nomi che, tolte le parole di contorno, restano vuoti o quasi.
+    let ho = app(&["Setup", "Installer", "Go", "Slack"]);
+    for file in ["setup.exe", "installer.dmg", "Install-x64.msi", "go1.22.pkg", "Slack.zip", "slack-note.pdf", "Slackware.exe", "4.2.exe"] {
+        assert_eq!(installer_di(file, &ho), None, "{file}");
+    }
 }
