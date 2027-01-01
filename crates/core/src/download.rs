@@ -1,13 +1,14 @@
-//! La cartella Download: cosa c'è, di che tipo, quanto pesa e da quando. Qui si guarda e basta.
+//! La cartella Download: cosa c'è, di che tipo, quanto pesa e da quando, e cosa succederebbe togliendone un pezzo.
+//! Qui non si tocca niente: si sposta solo con [`crate::pulizia::esegui`].
 
 use crate::{
-    Controllo, Progresso, analizza, lavoratori,
-    pulizia::{Divieto, NON_SI_SA, Nomi, Posti, percorso_vero, recenti},
+    Controllo, IdNodo, Progresso, analizza, lavoratori,
+    pulizia::{Adesso, Divieto, Identita, Legati, NON_SI_SA, NientePiano, Nomi, Piano, Posti, Protetti, Salto, VocePiano, controlla, guarda, percorso_vero, recenti},
 };
 use orbita_platform::{Installata, Lettore, Tipo, Voce};
 use std::{
     cmp::Reverse,
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs, io,
     path::{Path, PathBuf},
     time::UNIX_EPOCH,
@@ -63,6 +64,8 @@ pub struct Scaricato {
     pub arrivato: i64,
     /// Perché da qui non si può togliere, per quello che si vede dal nome. Il resto lo guarda l'anteprima.
     pub fermo: Option<Divieto>,
+    /// Chi era quando l'elenco è stato letto. `None` se non si è potuto guardare.
+    pub identita: Option<Identita>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -157,13 +160,41 @@ pub fn elenco(cartella: &Path, posti: &Posti, lettore: &dyn Lettore, controllo: 
         };
         // Di un file rimasto nel cloud non si apre niente, nemmeno il segno di dove viene.
         let sito = if v.solo_cloud { None } else { sito(&via) };
-        voci.push(Scaricato { via, categoria, sito, peso, parziale, arrivato, fermo });
+        let identita = guarda(&via).ok().flatten().and_then(|g| Some(Identita { id: g.voce.id?, tipo: g.voce.tipo, logica: g.voce.logica, modificata: g.voce.modificata }));
+        voci.push(Scaricato { via, categoria, sito, peso, parziale, arrivato, fermo, identita });
     }
     if !controllo.si_continua() {
         return Ok(None);
     }
     voci.sort_by(|a, b| (Reverse(a.peso), &a.via).cmp(&(Reverse(b.peso), &b.via)));
     Ok(Some(Elenco { voci, incompleto }))
+}
+
+/// L'anteprima delle voci `scelti`, che sono posizioni in [`Elenco::voci`]: da fuori non arrivano percorsi.
+/// Rilegge il disco adesso, e quello che non è più com'era nell'elenco si salta.
+pub fn anteprima(voci: &[Scaricato], scelti: &[usize], protetti: &Protetti, adesso: &Adesso, controllo: &Controllo) -> Result<Piano, NientePiano> {
+    if scelti.iter().any(|s| *s >= voci.len()) {
+        return Err(NientePiano::NumeroInventato);
+    }
+    let scelti: HashSet<usize> = scelti.iter().copied().collect();
+    let mut legati = Legati::default();
+    let mut piano = Vec::new();
+    for (numero, s) in voci.iter().enumerate().filter(|(i, _)| scelti.contains(i)) {
+        // Di una cartella basta che sia la stessa: cosa contiene si rilegge, e l'anteprima lo dice.
+        let uguale = |i: &Identita| s.identita.is_some_and(|prima| (i.id, i.tipo) == (prima.id, prima.tipo) && (i.tipo == Tipo::Cartella || *i == prima));
+        let esito = controlla(&s.via, None, None, &uguale, protetti, adesso, controllo);
+        // Se si è annullato a metà, quello che si è letto non è tutto.
+        if !controllo.si_continua() {
+            return Err(NientePiano::Annullato);
+        }
+        let (identita, (peso, libera), salto): (_, _, Option<Salto>) = match esito {
+            Ok((identita, pesi)) => (Some(identita), pesi.con(&mut legati), None),
+            Err(salto) => (None, (s.peso, 0), Some(salto)),
+        };
+        let trattenuti = if identita.is_some() { peso - libera } else { 0 };
+        piano.push(VocePiano { nodo: IdNodo(numero as u32), via: s.via.clone(), regola: None, identita, peso, libera, trattenuti, salto });
+    }
+    Ok(Piano { numero: 0, quando: adesso.quando, voci: piano, app: None })
 }
 
 /// Il sito da cui è stato scaricato.

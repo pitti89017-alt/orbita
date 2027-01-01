@@ -2,11 +2,11 @@
 
 mod comune;
 
-use comune::{Banco, GIORNO, MB, adesso};
+use comune::{Banco, GIORNO, MB, Scena, adesso, ora, prova::Prova};
 use orbita_core::{
     Controllo,
-    download::{Categoria, Scaricato, categoria, elenco, installer_di},
-    pulizia::{Divieto, Sistema},
+    download::{Categoria, Scaricato, anteprima, categoria, elenco, installer_di},
+    pulizia::{Divieto, Esito, NientePiano, Protetti, Salto, Sistema, rimetti},
 };
 use orbita_platform::{Installata, LettoreNormale};
 use std::fs;
@@ -155,4 +155,65 @@ fn un_nome_generico_non_indovina() {
     for file in ["setup.exe", "installer.dmg", "Install-x64.msi", "go1.22.pkg", "Slack.zip", "slack-note.pdf", "Slackware.exe", "4.2.exe"] {
         assert_eq!(installer_di(file, &ho), None, "{file}");
     }
+}
+
+#[test]
+fn da_download_si_toglie_solo_quello_che_era_in_elenco() {
+    let mut p = Prova::con_scena(Scena::oggi(banco()));
+    let voci = leggi(&p.s.b);
+    let prova = |scelti: &[usize]| anteprima(&voci, scelti, &p.s.protetti, &ora(&[]), &Controllo::default());
+    assert_eq!(prova(&[voci.len()]).unwrap_err(), NientePiano::NumeroInventato);
+    let piano = prova(&[2, 0, 2]).unwrap();
+    assert_eq!(piano.voci.iter().map(|v| (v.nodo.0, &v.via, v.salto.clone())).collect::<Vec<_>>(), [(0, &voci[0].via, None), (2, &voci[2].via, None)]);
+    assert!(piano.voci.iter().all(|v| v.regola.is_none() && v.peso > 0 && v.libera > 0));
+
+    let r = p.esegui(piano);
+    assert_eq!(r.voci.iter().map(|v| v.esito.clone()).collect::<Vec<_>>(), [Esito::NelCestino, Esito::NelCestino]);
+    assert!(!voci[0].via.exists() && voci[1].via.exists() && !voci[2].via.exists());
+    // Dal Registro si rimette a posto.
+    rimetti(r.operazione.unwrap(), &p.cestino, &mut p.registro, &Controllo::default(), adesso(), &|_| ()).unwrap();
+    assert!(voci.iter().all(|v| v.via.exists()));
+}
+
+#[test]
+fn quello_che_e_cambiato_dall_elenco_si_salta() {
+    let b = banco();
+    b.file("Downloads/vecchia/x", MB);
+    let protetti = Protetti::con(&b.posti, &[]);
+    let voci = leggi(&b);
+    let di = |nome: &str| voci.iter().position(|v| v.via.file_name().unwrap() == nome).unwrap();
+    // Riscritto, sparito, e una cartella al posto di un'altra con lo stesso nome.
+    b.file("Downloads/film.mp4", 2 * MB);
+    fs::remove_file(b.via("Downloads/Slack-4.dmg")).unwrap();
+    fs::rename(b.via("Downloads/vecchia"), b.via("Documents/vecchia")).unwrap();
+    b.file("Downloads/vecchia/x", MB);
+    // Una cartella con qualcosa in più dentro è sempre lei: il peso nuovo si vede nell'anteprima.
+    b.file("Downloads/progetto/nuovo", 2 * MB);
+
+    let scelti = [di("film.mp4"), di("Slack-4.dmg"), di("vecchia"), di("progetto")];
+    let piano = anteprima(&voci, &scelti, &protetti, &ora(&[]), &Controllo::default()).unwrap();
+    let voce = |nome: &str| piano.voci.iter().find(|v| v.nodo.0 as usize == di(nome)).unwrap();
+    assert_eq!(voce("film.mp4").salto, Some(Salto::Cambiato));
+    assert_eq!(voce("Slack-4.dmg").salto, Some(Salto::Sparito));
+    assert_eq!(voce("vecchia").salto, Some(Salto::Cambiato));
+    assert_eq!(voce("progetto").salto, None);
+    assert!(voce("progetto").peso >= 4 * MB);
+    assert_eq!((voce("film.mp4").libera, voce("film.mp4").identita), (0, None));
+}
+
+#[test]
+fn quello_fermo_resta_fermo_anche_se_il_numero_arriva_lo_stesso() {
+    let b = banco();
+    b.file("Downloads/Strumento.app/Contents/x", MB);
+    // Dentro una cartella che si potrebbe togliere c'è una chiave: la cartella resta.
+    b.file("Downloads/chiavi/.ssh/id", 100);
+    let protetti = Protetti::con(&b.posti, &[]);
+    let voci = leggi(&b);
+    let di = |nome: &str| voci.iter().position(|v| v.via.file_name().unwrap() == nome).unwrap();
+    let piano = anteprima(&voci, &[di("Strumento.app"), di("chiavi")], &protetti, &ora(&[]), &Controllo::default()).unwrap();
+    assert!(piano.voci.iter().all(|v| matches!(v.salto, Some(Salto::Vietato(_)))), "{:?}", piano.voci.iter().map(|v| &v.salto).collect::<Vec<_>>());
+
+    let c = Controllo::default();
+    c.annulla();
+    assert_eq!(anteprima(&voci, &[di("film.mp4")], &protetti, &ora(&[]), &c).unwrap_err(), NientePiano::Annullato);
 }
