@@ -2197,6 +2197,7 @@ dependencies = [
  "orbita-platform-windows",
  "rusqlite",
  "serde",
+ "sha2",
  "tempfile",
  "toml",
 ]

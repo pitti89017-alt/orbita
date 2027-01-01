@@ -106,10 +106,10 @@ Si riusano anteprima, conferma, Cestino e Registro di «Elimina dal disco». **F
 
 **File:** `crates/core/src/doppioni/confronto.rs`. A passi, come dice la specifica: peso, poi impronta di inizio e fine, poi impronta di tutto il file (SHA-256). Si può mettere in pausa e annullare.
 
-- [ ] Test `stesso_peso_ma_ultimo_byte_diverso_non_sono_uguali`.
-- [ ] Test `due_nomi_dello_stesso_file_non_sono_doppioni` (hard link).
-- [ ] Test `un_file_solo_nel_cloud_non_si_legge`.
-- [ ] Test `annullato_a_meta_non_da_gruppi_non_controllati`.
+- [x] Test `stesso_peso_ma_ultimo_byte_diverso_non_sono_uguali`.
+- [x] Test `due_nomi_dello_stesso_file_non_sono_doppioni` (hard link).
+- [x] Test `un_file_solo_nel_cloud_non_si_legge`.
+- [x] Test `annullato_a_meta_non_da_gruppi_non_controllati`.
 - [ ] Sul Mac: due cloni APFS si vedono, con scritto che toglierne uno non libera spazio.
 
 ### Lavoro 9. Togliere senza perdere l’ultima copia
