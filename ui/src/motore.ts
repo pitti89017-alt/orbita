@@ -375,6 +375,8 @@ export type ElencoDownload = {
 };
 /** Cosa c'è in Download, dal più pesante. `null` se intanto è stata chiesta un'altra lettura. */
 export const download = () => invoke<ElencoDownload | null>('download_elenco');
+/** La pagina è stata lasciata: il motore smette di leggere. */
+export const downloadBasta = () => invoke<void>('download_basta').catch(() => {});
 /** Come `anteprima`: si conferma con `esegui`. */
 export const downloadAnteprima = (elenco: number, scelti: number[]) => invoke<Anteprima | null>('download_anteprima', { elenco, scelti });
 /** Porta nel Cestino quello che c'era in questa anteprima, e nient'altro. */

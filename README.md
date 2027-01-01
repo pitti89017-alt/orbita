@@ -29,7 +29,7 @@ Cosa si può e cosa no, con le fonti, è in [docs/piani/2026-12-30-strumenti-dei
 
 ## I download
 
-Nella pagina **Download** c’è quello che sta al primo livello della cartella Download, dal più pesante, con tipo, data di arrivo e, quando il sistema lo sa, il sito da cui viene (del sito e basta: non l’indirizzo intero). Si filtra per tipo e per «più vecchi di 30 giorni». Se un installer ha il nome di un’app che hai già, c’è scritto; è un indizio dal nome, non una certezza.
+Nella pagina **Download** c’è quello che sta al primo livello della cartella Download, dal più pesante, con tipo, data (la più recente che si conosce) e, quando il sistema lo sa, il sito da cui viene (del sito e basta: non l’indirizzo intero). Si filtra per tipo e per «più vecchi di 30 giorni». Se un installer ha il nome di un’app che hai già, c’è scritto; è un indizio dal nome, non una certezza.
 
 Orbita non spunta niente da sola: sono file tuoi. Quello che scegli passa dagli stessi passaggi di sopra (anteprima, conferma, Cestino, Registro). Le cartelle sincronizzate e i file solo nel cloud si vedono ma non si spuntano, e non vengono scaricati. Orbita non dice se un file è mai stato aperto: non lo può sapere con certezza.
 

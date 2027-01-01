@@ -1,6 +1,6 @@
 /** Quello che c'è in Download, e le sue parole. Qui non c'è niente di grafico: si prova da solo. */
 import { nomeVisibile } from '../disco/testi';
-import type { TipoDownload, VoceDownload } from '../motore';
+import type { Anteprima, TipoDownload, VoceDownload } from '../motore';
 import { perche } from '../pulizia/testi';
 
 export type Voce = VoceDownload & { /** Per la colonna della data. */ modificata: number };
@@ -21,10 +21,10 @@ export const unite = (voci: VoceDownload[]): Voce[] =>
 /** I tipi per cui c'è almeno una voce. */
 export const presenti = (voci: Voce[]) => FILTRI.filter(([f]) => f === 'tutti' || voci.some(v => GRUPPO[v.tipo] === f));
 
-/** `adesso` in secondi. Di una voce senza data non si può dire che è vecchia. */
+/** `adesso` in secondi. Di una voce senza data non si può dire che è vecchia. Si cerca nel nome, nel sito e nell’app: la cartella è la stessa per tutti. */
 export function filtra(voci: Voce[], filtro: Filtro, vecchi: boolean, testo: string, adesso: number): Voce[] {
   const q = testo.trim().toLowerCase();
-  return voci.filter(v => (filtro === 'tutti' || GRUPPO[v.tipo] === filtro) && (!vecchi || (v.arrivato > 0 && adesso - v.arrivato > VECCHIO)) && (!q || v.via.toLowerCase().includes(q)));
+  return voci.filter(v => (filtro === 'tutti' || GRUPPO[v.tipo] === filtro) && (!vecchi || (v.arrivato > 0 && adesso - v.arrivato > VECCHIO)) && (!q || [v.nome, v.sito, v.installerDi].some(t => t?.toLowerCase().includes(q))));
 }
 
 /** La scritta sotto il nome: la cosa più utile da sapere. */
@@ -34,3 +34,6 @@ export function sotto(v: Voce): string {
   if (v.sito) return `da ${v.sito}`;
   return v.parziale ? `${NOMI[v.tipo]}, pesata solo in parte` : NOMI[v.tipo];
 }
+
+/** L’anteprima ha trovato la cartella diversa da com’è in elenco: l’elenco va riletto. */
+export const superato = (a: Anteprima | null) => !!a?.voci.some(v => v.salto?.perche === 'cambiato' || v.salto?.perche === 'sparito');

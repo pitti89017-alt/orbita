@@ -61,12 +61,23 @@ pub struct Scaricati {
 }
 
 impl Scaricati {
-    /// Legge la cartella e numera le voci. `None` se intanto ne è stata chiesta un'altra.
-    pub fn elenco(&self, cartella: Option<PathBuf>, posti: &Posti, app: &[Installata], lettore: &dyn Lettore) -> Result<Option<ElencoDownload>, String> {
+    /// Il turno di una lettura nuova: quella di prima si ferma. Si prende all'arrivo della richiesta, prima di ogni
+    /// altro lavoro, così una richiesta vecchia che si prepara lentamente non ferma quella nuova.
+    pub fn turno(&self) -> Arc<Controllo> {
+        let turno = Arc::new(Controllo::default());
+        std::mem::replace(&mut *apri(&self.leggendo), turno.clone()).annulla();
+        turno
+    }
+
+    /// Ferma la lettura in corso: la pagina è stata lasciata.
+    pub fn basta(&self) {
+        apri(&self.leggendo).annulla();
+    }
+
+    /// Legge la cartella e numera le voci. `None` se il turno è passato o si è lasciata la pagina.
+    pub fn elenco(&self, turno: &Controllo, cartella: Option<PathBuf>, posti: &Posti, app: &[Installata], lettore: &dyn Lettore) -> Result<Option<ElencoDownload>, String> {
         let cartella = cartella.ok_or("Non trovo la cartella Download.")?;
-        let controllo = Arc::new(Controllo::default());
-        std::mem::replace(&mut *apri(&self.leggendo), controllo.clone()).annulla();
-        let letto = match elenco(&cartella, posti, lettore, &controllo) {
+        let letto = match elenco(&cartella, posti, lettore, turno) {
             Ok(Some(e)) => Some(e),
             Ok(None) => return Ok(None),
             Err(e) if e.kind() == io::ErrorKind::PermissionDenied => None,
@@ -76,7 +87,7 @@ impl Scaricati {
         let (voci, incompleto) = letto.map_or_else(Default::default, |e| (e.voci, e.incompleto));
         let righe = voci.iter().enumerate().map(|(id, s)| riga(id, s, app)).collect();
         let mut visto = apri(&self.visto);
-        if controllo.annullato() {
+        if turno.annullato() {
             return Ok(None);
         }
         *visto = Visto { elenco: visto.elenco + 1, voci: Arc::new(voci) };
@@ -153,7 +164,7 @@ mod prove {
 
     fn leggi(s: &Scaricati, b: &Banco) -> ElencoDownload {
         let app = [Installata { nome: "Slack".into(), ..Default::default() }];
-        s.elenco(Some(b.via("Downloads")), &b.posti, &app, &LettoreNormale).unwrap().unwrap()
+        s.elenco(&s.turno(), Some(b.via("Downloads")), &b.posti, &app, &LettoreNormale).unwrap().unwrap()
     }
 
     #[test]
@@ -189,8 +200,8 @@ mod prove {
     fn senza_cartella_o_senza_permesso_lo_dice() {
         let b = banco();
         let s = Scaricati::default();
-        assert!(s.elenco(None, &b.posti, &[], &LettoreNormale).is_err());
-        assert!(s.elenco(Some(b.via("Downloads/non-c-e")), &b.posti, &[], &LettoreNormale).is_err());
+        assert!(s.elenco(&s.turno(), None, &b.posti, &[], &LettoreNormale).is_err());
+        assert!(s.elenco(&s.turno(), Some(b.via("Downloads/non-c-e")), &b.posti, &[], &LettoreNormale).is_err());
         struct Chiuso;
         impl Lettore for Chiuso {
             fn nome(&self) -> &'static str {
@@ -200,7 +211,21 @@ mod prove {
                 Err(std::io::ErrorKind::PermissionDenied.into())
             }
         }
-        let e = s.elenco(Some(b.via("Downloads")), &b.posti, &[], &Chiuso).unwrap().unwrap();
+        let e = s.elenco(&s.turno(), Some(b.via("Downloads")), &b.posti, &[], &Chiuso).unwrap().unwrap();
         assert!(e.negato && e.voci.is_empty());
+    }
+
+    #[test]
+    fn una_lettura_superata_non_ne_ferma_una_piu_nuova_e_quella_lasciata_si_ferma() {
+        let b = banco();
+        let s = Scaricati::default();
+        let leggi = |turno: &Controllo| s.elenco(turno, Some(b.via("Downloads")), &b.posti, &[], &LettoreNormale).unwrap();
+        // Il turno si prende all'arrivo della richiesta: poi non conta chi finisce prima di prepararsi.
+        let (vecchia, nuova) = (s.turno(), s.turno());
+        assert!(leggi(&vecchia).is_none());
+        assert!(leggi(&nuova).is_some());
+        let lasciata = s.turno();
+        s.basta();
+        assert!(leggi(&lasciata).is_none());
     }
 }

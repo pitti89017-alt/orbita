@@ -411,7 +411,7 @@
   width: 38px;
   height: 50px;
   & input { width: 17px; height: 17px; accent-color: var(--spunta); }
-  & input:disabled { opacity: 0.4; }
+  & input[aria-disabled='true'] { opacity: 0.4; }
 }
 @utility azioni {
   display: flex;

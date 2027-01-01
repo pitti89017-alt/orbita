@@ -15,7 +15,7 @@ import { Azioni, Cerca, Testata, Vuota } from '../pulizia/Pagina';
 import type { Prova } from '../pulizia/prova';
 import { perche, RECUPERA } from '../pulizia/testi';
 import { useStretto } from '../stretto';
-import { COSE, type Filtro, filtra, presenti, sotto, type Voce } from './elenco';
+import { COSE, type Filtro, filtra, presenti, sotto, superato, type Voce } from './elenco';
 import type { StatoDownload } from './stato';
 
 type Props = { download: StatoDownload; sistema: string | undefined; prova: Prova; /** Qualcosa è andato nel Cestino. */ dopo: () => void; /** Ferma la rilettura del disco: per l'anteprima serve il motore. */ lascia?: () => Promise<unknown> };
@@ -29,6 +29,8 @@ export function Download({ download, sistema, prova, dopo, lascia }: Props) {
   const [aperta, setAperta] = useState<number | null>(null);
   const [foglio, setFoglio] = useState<Avvio | 'permesso' | null>(null);
   const stretto = useStretto(1000);
+  /** L’anteprima non ha trovato quello che c’era in elenco: chiudendo il foglio si rilegge. */
+  const vecchio = useRef(false);
   const campo = useRef<HTMLInputElement>(null);
   const mac = sistema !== 'windows';
 
@@ -45,7 +47,12 @@ export function Download({ download, sistema, prova, dopo, lascia }: Props) {
   }, [letto]);
 
   const foglietto = foglio === 'permesso' ? <Permesso chiudi={() => setFoglio(null)} />
-    : foglio && <Foglio avvio={foglio} permesso={mac ? () => setFoglio('permesso') : null} chiudi={toccato => { setFoglio(f => (f === foglio ? null : f)); if (toccato) { rileggi(); dopo(); } }} />;
+    : foglio && <Foglio avvio={foglio} permesso={mac ? () => setFoglio('permesso') : null} chiudi={toccato => {
+      setFoglio(f => (f === foglio ? null : f));
+      if (toccato) dopo();
+      if (toccato || vecchio.current) rileggi();
+      vecchio.current = false;
+    }} />;
 
   if (errore || !letto || letto.negato || !letto.voci.length) {
     return (
@@ -60,7 +67,7 @@ export function Download({ download, sistema, prova, dopo, lascia }: Props) {
                 <button type="button" className="bottone" onClick={rileggi}>Riprova</button>
               </div>
             </Vuota>
-          ) : <Vuota titolo="La cartella Download è vuota." testo="Quello che scarichi compare qui." />}
+          ) : <Vuota titolo="La cartella Download è vuota." testo="Quello che scarichi compare qui."><button type="button" className="bottone" onClick={rileggi}>Rileggi</button></Vuota>}
         {foglietto}
       </>
     );
@@ -73,7 +80,9 @@ export function Download({ download, sistema, prova, dopo, lascia }: Props) {
       fa: 'sposta',
       chiedi: async ids => {
         await lascia?.();
-        return motore.downloadAnteprima(elenco, ids);
+        const a = await motore.downloadAnteprima(elenco, ids);
+        vecchio.current = superato(a);
+        return a;
       },
       scelte,
       prova: prova.accesa,
@@ -95,12 +104,13 @@ export function Download({ download, sistema, prova, dopo, lascia }: Props) {
           {tipi.map(([f, nome]) => <button key={f} type="button" className="px-[13px] whitespace-nowrap" aria-pressed={filtro === f} onClick={() => setFiltro(f)}>{nome}</button>)}
         </div>
         <button type="button" role="switch" aria-checked={vecchi} onClick={() => setVecchi(v => !v)} className="interruttore"><i />Più vecchi di 30 giorni</button>
+        <button type="button" className="bottone ml-auto" onClick={rileggi}><Icona nome="aggiorna" />Rileggi</button>
       </div>
-      {letto.incompleto && <Striscia testo="Qualcosa non si è potuto leggere: nell’elenco può mancare qualcosa."><button type="button" className="bottone" onClick={rileggi}><Icona nome="aggiorna" />Rileggi</button></Striscia>}
+      {letto.incompleto && <Striscia testo="Qualcosa non si è potuto leggere: nell’elenco può mancare qualcosa." />}
       <p role="status" className="sr-only">{q || vecchi || filtro !== 'tutti' ? quanti(voci.length, 'risultato', 'risultati') : ''}</p>
       <div className="tabella">
         <div className="righe" tabIndex={-1} onKeyDown={frecce}>
-          <Colonne quando="Arrivato" />
+          <Colonne quando="Data" />
           {voci.length ? (
             <Lunga
               voci={voci}
@@ -134,8 +144,8 @@ const RigaDownload = memo((p: PropsRiga<Voce>) => <Fila {...p} ferma={!!p.voce.f
 
 const Scheda = ({ voce: v, dentro }: { voce: Voce; dentro?: boolean }) => {
   const righe: Riga[] = [
-    ['Cos’è', v.installerDi ? `Sembra l’installer di ${v.installerDi}, che hai già.` : COSE[v.tipo]],
-    ['Arrivato', v.arrivato ? data(v.arrivato) : 'Non si sa'],
+    ['Cos’è', v.installerDi ? `Sembra un installer di ${v.installerDi}. L’app c’è già, forse in un’altra versione.` : COSE[v.tipo]],
+    ['Ultima data', v.arrivato ? data(v.arrivato) : 'Non si sa'],
     ['Da dove viene', v.sito ?? 'Il sistema non lo dice'],
     ...(v.fermo ? [['Perché resta', perche(v.fermo)] as Riga] : [['Se lo togli', 'Non si ricrea: se non ne hai una copia altrove, quando lo elimini per sempre lo perdi.'] as Riga, RECUPERA]),
     ['Dove si trova', v.via],

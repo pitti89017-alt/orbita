@@ -109,7 +109,17 @@ fn chiave(nome: &str) -> Option<String> {
         })
         .collect();
     let di_versione = |p: &str| p.strip_prefix('v').unwrap_or(p).chars().all(|c| c.is_ascii_digit());
-    let mut chiave: String = fuori.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty() && !di_versione(p) && !CONTORNO.contains(p)).collect();
+    // Un numero in testa fa parte del nome («7-Zip»); dopo una parola è la versione.
+    let mut parole = false;
+    let mut chiave: String = fuori
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|p| {
+            let versione = di_versione(p);
+            parole |= !versione;
+            !p.is_empty() && !(versione && parole) && !CONTORNO.contains(p)
+        })
+        .collect();
     // «ChromeSetup», scritto attaccato.
     while let Some(prima) = ["setup", "installer"].iter().find_map(|f| chiave.strip_suffix(f)) {
         chiave = prima.to_string();

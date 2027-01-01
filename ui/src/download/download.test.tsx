@@ -2,8 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, expect, test, vi } from 'vitest';
 import type { ElencoDownload, VoceDownload } from '../motore';
 import { Download } from './Download';
-import { filtra, presenti, sotto, unite } from './elenco';
-import type { StatoDownload } from './stato';
+import { filtra, presenti, sotto, superato, unite } from './elenco';
+import { lettura, type StatoDownload } from './stato';
 
 beforeAll(() => void vi.stubGlobal('matchMedia', () => ({ matches: false })));
 
@@ -30,6 +30,9 @@ test('si filtra per tipo, per età e per testo, e si propongono solo i tipi che 
   expect(nomi(filtra(voci, 'media', false, '', ADESSO))).toEqual(['film.mp4', 'foto.jpg']);
   expect(nomi(filtra(voci, 'altro', false, '', ADESSO))).toEqual(['canzone.mp3']);
   expect(nomi(filtra(voci, 'tutti', false, ' ZOOM ', ADESSO))).toEqual(['Zoom.pkg']);
+  expect(nomi(filtra(voci, 'tutti', false, 'esempio', ADESSO))).toEqual(['canzone.mp3']);
+  // La cartella è la stessa per tutti: cercarla non trova niente.
+  expect([nomi(filtra(voci, 'tutti', false, 'anna', ADESSO)), nomi(filtra(voci, 'tutti', false, 'down', ADESSO))]).toEqual([[], []]);
   // Senza una data non si dice che è vecchio.
   expect(nomi(filtra(voci, 'tutti', true, '', ADESSO))).toEqual(['film.mp4']);
   expect(nomi(filtra(voci, 'installer', true, '', ADESSO))).toEqual([]);
@@ -51,7 +54,7 @@ const stato = (letto: ElencoDownload | null, piu: Partial<StatoDownload> = {}): 
   letto: letto && { ...letto, voci: unite(letto.voci) }, errore: null, scelti: new Set(), scegli: niente, deseleziona: niente, rileggi: niente, ...piu,
 });
 const pagina = (s: StatoDownload, sistema = 'macos') => renderToStaticMarkup(<Download download={s} sistema={sistema} prova={{ accesa: false, cambia: niente }} dopo={niente} />);
-const caselle = (html: string) => [...html.matchAll(/<input type="checkbox"[^>]*>/g)].map(([c]) => ({ nome: /aria-label="([^"]*)"/.exec(c)![1], scelta: c.includes('checked'), ferma: c.includes('disabled') }));
+const caselle = (html: string) => [...html.matchAll(/<input type="checkbox"[^>]*>/g)].map(([c]) => ({ nome: /aria-label="([^"]*)"/.exec(c)![1], scelta: c.includes('checked'), ferma: c.includes('aria-disabled="true"') }));
 
 test('l’elenco dice quanto pesa, non spunta niente da solo e non lascia spuntare quello che non si toglie', () => {
   const html = pagina(stato(elenco(VOCI)));
@@ -65,6 +68,13 @@ test('l’elenco dice quanto pesa, non spunta niente da solo e non lascia spunta
     { nome: 'Seleziona Lavoro', scelta: false, ferma: true },
     { nome: 'Seleziona canzone.mp3', scelta: false, ferma: false },
   ]);
+  // La casella ferma resta raggiungibile con le frecce, e chi ascolta ne sente il motivo.
+  expect(html).not.toMatch(/<input[^>]* disabled=/);
+  const detto = /<input[^>]*aria-describedby="([^"]*)"/.exec(html)![1];
+  expect(testo(new RegExp(`id="${detto}"[^>]*>(.*?)</span>`).exec(html)![1]!)).toBe('È sincronizzato: sparirebbe anche dagli altri computer.');
+  // La data è l’ultima che si conosce: non si chiama «arrivo». E si può sempre rileggere.
+  expect(testo(html)).not.toContain('Arrivato');
+  expect(testo(html)).toContain('Rileggi');
   // Senza data si scrive un trattino, non il 1970.
   expect(testo(html)).not.toContain('1970');
   // Orbita non sa se un file è stato aperto: non lo dice.
@@ -89,4 +99,22 @@ test('con cinquantamila voci se ne disegnano solo poche', () => {
   const html = pagina(stato(elenco(tante)));
   expect(caselle(html).length).toBeLessThan(60);
   expect(testo(html)).toContain('50.000 elementi');
+});
+
+test('dopo un’anteprima che trova la cartella cambiata, l’elenco va riletto', () => {
+  const anteprima = (...salti: ('cambiato' | 'sparito' | 'vietato' | null)[]) => ({ piano: 1, pronto: true, tuoi: 0, voci: salti.map((s, id) => ({ id, peso: 1, libera: 1, trattenuti: 0, salto: s && { perche: s } })) });
+  expect([superato(anteprima(null, 'vietato')), superato(anteprima(null, 'cambiato')), superato(anteprima('sparito')), superato(null)]).toEqual([false, true, true, false]);
+});
+
+test('una lettura che si lascia ferma il motore; senza risposta si richiede', async () => {
+  const visto: string[] = [];
+  const ascolta = { letto: () => void visto.push('letto'), errore: () => void visto.push('errore'), ancora: () => void visto.push('ancora') };
+  const ferma = () => void visto.push('ferma');
+  lettura(async () => null, ferma, ascolta);
+  await new Promise(r => setTimeout(r));
+  expect(visto.splice(0)).toEqual(['ancora']);
+  const lascia = lettura(async () => elenco([]), ferma, ascolta);
+  lascia();
+  await new Promise(r => setTimeout(r));
+  expect(visto).toEqual(['ferma']);
 });

@@ -31,6 +31,7 @@ fn main() {
         "app_rimozione",
         "app_controlla",
         "download_elenco",
+        "download_basta",
         "download_anteprima",
         "avvio_elenco",
         "avvio_cambia",

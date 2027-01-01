@@ -22,8 +22,14 @@ pub fn sito_di_zona(testo: &str) -> Option<String> {
     valore("HostUrl=").or_else(|| valore("ReferrerUrl="))
 }
 
-/// Mac: l'elenco «da dove». Prima l'indirizzo del file, poi la pagina; per la posta ci sono mittente e oggetto.
+/// Mac: l'elenco «da dove». Prima l'indirizzo del file, poi la pagina. Per la posta ci sono mittente, oggetto e
+/// messaggio: l'oggetto lo sceglie chi manda, e un sito preso da lì direbbe il falso. Non si mostra niente.
 pub fn sito_di_elenco(indirizzi: &[String]) -> Option<String> {
+    // Un browser mette per primo un indirizzo, o niente: un nome o un oggetto no.
+    let indirizzo = |i: &str| i.is_empty() || (!i.contains(char::is_whitespace) && i.split_once(':').is_some_and(|(s, _)| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c))));
+    if !indirizzi.first().is_some_and(|i| indirizzo(i.trim())) || indirizzi.iter().any(|i| i.trim_start().starts_with("message:")) {
+        return None;
+    }
     indirizzi.iter().take(2).find_map(|i| sito_di(i))
 }
 
@@ -63,5 +69,10 @@ mod prove {
         // Un allegato di posta porta mittente e oggetto: non si mostrano, nemmeno se l'oggetto è un indirizzo.
         let posta = ["Mario <m@x.it>", "Foto", "https://example.com/non-contare"].map(String::from);
         assert_eq!(sito_di_elenco(&posta), None);
+        for posta in [["Mario <m@x.it>", "https://banca.example/", "message:%3Cabc%3E"], ["m@x.it", "https://banca.example/", ""], ["", "https://banca.example/", "message:%3Cabc%3E"]] {
+            assert_eq!(sito_di_elenco(&posta.map(String::from)), None, "{posta:?}");
+        }
+        // Un browser può lasciare vuoto l'indirizzo del file: resta la pagina.
+        assert_eq!(sito_di_elenco(&["", "https://example.com/p"].map(String::from)).as_deref(), Some("example.com"));
     }
 }

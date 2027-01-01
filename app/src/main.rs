@@ -414,15 +414,22 @@ async fn app_controlla(app: AppHandle, elenco: u64, id: usize) -> Result<Rimasta
     .await
 }
 
-/// Cosa c'è nella cartella Download, letta adesso. Vuoto se intanto è stata chiesta un'altra lettura.
+/// Cosa c'è nella cartella Download, letta adesso. Vuoto se intanto è stata chiesta un'altra lettura, o lasciata la pagina.
 #[tauri::command]
 async fn download_elenco(app: AppHandle) -> Result<Option<ElencoDownload>, String> {
+    let turno = app.state::<Scaricati>().turno();
     in_disparte(move || {
         let posti = Posti::del_sistema().map_err(|e| e.to_string())?;
         let ho = installate(&posti.personale);
-        app.state::<Scaricati>().elenco(orbita_core::download::cartella(&posti), &posti, &ho, lettore_del_sistema())
+        app.state::<Scaricati>().elenco(&turno, orbita_core::download::cartella(&posti), &posti, &ho, lettore_del_sistema())
     })
     .await
+}
+
+/// La pagina Download è stata lasciata: la lettura in corso si ferma.
+#[tauri::command]
+fn download_basta(scaricati: State<Scaricati>) {
+    scaricati.basta();
 }
 
 /// L'anteprima delle voci scelte in Download: si conferma con `esegui`, come le altre.
@@ -675,7 +682,7 @@ fn main() {
             pronta, situazione, analizza_disco, ramo, via, cambiamenti, pausa, annulla, computer, consumi, scansiona, riposa, tieni, pulizia,
             grandi, eliminabile, anteprima, esegui, rimetti, elimina, registro, apri_cestino,
             app_elenco, app_pesa, app_scheda, app_anteprima, app_mostra, app_rimozione, app_controlla,
-            download_elenco, download_anteprima,
+            download_elenco, download_basta, download_anteprima,
             avvio_elenco, avvio_cambia, avvio_riaccendi, avvio_impostazioni,
             strumenti, usa_strumento, storia_strumenti, apri_backup,
             aggiornamenti, aggiorna_da_sola, cerca_aggiornamenti, aggiorna_adesso

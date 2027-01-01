@@ -141,6 +141,8 @@ fn riconosce_l_installer_dal_nome() {
         ("Microsoft_Teams_osx.pkg", "Microsoft Teams"),
         ("7z2301-x64.msi", ""),
         ("7-Zip-x64.msi", "7-Zip 23.01 (x64)"),
+        ("zip.exe", ""),
+        ("zip-3.0-setup.exe", ""),
         ("Mozilla Firefox Setup 128.0.exe", "Mozilla Firefox (x64 it)"),
         ("1Password Installer.exe", "1Password"),
     ] {

@@ -1,4 +1,4 @@
-import type { KeyboardEvent, ReactNode } from 'react';
+import { type KeyboardEvent, type ReactNode, useId } from 'react';
 import { data } from '../disco/testi';
 import { peso } from '../misure';
 
@@ -20,13 +20,15 @@ export type PropsRiga<V> = Posto & {
 type Voce = { id: number; nome: string; peso: number; modificata: number; chi?: string };
 /** Una riga che si può scegliere e aprire. `sotto`: la scritta piccola sotto il nome. */
 export function Fila({ voce: v, sotto, ferma, scelta, aperta, spunta, apri, children, ...posto }: PropsRiga<Voce> & { sotto: ReactNode; /** Non si può scegliere. */ ferma?: boolean }) {
+  // Una casella ferma non si disattiva: le frecce ci passano, e chi ascolta ne sente il motivo.
+  const motivo = useId();
   return (
     <li {...posto} className="riga">
-      <label className="casella"><input type="checkbox" checked={scelta} disabled={ferma} onChange={e => spunta(v.id, e.target.checked)} aria-label={`Seleziona ${v.nome}`} /></label>
+      <label className="casella"><input type="checkbox" checked={scelta} aria-disabled={ferma || undefined} aria-describedby={ferma ? motivo : undefined} onChange={e => ferma || spunta(v.id, e.target.checked)} aria-label={`Seleziona ${v.nome}`} /></label>
       <button type="button" aria-expanded={aperta} onClick={() => apri(v.id)}>
         <span className="grid min-w-0 flex-1 leading-[1.36]">
           <bdi className="truncate">{v.nome}</bdi>
-          <span className="truncate text-[13px] text-tenue">{sotto}</span>
+          <span id={ferma ? motivo : undefined} className="truncate text-[13px] text-tenue">{sotto}</span>
         </span>
         {v.chi !== undefined && <bdi className="col-chi truncate">{v.chi}</bdi>}
         <span className="col-quando truncate">{v.modificata ? data(v.modificata) : '—'}</span>
